@@ -83,6 +83,21 @@ if ($isResearchCat) {
     }
 }
 
+$isAcademicDirPage = in_array($slug, ['academic-programs', 'postgraduate-programs', 'phd-research-programs'], true);
+$academicDepts = [];
+$academicDeptSubs = [];
+if ($isAcademicDirPage) {
+    try {
+        $academicDepts = $pdo->query("SELECT id, slug, code, short_name, name, intake_capacity, nba_status, hod_name FROM departments WHERE is_published = 1 AND status = 'published' ORDER BY sort_order ASC, id ASC")->fetchAll();
+        $subRows = $pdo->query("SELECT department_id, slug, title, page_type FROM department_subpages WHERE is_published = 1 AND status = 'published' ORDER BY sort_order ASC, id ASC")->fetchAll();
+        foreach ($subRows as $sr) {
+            $academicDeptSubs[(int)$sr['department_id']][] = $sr;
+        }
+    } catch (Throwable $ignoredAcad) {
+        $academicDepts = [];
+    }
+}
+
 $pageTitle = (string)$page['title'];
 $metaDesc = trim((string)($page['meta_description'] ?? ''));
 $pageDesc = $metaDesc !== '' ? $metaDesc : extractPlainTextExcerpt((string)$page['content_html'], 165);
@@ -347,6 +362,51 @@ require_once __DIR__ . '/includes/header.php';
             <?php endforeach; ?>
           </div>
         <?php endif; ?>
+      </section>
+    <?php endif; ?>
+
+    <?php if ($isAcademicDirPage && !empty($academicDepts)): ?>
+      <section style="margin-top:1.75rem;padding-top:1.25rem;border-top:1px solid var(--border-color);">
+        <h2 style="margin:0 0 0.35rem;font-family:var(--font-display);">UG, PG (M.Tech / MBA / MCA) &amp; Ph.D. Department Microsites</h2>
+        <p style="margin:0 0 1rem;font-size:0.85rem;color:var(--text-muted);">Direct links to each active department microsite, Postgraduate programme syllabus, Ph.D. Research Centre, and Faculty Directory (controlled from Admin Portal).</p>
+        <div class="grid-2">
+          <?php foreach ($academicDepts as $ad):
+            $adSubs = $academicDeptSubs[(int)$ad['id']] ?? [];
+            $pgSub = null;
+            $phdSub = null;
+            foreach ($adSubs as $as) {
+                $pt = (string)($as['page_type'] ?? '');
+                $sl = strtolower((string)($as['slug'] ?? ''));
+                if ($pgSub === null && ($pt === 'pg_programme' || preg_match('/^(mtech-|mba-|mca-|pg-)/', $sl) === 1)) {
+                    $pgSub = $as;
+                }
+                if ($phdSub === null && ($pt === 'phd_programme' || str_starts_with($sl, 'phd-'))) {
+                    $phdSub = $as;
+                }
+            }
+          ?>
+            <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:0.65rem;">
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                  <span class="alumni-pill"><?= e((string)$ad['code']) ?> · Intake <?= e((string)$ad['intake_capacity']) ?></span>
+                  <small style="color:var(--text-muted);"><?= e((string)$ad['nba_status']) ?></small>
+                </div>
+                <h3 style="margin:0.45rem 0 0.2rem;font-size:1.02rem;"><?= e((string)$ad['name']) ?></h3>
+                <p style="margin:0;font-size:0.82rem;color:var(--text-muted);">HoD: <?= e((string)$ad['hod_name']) ?></p>
+              </div>
+              <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                <a href="<?= e(baseUrl('department.php?dept=' . urlencode((string)$ad['slug']))) ?>" class="btn-primary" style="font-size:0.78rem;padding:0.35rem 0.65rem;">Department Home</a>
+                <?php if ($pgSub): ?>
+                  <a href="<?= e(baseUrl('department.php?dept=' . urlencode((string)$ad['slug']) . '&sub=' . urlencode((string)$pgSub['slug']))) ?>" class="btn-secondary" style="font-size:0.78rem;padding:0.35rem 0.65rem;"><?= e((string)$pgSub['title']) ?></a>
+                <?php endif; ?>
+                <?php if ($phdSub): ?>
+                  <a href="<?= e(baseUrl('department.php?dept=' . urlencode((string)$ad['slug']) . '&sub=' . urlencode((string)$phdSub['slug']))) ?>" class="btn-secondary" style="font-size:0.78rem;padding:0.35rem 0.65rem;"><?= e((string)$phdSub['title']) ?></a>
+                <?php endif; ?>
+                <a href="<?= e(baseUrl('department.php?dept=' . urlencode((string)$ad['slug']) . '&sub=faculty')) ?>" class="btn-secondary" style="font-size:0.78rem;padding:0.35rem 0.65rem;">Faculty &amp; Guides</a>
+              </div>
+            </div>
+          <?php endforeach; ?>
+        </div>
       </section>
     <?php endif; ?>
 

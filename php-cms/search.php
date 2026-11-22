@@ -17,10 +17,22 @@ if (mb_strlen($q) >= 2) {
         $results[] = ['type' => 'UGC Page', 'title' => $r['title'], 'url' => 'page.php?slug=' . urlencode($r['slug'])];
     }
 
-    $fStmt = $pdo->prepare("SELECT f.name, f.designation, d.slug FROM faculty f JOIN departments d ON f.department_id = d.id WHERE d.status = 'published' AND (f.name LIKE ? OR f.specialization LIKE ?) LIMIT 8");
+    $fStmt = $pdo->prepare("SELECT f.name, f.designation, d.slug FROM faculty f JOIN departments d ON f.department_id = d.id WHERE d.is_published = 1 AND d.status = 'published' AND (f.name LIKE ? OR f.specialization LIKE ?) LIMIT 8");
     $fStmt->execute([$like, $like]);
     foreach ($fStmt->fetchAll() as $r) {
         $results[] = ['type' => 'Faculty · ' . $r['designation'], 'title' => $r['name'], 'url' => 'department.php?dept=' . urlencode($r['slug']) . '&sub=faculty'];
+    }
+
+    $deptStmt = $pdo->prepare("SELECT name, code, slug FROM departments WHERE is_published = 1 AND status = 'published' AND (name LIKE ? OR code LIKE ? OR overview LIKE ?) ORDER BY sort_order ASC LIMIT 6");
+    $deptStmt->execute([$like, $like, $like]);
+    foreach ($deptStmt->fetchAll() as $r) {
+        $results[] = ['type' => 'Department · ' . $r['code'], 'title' => $r['name'], 'url' => 'department.php?dept=' . urlencode($r['slug'])];
+    }
+
+    $subStmt = $pdo->prepare("SELECT s.title, s.slug, s.page_type, d.slug AS dept_slug, d.code AS dept_code FROM department_subpages s JOIN departments d ON s.department_id = d.id WHERE d.is_published = 1 AND d.status = 'published' AND s.is_published = 1 AND s.status = 'published' AND (s.title LIKE ? OR s.page_type LIKE ? OR s.content_html LIKE ?) ORDER BY d.sort_order ASC, s.sort_order ASC LIMIT 8");
+    $subStmt->execute([$like, $like, $like]);
+    foreach ($subStmt->fetchAll() as $r) {
+        $results[] = ['type' => $r['dept_code'] . ' Subpage', 'title' => $r['title'], 'url' => 'department.php?dept=' . urlencode($r['dept_slug']) . '&sub=' . urlencode($r['slug'])];
     }
 
     $dStmt = $pdo->prepare("SELECT title, category, file_url FROM documents WHERE status = 'published' AND (title LIKE ? OR category LIKE ?) LIMIT 8");

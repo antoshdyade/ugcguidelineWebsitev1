@@ -541,7 +541,7 @@ export function searchCmsContent(
   }
 
   for (const dept of db.departments) {
-    if (!isRecordPublished(dept)) continue;
+    if (dept.isPublished === false || !isRecordPublished(dept)) continue;
     if (
       dept.name.toLowerCase().includes(q) ||
       dept.code.toLowerCase().includes(q) ||
@@ -556,6 +556,24 @@ export function searchCmsContent(
         url: `/department/${dept.slug}`,
         meta: `Academic Department · ${dept.code}`,
       });
+    }
+    for (const sp of dept.subPages || []) {
+      if (sp.isPublished === false || !isRecordPublished(sp)) continue;
+      const spPlain = (sp.contentHtml || '').replace(/<[^>]+>/g, ' ').toLowerCase();
+      if (
+        sp.title.toLowerCase().includes(q) ||
+        (sp.pageType || '').toLowerCase().includes(q) ||
+        spPlain.includes(q)
+      ) {
+        results.push({
+          id: `dept-sub-${dept.id}-${sp.id}`,
+          type: 'department',
+          title: `${dept.shortName}: ${sp.title}`,
+          subtitle: `${dept.name} · ${sp.pageType === 'pg_programme' ? 'Postgraduate Programme' : sp.pageType === 'phd_programme' ? 'Ph.D. Research Centre' : 'Micro-Page'}`,
+          url: `/department/${dept.slug}/${sp.slug}`,
+          meta: `${dept.code} · Updated ${sp.updatedAt}`,
+        });
+      }
     }
     for (const fac of dept.faculty) {
       if (

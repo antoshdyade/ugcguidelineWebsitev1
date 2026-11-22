@@ -30,14 +30,14 @@ function cmsModerationTableConfig(): array
         'departments' => [
             'label'      => 'Department Microsite',
             'status_col' => 'status',
-            'pub_col'    => null,
+            'pub_col'    => 'is_published',
             'share_col'  => 'is_shareable',
             'title_cols' => ['name', 'code'],
             'allowed_cols' => [
                 'slug', 'code', 'name', 'short_name', 'established_year', 'intake_capacity',
                 'nba_status', 'hod_name', 'hod_message', 'overview', 'vision', 'mission',
-                'hero_image_url', 'library_json', 'faculty_field_schema_json', 'is_shareable',
-                'sort_order', 'status',
+                'hero_image_url', 'library_json', 'faculty_field_schema_json', 'is_published',
+                'is_shareable', 'sort_order', 'status',
             ],
         ],
         'department_subpages' => [

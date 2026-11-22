@@ -238,7 +238,7 @@ test('migrateDatabaseInPlace upgrades pre-v11 databases with Header, Footer & Cr
   assert.ok(db.settings.footerConfig);
   assert.ok((db.settings.creditsPage?.contributors.length || 0) >= 1);
   assert.ok((db.tenders?.items.length || 0) >= 1);
-  assert.ok(DEFAULT_PORTAL_MENU_ITEMS.some((m) => m.href === '/tenders'));
+  assert.ok(DEFAULT_PORTAL_MENU_ITEMS.some((m) => m.url === '/tenders'));
 
   const devSeo = resolveRouteSeo(
     '/developer',
@@ -273,12 +273,12 @@ test('Tenders portal supports filtering, RBAC access control, SEO routing, and g
   assert.equal(filteredRef.length, 1);
   assert.equal(filteredRef[0].lifecycleStatus, 'Corrigendum Issued');
 
-  assert.equal(canUserAccessResource({ role: 'super_admin' }, 'tenders'), true);
-  assert.equal(canUserAccessResource({ role: 'content_editor' }, 'tenders'), true);
-  assert.equal(canUserAccessResource({ role: 'iqac_officer' }, 'tenders'), true);
-  assert.equal(canUserAccessResource({ role: 'department_admin' }, 'tenders'), false);
+  assert.equal(canUserAccessResource({ role: 'super_admin', isActive: true }, 'tenders'), true);
+  assert.equal(canUserAccessResource({ role: 'content_editor', isActive: true }, 'tenders'), true);
+  assert.equal(canUserAccessResource({ role: 'iqac_officer', isActive: true }, 'tenders'), true);
+  assert.equal(canUserAccessResource({ role: 'department_admin', isActive: true }, 'tenders'), false);
   assert.equal(
-    canUserAccessResource({ role: 'specific_page_editor', allowedModules: ['tenders'] }, 'tenders'),
+    canUserAccessResource({ role: 'specific_page_editor', isActive: true, allowedModules: ['tenders'] }, 'tenders'),
     true,
   );
 
@@ -296,6 +296,73 @@ test('Tenders portal supports filtering, RBAC access control, SEO routing, and g
 
   const searchHits = searchCmsContent('5-Axis CNC', seed);
   assert.equal(searchHits.some((h) => h.type === 'tender' && h.url.startsWith('/tenders?ref=')), true);
+});
+
+test('Schema v13 upgrades legacy DBs with all 8 UG/PG/Ph.D./MBA/MCA departments and respects visibility in search and sitemap', () => {
+  const seed = createSeedDatabase();
+  assert.equal(seed.departments.length, 8);
+  const expectedIntakes: Record<string, number> = {
+    CSE: 180,
+    ENTC: 120,
+    MECH: 120,
+    CIVIL: 120,
+    ELEC: 60,
+    ECS: 60,
+    MBA: 60,
+    MCA: 60,
+  };
+  for (const [code, intake] of Object.entries(expectedIntakes)) {
+    const dept = seed.departments.find((d) => d.code === code);
+    assert.ok(dept, `Expected seeded department ${code}`);
+    assert.equal(dept.intakeCapacity, intake);
+    assert.equal(dept.subPages.some((sp) => sp.pageType === 'pg_programme'), true);
+    assert.equal(dept.subPages.some((sp) => sp.pageType === 'phd_programme'), true);
+  }
+
+  // Simulate pre-v13 database missing MBA/MCA, PG/PhD subpages, and postgraduate/phd directory pages
+  const legacyDb = {
+    ...seed,
+    schemaVersion: 12,
+    pages: seed.pages.filter((p) => p.slug !== 'postgraduate-programs' && p.slug !== 'phd-research-programs'),
+    departments: seed.departments
+      .filter((d) => d.code !== 'MBA' && d.code !== 'MCA')
+      .map((d) => ({
+        ...d,
+        subPages: d.subPages.filter((sp) => sp.pageType !== 'pg_programme' && sp.pageType !== 'phd_programme'),
+      })),
+  };
+
+  const { db: upgradedDb, upgraded } = migrateDatabaseInPlace(legacyDb, seed);
+  assert.equal(upgraded, true);
+  assert.equal(upgradedDb.schemaVersion, CURRENT_SCHEMA_VERSION);
+  assert.equal(upgradedDb.departments.length, 8);
+  assert.ok(upgradedDb.departments.some((d) => d.code === 'MBA' && d.intakeCapacity === 60));
+  assert.ok(upgradedDb.departments.some((d) => d.code === 'MCA' && d.intakeCapacity === 60));
+  for (const dept of upgradedDb.departments) {
+    assert.equal(dept.subPages.some((sp) => sp.pageType === 'pg_programme'), true);
+    assert.equal(dept.subPages.some((sp) => sp.pageType === 'phd_programme'), true);
+  }
+  assert.ok(upgradedDb.pages.some((p) => p.slug === 'postgraduate-programs'));
+  assert.ok(upgradedDb.pages.some((p) => p.slug === 'phd-research-programs'));
+
+  // Hidden department exclusion in searchCmsContent and buildSitemapXml
+  const mbaDept = upgradedDb.departments.find((d) => d.code === 'MBA')!;
+  const cseDept = upgradedDb.departments.find((d) => d.code === 'CSE')!;
+  const visibilityDb = {
+    ...upgradedDb,
+    departments: upgradedDb.departments.map((d) => (d.id === mbaDept.id ? { ...d, isPublished: false } : d)),
+  };
+
+  const xml = buildSitemapXml('https://portal.example.edu.in', visibilityDb);
+  assert.equal(xml.includes(`/department/${cseDept.slug}`), true);
+  assert.equal(xml.includes(`/department/${cseDept.slug}/mtech-cse`), true);
+  assert.equal(xml.includes(`/department/${mbaDept.slug}`), false);
+
+  const visibleHits = searchCmsContent('Computer Science', visibilityDb);
+  assert.equal(visibleHits.some((h) => h.url.includes(`/department/${cseDept.slug}`)), true);
+
+  const hiddenHits = searchCmsContent('Business Administration', visibilityDb);
+  assert.equal(hiddenHits.some((h) => h.url.includes(`/department/${mbaDept.slug}`)), false);
 });
 
 

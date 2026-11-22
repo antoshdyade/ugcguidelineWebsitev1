@@ -3309,6 +3309,7 @@ function ensureCmsSchemaUpgraded(PDO $pdo): void
         foreach ([
             "ALTER TABLE pages ADD COLUMN is_shareable TINYINT(1) NOT NULL DEFAULT 1 AFTER show_share_bar",
             "ALTER TABLE pages ADD COLUMN status ENUM('published','pending_approval','rejected','draft') NOT NULL DEFAULT 'published' AFTER is_published",
+            "ALTER TABLE departments ADD COLUMN is_published TINYINT(1) NOT NULL DEFAULT 1",
             "ALTER TABLE departments ADD COLUMN is_shareable TINYINT(1) NOT NULL DEFAULT 1",
             "ALTER TABLE departments ADD COLUMN status ENUM('published','pending_approval','rejected','draft') NOT NULL DEFAULT 'published'",
             "ALTER TABLE department_subpages ADD COLUMN is_shareable TINYINT(1) NOT NULL DEFAULT 1",
@@ -3491,6 +3492,144 @@ function ensureCmsSchemaUpgraded(PDO $pdo): void
         } catch (Throwable $ignoredKvSeed) {
         }
 
+        // Schema v13: Complete UG (6), PG (M.Tech + MBA + MCA) & Ph.D. Research Centres (idempotent non-destructive backfill)
+        try {
+            $v13Chk = $pdo->prepare("SELECT val_json FROM cms_kv_store WHERE key_name = 'academic_programs_v13_seeded' LIMIT 1");
+            $v13Chk->execute();
+            if (!$v13Chk->fetchColumn()) {
+                $v13DeptSeeds = [
+                    [
+                        'slug' => 'mba', 'code' => 'MBA', 'name' => 'Master of Business Administration (MBA)', 'short_name' => 'MBA',
+                        'year' => 2008, 'intake' => 60, 'nba' => 'AICTE Approved · PG Department', 'hod' => 'Dr. Sunita R. Deshmukh',
+                        'overview' => 'Standalone PG Department offering 2-Year MBA (60 intake) with Finance, Marketing, HR & Analytics tracks plus Doctoral Management Research.',
+                        'vision' => 'To nurture socially conscious, data-literate business leaders.',
+                        'mission' => 'Integrate case-study pedagogy, corporate internships & MSME advisory.',
+                        'hero' => 'assets/images/hero_campus.jpg', 'sort' => 7,
+                    ],
+                    [
+                        'slug' => 'mca', 'code' => 'MCA', 'name' => 'Master of Computer Applications (MCA)', 'short_name' => 'MCA',
+                        'year' => 2009, 'intake' => 60, 'nba' => 'AICTE Approved · PG Department', 'hod' => 'Dr. Vivek A. Kulkarni',
+                        'overview' => 'Standalone PG Department offering 2-Year MCA (60 intake) in Enterprise Full-Stack, Cloud DevOps & Applied Computing Research.',
+                        'vision' => 'To craft agile software architects and enterprise application specialists.',
+                        'mission' => 'Combine algorithmic rigor, cloud-native stacks & 6-month corporate internships.',
+                        'hero' => 'assets/images/hero_lab.jpg', 'sort' => 8,
+                    ],
+                ];
+                $findDeptBySlug = $pdo->prepare('SELECT id FROM departments WHERE slug = ? LIMIT 1');
+                $insDeptV13 = $pdo->prepare('INSERT INTO departments (slug, code, name, short_name, established_year, intake_capacity, nba_status, hod_name, overview, vision, mission, hero_image_url, is_published, is_shareable, status, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,1,\'published\',?)');
+                foreach ($v13DeptSeeds as $ds) {
+                    $findDeptBySlug->execute([$ds['slug']]);
+                    if (!$findDeptBySlug->fetchColumn()) {
+                        $insDeptV13->execute([
+                            $ds['slug'], $ds['code'], $ds['name'], $ds['short_name'], $ds['year'], $ds['intake'],
+                            $ds['nba'], $ds['hod'], $ds['overview'], $ds['vision'], $ds['mission'], $ds['hero'], $ds['sort'],
+                        ]);
+                    }
+                }
+
+                $subSeedsByDeptSlug = [
+                    'computer-science' => [
+                        ['mtech-cse', 'M.Tech in Computer Science & Engineering (Intake: 18)', 'pg_programme', '<h2>M.Tech in Computer Science &amp; Engineering (Intake: 18)</h2><p>2-year AICTE-approved postgraduate specialization in Applied AI, Cloud Security &amp; High-Performance Computing.</p>', 8],
+                        ['phd-cse', 'Ph.D. in Computer Science & Engineering', 'phd_programme', '<h2>Ph.D. Research Centre in Computer Science &amp; Engineering</h2><p>University-recognized doctoral research centre supporting full-time &amp; part-time scholars.</p>', 9],
+                    ],
+                    'entc' => [
+                        ['hod-desk', 'HoD Desk', 'general', '<h2>Message from Dr. Vandana P. Chavan</h2><p>Advancing semiconductor ASIC design, 5G RF antennas, and embedded RTOS intelligence.</p>', 2],
+                        ['syllabus', 'Notes & Syllabus', 'notes_syllabus', '<h2>B.Tech E&amp;TC NEP 2020 Syllabus</h2><p>Digital VLSI, Signal Processing, Embedded Systems &amp; Wireless Communication.</p>', 3],
+                        ['mtech-entc', 'M.Tech in Electronics and Telecommunication Engineering (Intake: 18)', 'pg_programme', '<h2>M.Tech in E&amp;TC Engineering (Intake: 18)</h2><p>2-year PG programme in CMOS VLSI Design, Embedded RTOS, and 5G Communication.</p>', 4],
+                        ['phd-entc', 'Ph.D. in Electronics & Telecommunication', 'phd_programme', '<h2>Ph.D. in Electronics &amp; Telecommunication</h2><p>Doctoral research in Low-Power VLSI ASIC, Biomedical Signal Processing &amp; 5G Antennas.</p>', 5],
+                    ],
+                    'mechanical' => [
+                        ['hod-desk', 'HoD Desk', 'general', '<h2>Message from Dr. Rajendra B. Kulkarni</h2><p>Bridging classical machine design with Industry 4.0 robotics and EV powertrains.</p>', 2],
+                        ['syllabus', 'Notes & Syllabus', 'notes_syllabus', '<h2>B.Tech Mechanical Autonomous Syllabus</h2><p>CAD/CAM/CAE, FEA, EV Powertrains &amp; Robotics Minor specialization.</p>', 3],
+                        ['mtech-design', 'M.Tech in Design Engineering (Intake: 18)', 'pg_programme', '<h2>M.Tech in Design Engineering (Intake: 18)</h2><p>2-year postgraduate programme in Computer-Aided Machine Design, Vibration Analysis &amp; Tribology.</p>', 4],
+                        ['phd-mechanical-design', 'Ph.D. in Mechanical Design', 'phd_programme', '<h2>Ph.D. in Mechanical Design Research Centre</h2><p>Recognized doctoral research centre conducting FEA &amp; experimental investigations in Composites and Tribology.</p>', 5],
+                    ],
+                    'civil' => [
+                        ['hod-desk', 'HoD Desk', 'general', '<h2>Message from Dr. Suhas V. Patwardhan</h2><p>Focusing on resilient infrastructure, BIM, GIS surveying &amp; third-party structural audits.</p>', 2],
+                        ['syllabus', 'Notes & Syllabus', 'notes_syllabus', '<h2>B.Tech Civil NEP 2020 Syllabus</h2><p>Structural Design, Water Resources, GIS Geomatics &amp; Sustainable Construction.</p>', 3],
+                        ['mtech-structural', 'M.Tech in Structural Engineering (Intake: 18)', 'pg_programme', '<h2>M.Tech in Structural Engineering (Intake: 18)</h2><p>2-year PG specialization in Earthquake-Resistant Structures &amp; Pre-Stressed Concrete.</p>', 4],
+                        ['phd-civil', 'Ph.D. in Civil Engineering', 'phd_programme', '<h2>Ph.D. in Civil Engineering Research Centre</h2><p>Doctoral research in Bio-Concrete Composites, Seismic Retrofitting &amp; Geopolymer Pavements.</p>', 5],
+                    ],
+                    'electrical' => [
+                        ['hod-desk', 'HoD Desk', 'general', '<h2>Message from Dr. M. R. Joshi</h2><p>Preparing clean energy, smart grid SCADA, and electric vehicle drive engineers.</p>', 2],
+                        ['syllabus', 'Notes & Syllabus', 'notes_syllabus', '<h2>B.Tech Electrical NEP 2020 Syllabus</h2><p>Power Electronics, PLC/SCADA Automation, EV Battery Systems &amp; Smart Microgrids.</p>', 3],
+                        ['mtech-electrical', 'M.Tech in Electrical Engineering (Intake: 18)', 'pg_programme', '<h2>M.Tech in Electrical Engineering (Intake: 18)</h2><p>2-year PG specialization in Power Systems, Renewable Energy Microgrids &amp; EV Drives.</p>', 4],
+                        ['phd-electrical', 'Ph.D. in Electrical Engineering', 'phd_programme', '<h2>Ph.D. Research Centre in Electrical Engineering</h2><p>Doctoral research in Solar Microgrid Protection &amp; Multi-Level EV Inverters.</p>', 5],
+                    ],
+                    'electronics-computer' => [
+                        ['hod-desk', 'HoD Desk', 'general', '<h2>Message from Dr. P. S. Sawant</h2><p>Uniting silicon hardware engineering with cloud APIs and edge AI systems.</p>', 2],
+                        ['syllabus', 'Notes & Syllabus', 'notes_syllabus', '<h2>B.Tech ECS NEP 2020 Syllabus</h2><p>Embedded C/RTOS, Full-Stack Software Systems, Edge AI &amp; Cloud IoT.</p>', 3],
+                        ['mtech-ecs', 'M.Tech in Electronics & Computer Engineering (Intake: 18)', 'pg_programme', '<h2>M.Tech in Electronics &amp; Computer Engineering (Intake: 18)</h2><p>2-year PG programme in Embedded Systems, SoC Co-Design &amp; Edge Machine Learning.</p>', 4],
+                        ['phd-ecs', 'Ph.D. in Electronics & Computer Engineering', 'phd_programme', '<h2>Ph.D. Research Centre in Electronics &amp; Computer Engineering</h2><p>Doctoral research spanning Cyber-Physical Systems &amp; Autonomous Embedded Perception.</p>', 5],
+                    ],
+                    'mba' => [
+                        ['about', 'About Department', 'general', '<h2>Department of Management Studies (MBA · Intake: 60)</h2><p>2-Year full-time AICTE-approved MBA programme developing analytical business leaders.</p>', 1],
+                        ['hod-desk', 'HoD Desk', 'general', '<h2>Message from Dr. Sunita R. Deshmukh</h2><p>Empowering management scholars through live case pedagogy &amp; corporate internships.</p>', 2],
+                        ['syllabus', 'Notes & Syllabus', 'notes_syllabus', '<h2>MBA Dual Specialization Curriculum</h2><p>Financial Modelling, Business Analytics &amp; Marketing Strategy.</p>', 3],
+                        ['mba-programme', 'MBA Programme Overview & Specializations (Intake: 60)', 'pg_programme', '<h2>Master of Business Administration (Sanctioned Intake: 60)</h2><p>Dual specialization in Finance, Marketing, HR &amp; Supply Chain Analytics.</p>', 4],
+                        ['phd-management', 'Doctoral & Research Cell in Management', 'phd_programme', '<h2>Management Research &amp; Doctoral Programme</h2><p>Funded research in Rural FinTech &amp; Cooperative Supply Chains.</p>', 5],
+                    ],
+                    'mca' => [
+                        ['about', 'About Department', 'general', '<h2>Department of Computer Applications (MCA · Intake: 60)</h2><p>2-Year AICTE-approved postgraduate software engineering programme.</p>', 1],
+                        ['hod-desk', 'HoD Desk', 'general', '<h2>Message from Dr. Vivek A. Kulkarni</h2><p>Crafting agile full-stack software engineers through intensive coding studios.</p>', 2],
+                        ['syllabus', 'Notes & Syllabus', 'notes_syllabus', '<h2>MCA Curriculum & Full-Stack Lab Manuals</h2><p>Enterprise Java/TypeScript, Cloud Kubernetes &amp; Data Mining.</p>', 3],
+                        ['mca-programme', 'MCA Programme Overview & Electives (Intake: 60)', 'pg_programme', '<h2>Master of Computer Applications (Sanctioned Intake: 60)</h2><p>4 semesters uniting Cloud-Native Microservices, AI/ML &amp; 6-Month Corporate Internship.</p>', 4],
+                        ['phd-computer-applications', 'Doctoral & Applied Computing Research Cell', 'phd_programme', '<h2>Applied Computing &amp; MCA Research Cell</h2><p>Advancing research in Educational Data Mining &amp; Cloud Service Reliability.</p>', 5],
+                    ],
+                ];
+                $insSubV13 = $pdo->prepare('INSERT IGNORE INTO department_subpages (department_id, slug, title, page_type, content_html, sort_order, is_published, is_shareable, updated_at, status) VALUES (?,?,?,?,?,?,1,1,CURDATE(),\'published\')');
+                foreach ($subSeedsByDeptSlug as $dSlug => $spList) {
+                    $findDeptBySlug->execute([$dSlug]);
+                    $dId = (int)$findDeptBySlug->fetchColumn();
+                    if ($dId > 0) {
+                        foreach ($spList as $spRow) {
+                            $insSubV13->execute([$dId, $spRow[0], $spRow[1], $spRow[2], $spRow[3], $spRow[4]]);
+                        }
+                    }
+                }
+
+                // Ensure MBA & MCA faculty + labs exist
+                $facCountStmt = $pdo->prepare('SELECT COUNT(*) FROM faculty WHERE department_id = ?');
+                $insFacV13 = $pdo->prepare('INSERT INTO faculty (department_id, name, designation, qualification, specialization, email, phone, experience_years, photo_url, custom_fields_json, is_hod, sort_order) VALUES (?,?,?,?,?,?,NULL,?,?,?,?,?)');
+                $findDeptBySlug->execute(['mba']);
+                $mbaId = (int)$findDeptBySlug->fetchColumn();
+                if ($mbaId > 0) {
+                    $facCountStmt->execute([$mbaId]);
+                    if ((int)$facCountStmt->fetchColumn() === 0) {
+                        $insFacV13->execute([$mbaId, 'Dr. Sunita R. Deshmukh', 'Professor & Head (MBA)', 'Ph.D. (Management), MBA (Finance)', 'Corporate Finance, FinTech & MSME Economics', 'hod.mba@svcoer.edu.in', 19, 'assets/images/principal.jpg', '{"Ph.D. Supervision":"5 Ph.D. Awarded · Approved Guide"}', 1, 1]);
+                    }
+                }
+                $findDeptBySlug->execute(['mca']);
+                $mcaId = (int)$findDeptBySlug->fetchColumn();
+                if ($mcaId > 0) {
+                    $facCountStmt->execute([$mcaId]);
+                    if ((int)$facCountStmt->fetchColumn() === 0) {
+                        $insFacV13->execute([$mcaId, 'Dr. Vivek A. Kulkarni', 'Professor & Head (MCA)', 'Ph.D. (Computer Science), MCA', 'Cloud Software Architecture & Educational Data Mining', 'hod.mca@svcoer.edu.in', 18, 'assets/images/principal.jpg', '{"Ph.D. Supervision":"3 Ph.D. Awarded · 4 Active Scholars"}', 1, 1]);
+                    }
+                }
+
+                $acadCatId = (int)$pdo->query("SELECT id FROM categories WHERE slug = 'academics' LIMIT 1")->fetchColumn();
+                if ($acadCatId > 0) {
+                    $insPgV13 = $pdo->prepare('INSERT IGNORE INTO pages (category_id, slug, title, subtitle, content_html, is_published, status, is_shareable, sort_order, updated_at) VALUES (?,?,?,?,?,1,\'published\',1,?,CURDATE())');
+                    $insPgV13->execute([
+                        $acadCatId, 'postgraduate-programs', 'Postgraduate Programmes (M.Tech, MBA & MCA)',
+                        'AICTE & University Approved 2-Year PG Specializations · Sanctioned Intake: 228',
+                        '<h2>Postgraduate Engineering &amp; Management Programmes</h2><p>Every UG Engineering department offers a dedicated 2-year <strong>M.Tech</strong> specialization (Intake: 18 each), alongside two standalone PG departments offering <strong>MBA (Intake: 60)</strong> and <strong>MCA (Intake: 60)</strong>.</p>',
+                        8,
+                    ]);
+                    $insPgV13->execute([
+                        $acadCatId, 'phd-research-programs', 'Ph.D. & Doctoral Research Programmes',
+                        'University Recognized Research Centres · Faculty Supervisors & Thrust Areas',
+                        '<h2>Recognized Doctoral Research Centres</h2><p>Active Ph.D. Research Centres across Computer Science &amp; Engineering, Electronics &amp; Telecommunication, Mechanical Design, Civil Engineering, Electrical Engineering, Electronics &amp; Computer Engineering, Management (MBA) and Computer Applications (MCA).</p>',
+                        9,
+                    ]);
+                }
+
+                $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('academic_programs_v13_seeded', '1') ON DUPLICATE KEY UPDATE val_json = '1'")->execute();
+            }
+        } catch (Throwable $ignoredV13) {
+        }
+
         // Analytics, SEO, Hit Counter & Security WAF tables + firewall execution
         if (function_exists('ensureAnalyticsTables')) {
             ensureAnalyticsTables($pdo);
@@ -3509,6 +3648,7 @@ function swapSortOrder(PDO $pdo, string $table, int $id, string $dir, ?string $s
 {
     $allowedTables = [
         'categories',
+        'departments',
         'pages',
         'department_subpages',
         'faculty',

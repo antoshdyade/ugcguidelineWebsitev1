@@ -189,6 +189,8 @@ export interface Department {
   subPages: DepartmentSubPage[];
   faculty: FacultyMember[];
   labs: DepartmentLab[];
+  isPublished?: boolean;
+  sortOrder?: number;
   isShareable?: boolean;
   status?: ContentModerationStatus;
 }
@@ -296,6 +298,7 @@ export type AdminModuleKey =
   | 'placements'
   | 'sports'
   | 'facilities'
+  | 'tenders'
   | 'grievances'
   | 'seo'
   | 'analytics';

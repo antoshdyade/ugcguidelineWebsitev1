@@ -16,7 +16,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { THEME_PALETTES } from '../lib/cmsLogic';
+import { sortByOrder, THEME_PALETTES } from '../lib/cmsLogic';
 import { isRecordPublished, normalizeHeaderConfig, partitionHeaderMenus } from '../lib/collegeFeaturesLogic';
 import { useThemeAccessibility, type SupportedLang } from '../context/ThemeAccessibilityContext';
 import { SocialIconLinks } from './SocialMediaWidgets';
@@ -100,7 +100,9 @@ export function PublicHeader({
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
-  const publishedDepartments = departments.filter((d) => isRecordPublished(d));
+  const publishedDepartments = sortByOrder(
+    departments.filter((d) => d.isPublished !== false && isRecordPublished(d)),
+  );
   const getCategoryPages = (slug: string) =>
     pages
       .filter((p) => p.categorySlug === slug && p.isPublished !== false && isRecordPublished(p))

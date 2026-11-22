@@ -40,6 +40,257 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 const UGC_PDF_URL =
   '/assets/aistudio/7822003_GUIDELINES-ON-PUBLIC-SELF-DISCLOSURE-BY-HIGHER-EDUCATION-INSTITUTIONS_1ee4b0ce.pdf';
 
+interface DeptSubPageSeedConfig {
+  deptId: number;
+  baseSubId: number;
+  deptName: string;
+  shortName: string;
+  hodName: string;
+  aboutHtml: string;
+  syllabusTitle: string;
+  syllabusDesc: string;
+  pgSlug: string;
+  pgTitle: string;
+  pgHtml: string;
+  pgBadge: string;
+  phdSlug: string;
+  phdTitle: string;
+  phdHtml: string;
+  phdBadge: string;
+  achievementTitle: string;
+  achievementDesc: string;
+  noticeTitle: string;
+  noticeDesc: string;
+  facultyGrantTitle: string;
+  facultyGrantDesc: string;
+}
+
+function buildStandardDeptSubPages(cfg: DeptSubPageSeedConfig) {
+  const updatedAt = '2026-10-20';
+  return [
+    {
+      id: cfg.baseSubId + 1,
+      departmentId: cfg.deptId,
+      slug: 'about',
+      title: 'About Department',
+      pageType: 'general' as const,
+      contentHtml: cfg.aboutHtml,
+      sortOrder: 1,
+      isPublished: true,
+      isShareable: true,
+      updatedAt,
+    },
+    {
+      id: cfg.baseSubId + 2,
+      departmentId: cfg.deptId,
+      slug: 'hod-desk',
+      title: 'HoD Desk',
+      pageType: 'general' as const,
+      contentHtml: `<h2>Message from ${cfg.hodName}</h2><p>Welcome to the Department of ${cfg.deptName}. We combine rigorous outcome-based fundamentals, hands-on laboratories, industry mentoring, and funded research across UG, PG, and Doctoral cohorts.</p>`,
+      sortOrder: 2,
+      isPublished: true,
+      isShareable: true,
+      updatedAt,
+    },
+    {
+      id: cfg.baseSubId + 3,
+      departmentId: cfg.deptId,
+      slug: 'syllabus',
+      title: 'Notes & Syllabus',
+      pageType: 'notes_syllabus' as const,
+      contentHtml: `<h2>NEP 2020 Autonomous Syllabus &amp; Courseware</h2><p>Complete credit framework, Honours/Minor tracks, laboratory manuals, and digital courseware for ${cfg.deptName}.</p>`,
+      items: [
+        {
+          id: cfg.baseSubId * 10 + 1,
+          title: cfg.syllabusTitle,
+          date: '2026-08-22',
+          badge: 'Syllabus',
+          description: cfg.syllabusDesc,
+          url: UGC_PDF_URL,
+          sourceType: 'upload' as const,
+        },
+      ],
+      sortOrder: 3,
+      isPublished: true,
+      isShareable: true,
+      updatedAt,
+    },
+    {
+      id: cfg.baseSubId + 4,
+      departmentId: cfg.deptId,
+      slug: cfg.pgSlug,
+      title: cfg.pgTitle,
+      pageType: 'pg_programme' as const,
+      contentHtml: cfg.pgHtml,
+      items: [
+        {
+          id: cfg.baseSubId * 10 + 2,
+          title: `${cfg.pgTitle} — Curriculum, PE/POs & Thesis Guidelines`,
+          date: '2026-09-12',
+          badge: cfg.pgBadge,
+          description: `Full 2-year (4 semesters) postgraduate credit structure, electives, and dissertation rubric for ${cfg.pgTitle}.`,
+          url: UGC_PDF_URL,
+          sourceType: 'upload' as const,
+        },
+      ],
+      sortOrder: 4,
+      isPublished: true,
+      isShareable: true,
+      updatedAt,
+    },
+    {
+      id: cfg.baseSubId + 5,
+      departmentId: cfg.deptId,
+      slug: cfg.phdSlug,
+      title: cfg.phdTitle,
+      pageType: 'phd_programme' as const,
+      contentHtml: cfg.phdHtml,
+      items: [
+        {
+          id: cfg.baseSubId * 10 + 3,
+          title: `${cfg.phdTitle} — Research Thrust Areas & Coursework Rules`,
+          date: '2026-10-02',
+          badge: cfg.phdBadge,
+          description: 'Eligibility (GATE/PET/NET), recognized Ph.D. supervisors, RAC schedule, and fellowship norms.',
+          url: UGC_PDF_URL,
+          sourceType: 'upload' as const,
+        },
+      ],
+      sortOrder: 5,
+      isPublished: true,
+      isShareable: true,
+      updatedAt,
+    },
+    {
+      id: cfg.baseSubId + 6,
+      departmentId: cfg.deptId,
+      slug: 'achievements',
+      title: 'Student Achievements',
+      pageType: 'achievements_students' as const,
+      contentHtml: `<h2>Student Laurels, Hackathons &amp; University Ranks</h2><p>Highlights of national technical competitions, patents, and peer-reviewed publications by ${cfg.shortName} students.</p>`,
+      items: [
+        {
+          id: cfg.baseSubId * 10 + 4,
+          title: cfg.achievementTitle,
+          date: '2026-10-15',
+          badge: 'Award',
+          description: cfg.achievementDesc,
+        },
+      ],
+      sortOrder: 6,
+      isPublished: true,
+      isShareable: true,
+      updatedAt,
+    },
+    {
+      id: cfg.baseSubId + 7,
+      departmentId: cfg.deptId,
+      slug: 'department-library',
+      title: 'Department Library',
+      pageType: 'library' as const,
+      contentHtml: `<h2>${cfg.shortName} Departmental Knowledge &amp; Reference Library</h2><p>Dedicated reference collection of core textbooks, GATE/PG handbooks, project dissertations, and research journals.</p>`,
+      photos: [
+        {
+          id: cfg.baseSubId * 10 + 5,
+          imageUrl: '/src/assets/images/hero_library_atrium_1794512596890.jpg',
+          caption: `${cfg.shortName} Departmental Reading & Dissertation Archive`,
+        },
+      ],
+      sortOrder: 7,
+      isPublished: true,
+      isShareable: true,
+      updatedAt,
+    },
+    {
+      id: cfg.baseSubId + 8,
+      departmentId: cfg.deptId,
+      slug: 'notice-board',
+      title: 'Notice Board',
+      pageType: 'notice_board' as const,
+      contentHtml: `<h2>${cfg.shortName} Official Circulars &amp; Timetables</h2>`,
+      items: [
+        {
+          id: cfg.baseSubId * 10 + 6,
+          title: cfg.noticeTitle,
+          date: '2026-11-05',
+          badge: 'Notice',
+          description: cfg.noticeDesc,
+          url: UGC_PDF_URL,
+          sourceType: 'upload' as const,
+        },
+      ],
+      sortOrder: 8,
+      isPublished: true,
+      isShareable: true,
+      updatedAt,
+    },
+    {
+      id: cfg.baseSubId + 9,
+      departmentId: cfg.deptId,
+      slug: 'gallery',
+      title: 'Department Gallery',
+      pageType: 'gallery' as const,
+      contentHtml: `<h2>Laboratories, Workshops &amp; Academic Life in ${cfg.shortName}</h2>`,
+      photos: [
+        {
+          id: cfg.baseSubId * 10 + 7,
+          imageUrl: '/src/assets/images/hero_robotics_lab_1794512596365.jpg',
+          caption: `${cfg.shortName} Specialized Laboratory & Project Showcase`,
+        },
+        {
+          id: cfg.baseSubId * 10 + 8,
+          imageUrl: '/src/assets/images/campus_convocation_1794512597749.jpg',
+          caption: `${cfg.shortName} Graduates & Meritorious Rank Holders`,
+        },
+      ],
+      sortOrder: 9,
+      isPublished: true,
+      isShareable: true,
+      updatedAt,
+    },
+    {
+      id: cfg.baseSubId + 10,
+      departmentId: cfg.deptId,
+      slug: 'celebrations',
+      title: 'Celebrations & Events',
+      pageType: 'celebrations' as const,
+      contentHtml: `<h2>Engineers Day, Technovate &amp; Student Association Events</h2><p>Annual technical symposiums, induction programmes, and convocation felicitations in ${cfg.deptName}.</p>`,
+      photos: [
+        {
+          id: cfg.baseSubId * 10 + 9,
+          imageUrl: '/src/assets/images/campus_convocation_1794512597749.jpg',
+          caption: `${cfg.shortName} Annual Technical Symposium & Felicitation`,
+        },
+      ],
+      sortOrder: 10,
+      isPublished: true,
+      isShareable: true,
+      updatedAt,
+    },
+    {
+      id: cfg.baseSubId + 11,
+      departmentId: cfg.deptId,
+      slug: 'faculty-achievements',
+      title: 'Faculty Achievements',
+      pageType: 'achievements_faculty' as const,
+      contentHtml: `<h2>Faculty Grants, Patents &amp; Editorial Roles</h2>`,
+      items: [
+        {
+          id: cfg.baseSubId * 10 + 10,
+          title: cfg.facultyGrantTitle,
+          date: '2026-09-25',
+          badge: 'Funded R&D',
+          description: cfg.facultyGrantDesc,
+        },
+      ],
+      sortOrder: 11,
+      isPublished: true,
+      isShareable: true,
+      updatedAt,
+    },
+  ];
+}
+
 export function createSeedDatabase(): CmsDatabase {
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -471,28 +722,41 @@ export function createSeedDatabase(): CmsDatabase {
         id: 301,
         categorySlug: 'academics',
         slug: 'academic-programs',
-        title: 'Details of Academic Programs (UG, PG & Ph.D.)',
+        title: 'Details of Academic Programs (UG, PG, MBA/MCA & Ph.D.)',
         subtitle: 'UGC Section 5(c) · Sanctioned Intake, Duration & NEP 2020 Honours Tracks',
         contentHtml: `
-          <h2>Academic Programs Offered (AY 2026–27)</h2>
+          <h2>Undergraduate Programmes (B.Tech · Intake: 660)</h2>
           <table class="cms-table cms-table-navy">
-            <thead><tr><th>Program Level</th><th>Discipline</th><th>Duration</th><th>Sanctioned Intake</th><th>Accreditation / Recognition</th></tr></thead>
+            <thead><tr><th>Program Level</th><th>Discipline</th><th>Duration</th><th>Sanctioned Intake</th><th>Accreditation / Status</th></tr></thead>
             <tbody>
               <tr><td>B.Tech</td><td>Computer Science &amp; Engineering (CSE)</td><td>4 Years</td><td>180</td><td>NBA Accredited</td></tr>
-              <tr><td>B.Tech</td><td>Electronics &amp; Telecommunication Engg. (E&amp;TC)</td><td>4 Years</td><td>120</td><td>NBA Accredited</td></tr>
+              <tr><td>B.Tech</td><td>Electronics &amp; Telecommunication Engineering (E&amp;TC)</td><td>4 Years</td><td>120</td><td>NBA Accredited</td></tr>
               <tr><td>B.Tech</td><td>Mechanical Engineering</td><td>4 Years</td><td>120</td><td>NBA Accredited</td></tr>
               <tr><td>B.Tech</td><td>Civil Engineering</td><td>4 Years</td><td>120</td><td>NBA Accredited</td></tr>
               <tr><td>B.Tech</td><td>Electrical Engineering</td><td>4 Years</td><td>60</td><td>AICTE Approved</td></tr>
-              <tr><td>B.Tech</td><td>Electronics &amp; Computer Engineering</td><td>4 Years</td><td>60</td><td>AICTE Approved</td></tr>
-              <tr><td>M.Tech</td><td>CSE / Structural / Design / E&amp;TC Engg.</td><td>2 Years</td><td>54</td><td>AICTE Approved</td></tr>
-              <tr><td>MBA / MCA</td><td>Master of Business Administration &amp; Computer Applications</td><td>2 Years</td><td>60 + 60</td><td>AICTE Approved</td></tr>
-              <tr><td>Ph.D. Centres</td><td>CSE, E&amp;TC, Mechanical Design &amp; Civil Engineering</td><td>3–5 Years</td><td>As per PAHSUS</td><td>Recognized Research Centres</td></tr>
+              <tr><td>B.Tech</td><td>Electronics &amp; Computer Engineering (ECS)</td><td>4 Years</td><td>60</td><td>AICTE Approved</td></tr>
             </tbody>
           </table>
+          <h2>Postgraduate Programmes (M.Tech, MBA &amp; MCA · Intake: 228)</h2>
+          <table class="cms-table cms-table-navy">
+            <thead><tr><th>Program Level</th><th>Programme Title</th><th>Department</th><th>Duration</th><th>Sanctioned Intake</th></tr></thead>
+            <tbody>
+              <tr><td>M.Tech</td><td>M.Tech in Computer Science &amp; Engineering</td><td>CSE</td><td>2 Years</td><td>18</td></tr>
+              <tr><td>M.Tech</td><td>M.Tech in Electronics and Telecommunication Engineering</td><td>E&amp;TC</td><td>2 Years</td><td>18</td></tr>
+              <tr><td>M.Tech</td><td>M.Tech in Design Engineering</td><td>Mechanical</td><td>2 Years</td><td>18</td></tr>
+              <tr><td>M.Tech</td><td>M.Tech in Structural Engineering</td><td>Civil</td><td>2 Years</td><td>18</td></tr>
+              <tr><td>M.Tech</td><td>M.Tech in Electrical Engineering</td><td>Electrical</td><td>2 Years</td><td>18</td></tr>
+              <tr><td>M.Tech</td><td>M.Tech in Electronics &amp; Computer Engineering</td><td>ECS</td><td>2 Years</td><td>18</td></tr>
+              <tr><td>MBA</td><td>Master of Business Administration (MBA)</td><td>Management Studies</td><td>2 Years</td><td>60</td></tr>
+              <tr><td>MCA</td><td>Master of Computer Applications (MCA)</td><td>Computer Applications</td><td>2 Years</td><td>60</td></tr>
+            </tbody>
+          </table>
+          <h2>Doctoral &amp; Ph.D. Research Centres</h2>
+          <p>Approved Ph.D. Research Programmes operate across <strong>Ph.D. in Computer Science &amp; Engineering</strong>, <strong>Ph.D. in Electronics &amp; Telecommunication</strong>, <strong>Ph.D. in Mechanical Design</strong>, <strong>Ph.D. in Civil Engineering</strong>, <strong>Ph.D. in Electrical Engineering</strong>, <strong>Ph.D. in Electronics &amp; Computer Engineering</strong>, plus doctoral research tracks in <strong>Management (MBA)</strong> and <strong>Computer Applications (MCA)</strong>.</p>
         `,
         isPublished: true,
         sortOrder: 1,
-        updatedAt: '2026-10-08',
+        updatedAt: '2026-11-12',
         updatedBy: 'IQAC Officer',
       },
       {
@@ -613,6 +877,57 @@ export function createSeedDatabase(): CmsDatabase {
         sortOrder: 7,
         updatedAt: '2026-09-18',
         updatedBy: 'Content Editor',
+      },
+      {
+        id: 308,
+        categorySlug: 'academics',
+        slug: 'postgraduate-programs',
+        title: 'Postgraduate Programmes (M.Tech, MBA & MCA)',
+        subtitle: 'AICTE & University Approved 2-Year PG Specializations · Sanctioned Intake: 228',
+        contentHtml: `
+          <h2>Postgraduate Engineering &amp; Management Programmes</h2>
+          <p>Every Undergraduate Engineering department offers a dedicated 2-year full-time <strong>M.Tech</strong> specialization (Sanctioned Intake: 18 per programme), complemented by two standalone postgraduate departments offering <strong>MBA (Intake: 60)</strong> and <strong>MCA (Intake: 60)</strong>.</p>
+          <table class="cms-table cms-table-navy">
+            <thead><tr><th>Programme</th><th>Parent Department</th><th>Duration</th><th>Intake</th><th>Admission Mode</th></tr></thead>
+            <tbody>
+              <tr><td>M.Tech in Computer Science &amp; Engineering</td><td>Computer Science &amp; Engg.</td><td>2 Years</td><td>18</td><td>GATE / MAH-M.Tech CET</td></tr>
+              <tr><td>M.Tech in Electronics and Telecommunication Engineering</td><td>E&amp;TC Engineering</td><td>2 Years</td><td>18</td><td>GATE / MAH-M.Tech CET</td></tr>
+              <tr><td>M.Tech in Design Engineering</td><td>Mechanical Engineering</td><td>2 Years</td><td>18</td><td>GATE / MAH-M.Tech CET</td></tr>
+              <tr><td>M.Tech in Structural Engineering</td><td>Civil Engineering</td><td>2 Years</td><td>18</td><td>GATE / MAH-M.Tech CET</td></tr>
+              <tr><td>M.Tech in Electrical Engineering</td><td>Electrical Engineering</td><td>2 Years</td><td>18</td><td>GATE / MAH-M.Tech CET</td></tr>
+              <tr><td>M.Tech in Electronics &amp; Computer Engineering</td><td>ECS Engineering</td><td>2 Years</td><td>18</td><td>GATE / MAH-M.Tech CET</td></tr>
+              <tr><td>Master of Business Administration (MBA)</td><td>Department of MBA</td><td>2 Years</td><td>60</td><td>MAH-MBA/MMS CET / CAT</td></tr>
+              <tr><td>Master of Computer Applications (MCA)</td><td>Department of MCA</td><td>2 Years</td><td>60</td><td>MAH-MCA CET</td></tr>
+            </tbody>
+          </table>
+        `,
+        isPublished: true,
+        sortOrder: 8,
+        updatedAt: '2026-11-12',
+        updatedBy: 'IQAC Officer',
+      },
+      {
+        id: 309,
+        categorySlug: 'academics',
+        slug: 'phd-research-programs',
+        title: 'Ph.D. & Doctoral Research Programmes',
+        subtitle: 'University Recognized Research Centres · Faculty Supervisors & Thrust Areas',
+        contentHtml: `
+          <h2>Recognized Doctoral Research Centres</h2>
+          <p>Our academic departments house full-time and part-time <strong>Ph.D. Research Centres</strong> affiliated with the university, supported by DST-FIST, AICTE-MODROBS, and sponsored industrial R&amp;D laboratories. Prospective research scholars may explore department-wise research supervisors, coursework syllabi, and funded laboratories directly below.</p>
+          <ul>
+            <li><strong>Ph.D. in Computer Science &amp; Engineering:</strong> Vernacular NLP, Edge Computer Vision, Cloud Security &amp; Distributed Systems.</li>
+            <li><strong>Ph.D. in Electronics &amp; Telecommunication:</strong> Low-Power VLSI ASIC, Biomedical Signal Processing &amp; 5G/RF Antennas.</li>
+            <li><strong>Ph.D. in Mechanical Design:</strong> Robotics, Tribology, Finite Element Vibration &amp; Composite Structures.</li>
+            <li><strong>Ph.D. in Civil Engineering:</strong> Bio-Concrete, Seismic Vulnerability &amp; Geo-Environmental Infrastructure.</li>
+            <li><strong>Ph.D. in Electrical &amp; ECS Engineering:</strong> Smart Microgrids, EV Powertrains &amp; Embedded IoT Edge Systems.</li>
+            <li><strong>Doctoral Research in MBA &amp; MCA:</strong> Rural FinTech, Supply Chain Analytics &amp; Applied Computing Systems.</li>
+          </ul>
+        `,
+        isPublished: true,
+        sortOrder: 9,
+        updatedAt: '2026-11-12',
+        updatedBy: 'IQAC Officer',
       },
 
       // Autonomous Examination Section Micro-Pages
@@ -1181,12 +1496,14 @@ export function createSeedDatabase(): CmsDatabase {
         hodMessage:
           'Welcome to the Department of Computer Science & Engineering. Our NEP 2020 Honours curriculum blends foundational systems engineering with AI, Cloud Security, and industry-mentored capstone projects.',
         overview:
-          'Established in 1998, the CSE Department offers B.Tech (180 intake), M.Tech in CSE, and a PAHSUS-recognized Ph.D. Research Centre. Equipped with an NVIDIA GPU cluster and 8 specialized computing laboratories.',
+          'Established in 1998, the CSE Department offers B.Tech (180 intake), M.Tech in Computer Science & Engineering (18 intake), and a PAHSUS-recognized Ph.D. Research Centre. Equipped with an NVIDIA GPU cluster and 8 specialized computing laboratories.',
         vision:
           'To nurture globally competitive computing professionals with strong algorithmic foundations and ethical innovation mindset.',
         mission:
           'Deliver outcome-based technical education, foster funded AI/Systems research, and partner with leading technology enterprises.',
         heroImageUrl: '/src/assets/images/hero_robotics_lab_1794512596365.jpg',
+        isPublished: true,
+        sortOrder: 1,
         library: {
           title: 'CSE Departmental Knowledge & Reference Library',
           description:
@@ -1413,6 +1730,52 @@ export function createSeedDatabase(): CmsDatabase {
             isPublished: true,
             updatedAt: '2026-09-29',
           },
+          {
+            id: 101,
+            departmentId: 1,
+            slug: 'mtech-cse',
+            title: 'M.Tech in Computer Science & Engineering (Intake: 18)',
+            pageType: 'pg_programme',
+            contentHtml:
+              '<h2>M.Tech in Computer Science &amp; Engineering (Sanctioned Intake: 18)</h2><p>A 2-year (4 Semesters) AICTE-approved postgraduate programme focusing on Advanced Algorithms, Deep Learning, Cloud-Native Security, and high-impact funded dissertation research in collaboration with our NVIDIA GPU cluster.</p>',
+            items: [
+              {
+                id: 10101,
+                title: 'M.Tech CSE R-24 Credit Structure & Dissertation Manual',
+                date: '2026-09-10',
+                badge: 'M.Tech · 18 Seats',
+                description: 'Includes specialization tracks in Applied AI, Cloud Security & High-Performance Computing.',
+                url: UGC_PDF_URL,
+                sourceType: 'upload',
+              },
+            ],
+            sortOrder: 10,
+            isPublished: true,
+            updatedAt: '2026-11-10',
+          },
+          {
+            id: 102,
+            departmentId: 1,
+            slug: 'phd-cse',
+            title: 'Ph.D. in Computer Science & Engineering',
+            pageType: 'phd_programme',
+            contentHtml:
+              '<h2>Ph.D. Research Centre in Computer Science &amp; Engineering</h2><p>University-recognized doctoral research centre supporting full-time and part-time scholars in Vernacular NLP, Edge Computer Vision, Distributed Computing, and Cyber Physical Security.</p>',
+            items: [
+              {
+                id: 10201,
+                title: 'CSE Ph.D. Admission, Coursework & Supervisor Directory',
+                date: '2026-10-05',
+                badge: 'Doctoral Centre',
+                description: 'Active Research Advisory Committee (RAC) schedules, PET/GATE exemption criteria & fellowship norms.',
+                url: UGC_PDF_URL,
+                sourceType: 'upload',
+              },
+            ],
+            sortOrder: 11,
+            isPublished: true,
+            updatedAt: '2026-11-10',
+          },
         ],
         faculty: [
           {
@@ -1429,8 +1792,8 @@ export function createSeedDatabase(): CmsDatabase {
             externalProfileUrl: 'https://scholar.google.com/',
             externalProfileLabel: 'Google Scholar Profile',
             customFields: [
-              { id: 'cf-1', label: 'Patents & Grants', value: 'DST-SERB INR 38.4L Grant · 3 Patents', fieldType: 'text' },
-              { id: 'cf-2', label: 'Courses Taught', value: 'Distributed Systems, Compiler Design', fieldType: 'text' },
+              { id: 'cf-1', label: 'Patents & Grants', value: 'DST-SERB INR 38.4L Grant · 3 Patents · Recognized Ph.D. Supervisor', fieldType: 'text' },
+              { id: 'cf-2', label: 'Courses Taught', value: 'Distributed Systems, Compiler Design, M.Tech Research Methodology', fieldType: 'text' },
               { id: 'cf-3', label: 'ORCID ID', value: 'https://orcid.org/0000-0002-1825-0097', fieldType: 'url' },
             ],
             isHod: true,
@@ -1440,7 +1803,7 @@ export function createSeedDatabase(): CmsDatabase {
             id: 1002,
             departmentId: 1,
             name: 'Dr. Siddharth R. Mane',
-            designation: 'Associate Professor',
+            designation: 'Associate Professor & PG/Ph.D. Coordinator',
             qualification: 'Ph.D., M.E. (CSE)',
             specialization: 'Computer Vision & Edge AI',
             email: 'srmane@svcoer.edu.in',
@@ -1450,8 +1813,8 @@ export function createSeedDatabase(): CmsDatabase {
             externalProfileUrl: 'https://scholar.google.com/',
             externalProfileLabel: 'Research Profile & Publications',
             customFields: [
-              { id: 'cf-4', label: 'Patents & Grants', value: '2 Utility Patents Filed (Edge AI)', fieldType: 'text' },
-              { id: 'cf-5', label: 'Courses Taught', value: 'Deep Learning, Computer Vision', fieldType: 'text' },
+              { id: 'cf-4', label: 'Patents & Grants', value: '2 Utility Patents Filed (Edge AI) · Approved Ph.D. Guide', fieldType: 'text' },
+              { id: 'cf-5', label: 'Courses Taught', value: 'Deep Learning, Computer Vision, M.Tech Advanced Algorithms', fieldType: 'text' },
             ],
             isHod: false,
             sortOrder: 2,
@@ -1494,6 +1857,118 @@ export function createSeedDatabase(): CmsDatabase {
         ],
       },
       {
+        id: 4,
+        slug: 'entc',
+        code: 'ENTC',
+        name: 'Electronics & Telecommunication Engineering',
+        shortName: 'E&TC',
+        establishedYear: 1998,
+        intakeCapacity: 120,
+        nbaStatus: 'NBA Accredited',
+        hodName: 'Dr. Vandana P. Chavan',
+        hodMessage:
+          'From VLSI chip design and Embedded RTOS to 5G RF systems, our E&TC UG, M.Tech, and Ph.D. scholars build production hardware and semiconductor solutions.',
+        overview:
+          'Offers B.Tech in Electronics & Telecommunication Engineering (120 intake), M.Tech in Electronics and Telecommunication Engineering (18 intake), and a recognized Ph.D. in Electronics & Telecommunication Centre with Cadence VLSI and Texas Instruments labs.',
+        vision: 'To excel in semiconductor design, embedded intelligence, and next-generation communication systems.',
+        mission: 'Empower students with hardware-software co-design expertise aligned to India Semiconductor Mission.',
+        heroImageUrl: '/src/assets/images/hero_robotics_lab_1794512596365.jpg',
+        isPublished: true,
+        sortOrder: 2,
+        library: {
+          title: 'E&TC Departmental Reference Library',
+          description: 'Dedicated holdings in CMOS VLSI, Digital Signal Processing, RF/Microwave Antennas, Embedded Systems, and IEEE Transactions.',
+          totalVolumes: 2150,
+          seatingCapacity: 36,
+          incharge: 'Prof. A. S. More',
+          timings: 'Mon–Sat · 9:00 AM – 6:00 PM',
+          photoUrl: '/src/assets/images/hero_library_atrium_1794512596890.jpg',
+        },
+        facultyFieldSchema: ['Patents & Grants', 'Courses Taught', 'Ph.D. Supervision', 'ORCID / Scopus ID'],
+        subPages: buildStandardDeptSubPages({
+          deptId: 4,
+          baseSubId: 400,
+          deptName: 'Electronics & Telecommunication Engineering',
+          shortName: 'E&TC',
+          hodName: 'Dr. Vandana P. Chavan',
+          aboutHtml:
+            '<h2>Semiconductor &amp; Embedded Focus</h2><p>Offering B.Tech E&amp;TC (120 Intake), M.Tech in E&amp;TC (18 Intake), and Ph.D. in Electronics &amp; Telecommunication. Partnering with Texas Instruments University Program and Cadence Academic Network.</p>',
+          syllabusTitle: 'B.Tech E&TC NEP 2020 Complete Syllabus & VLSI Lab Manuals',
+          syllabusDesc: 'Core Semiconductor Physics, Embedded RTOS, 5G Communication Systems & Minor tracks.',
+          pgSlug: 'mtech-entc',
+          pgTitle: 'M.Tech in Electronics and Telecommunication Engineering (Intake: 18)',
+          pgHtml:
+            '<h2>M.Tech in Electronics &amp; Telecommunication Engineering (Intake: 18)</h2><p>2-year AICTE-approved postgraduate specialization in VLSI Design, Embedded Intelligence, Signal Processing, and RF Communication, backed by Cadence Virtuoso and Xilinx Vivado FPGA clusters.</p>',
+          pgBadge: 'M.Tech · 18 Seats',
+          phdSlug: 'phd-entc',
+          phdTitle: 'Ph.D. in Electronics & Telecommunication',
+          phdHtml:
+            '<h2>Ph.D. Research Centre in Electronics &amp; Telecommunication</h2><p>University-approved doctoral centre pursuing funded research in Low-Power ASIC Design, Biomedical Signal Analytics, Metamaterial Antennas, and IoT Edge Silicon.</p>',
+          phdBadge: 'Ph.D. Centre',
+          achievementTitle: 'Texas Instruments India Innovation Challenge Finalist Team',
+          achievementDesc: 'UG & PG cohort designed an Ultra-Low-Power Soil Nutrient Edge Sensor.',
+          noticeTitle: 'Cadence VLSI & FPGA Synthesis Workshop Schedule',
+          noticeDesc: 'Mandatory for SY/TY B.Tech & M.Tech E&TC cohorts in Seminar Hall B.',
+          facultyGrantTitle: 'AICTE-MODROBS Grant of INR 19.6 Lakhs for 5G RF Bench',
+          facultyGrantDesc: 'Sanctioned under Dr. Vandana P. Chavan for Millimeter-Wave Antenna Characterization.',
+        }),
+        faculty: [
+          {
+            id: 1031,
+            departmentId: 4,
+            name: 'Dr. Vandana P. Chavan',
+            designation: 'Professor & Head of Department',
+            qualification: 'Ph.D. (VLSI & Signal Processing)',
+            specialization: 'Low-Power ASIC Design & Biomedical Signal Processing',
+            email: 'hod.entc@svcoer.edu.in',
+            phone: '+91-02186-216063 (Ext. 301)',
+            experienceYears: 22,
+            photoUrl: '/src/assets/images/leadership_principal_1794512597061.jpg',
+            customFields: [
+              { id: 'cf-entc-1', label: 'Ph.D. Supervision', value: '5 Ph.D. Awarded · 4 Active Scholars', fieldType: 'text' },
+              { id: 'cf-entc-2', label: 'Patents & Grants', value: 'AICTE-MODROBS INR 19.6L · 2 VLSI Patents', fieldType: 'text' },
+            ],
+            isHod: true,
+            sortOrder: 1,
+          },
+          {
+            id: 1032,
+            departmentId: 4,
+            name: 'Dr. Rameshwar D. Patange',
+            designation: 'Associate Professor & PG Coordinator',
+            qualification: 'Ph.D. (RF & Embedded Systems), M.Tech',
+            specialization: '5G Microstrip Antennas & Real-Time Embedded RTOS',
+            email: 'rdpatange@svcoer.edu.in',
+            phone: '+91-02186-216063 (Ext. 305)',
+            experienceYears: 16,
+            photoUrl: '/src/assets/images/leadership_principal_1794512597061.jpg',
+            customFields: [
+              { id: 'cf-entc-3', label: 'Courses Taught', value: 'M.Tech RF Design, Embedded RTOS', fieldType: 'text' },
+            ],
+            isHod: false,
+            sortOrder: 2,
+          },
+        ],
+        labs: [
+          {
+            id: 2031,
+            departmentId: 4,
+            name: 'VLSI Design & FPGA Prototyping Lab',
+            areaSqFt: 1350,
+            equipmentSummary: 'Xilinx Vivado Boards, Cadence Virtuoso Suite, Logic Analyzers',
+            incharge: 'Dr. Vandana P. Chavan',
+          },
+          {
+            id: 2032,
+            departmentId: 4,
+            name: '5G RF Microwave & Embedded IoT Research Lab',
+            areaSqFt: 1200,
+            equipmentSummary: 'Vector Network Analyzer (VNA), SDR Kits, ARM Cortex-M Stations',
+            incharge: 'Dr. Rameshwar D. Patange',
+          },
+        ],
+      },
+      {
         id: 2,
         slug: 'mechanical',
         code: 'MECH',
@@ -1506,34 +1981,49 @@ export function createSeedDatabase(): CmsDatabase {
         hodMessage:
           'Our Mechanical Engineering department bridges classical thermo-fluid and machine design fundamentals with Industry 4.0 robotics, EV powertrains, and additive manufacturing.',
         overview:
-          'Founding department of SVCOER featuring Tata Technologies CIII Robotics Lab, CNC Turning/Milling Centres, and Heat Transfer research facilities.',
+          'Founding department offering B.Tech Mechanical Engineering (120 intake), M.Tech in Design Engineering (18 intake), and Ph.D. in Mechanical Design, featuring Tata Technologies CIII Robotics Lab and CNC Centres.',
         vision: 'To be a hub of excellence in sustainable manufacturing, robotics, and thermal systems engineering.',
         mission: 'Cultivate hands-on design thinking, industrial consultancy, and entrepreneurial manufacturing talent.',
         heroImageUrl: '/src/assets/images/hero_robotics_lab_1794512596365.jpg',
-        subPages: [
-          {
-            id: 21,
-            departmentId: 2,
-            slug: 'about',
-            title: 'About Department',
-            contentHtml:
-              '<h2>Mechanical Engineering Excellence</h2><p>Consistently winning national awards at SAE BAJA and ROBOCON, the department houses 11 heavy engineering laboratories and an AICTE-MODROBS sponsored Automation Centre.</p>',
-            sortOrder: 1,
-            isPublished: true,
-            updatedAt: '2026-09-12',
-          },
-          {
-            id: 22,
-            departmentId: 2,
-            slug: 'syllabus',
-            title: 'Syllabus & Curriculum',
-            contentHtml:
-              '<h2>Curriculum Structure</h2><p>Includes CAD/CAM/CAE, Electric Vehicle Systems, Finite Element Analysis, and Minor specialization in Robotics &amp; Mechatronics.</p>',
-            sortOrder: 2,
-            isPublished: true,
-            updatedAt: '2026-08-18',
-          },
-        ],
+        isPublished: true,
+        sortOrder: 3,
+        library: {
+          title: 'Mechanical Engineering Reference Library',
+          description: 'Archives of Machine Design handbooks, ASME Journals, CAD/FEA modules, and SAE BAJA vehicle telemetry reports.',
+          totalVolumes: 2640,
+          seatingCapacity: 40,
+          incharge: 'Prof. V. M. Nikam',
+          timings: 'Mon–Sat · 9:00 AM – 6:00 PM',
+          photoUrl: '/src/assets/images/hero_library_atrium_1794512596890.jpg',
+        },
+        facultyFieldSchema: ['Patents & Grants', 'Courses Taught', 'Ph.D. Supervision', 'Industrial Consultancy'],
+        subPages: buildStandardDeptSubPages({
+          deptId: 2,
+          baseSubId: 200,
+          deptName: 'Mechanical Engineering',
+          shortName: 'Mechanical',
+          hodName: 'Dr. Rajendra B. Kulkarni',
+          aboutHtml:
+            '<h2>Mechanical Engineering Excellence</h2><p>Consistently winning national awards at SAE BAJA and ROBOCON, the department houses 11 heavy engineering laboratories, B.Tech (120 intake), M.Tech in Design Engineering (18 intake), and a recognized Ph.D. in Mechanical Design Centre.</p>',
+          syllabusTitle: 'B.Tech Mechanical NEP 2020 Curriculum & CAD/CAM Manuals',
+          syllabusDesc: 'Includes Finite Element Analysis, EV Powertrains, Mechatronics & 6-month Industrial Training.',
+          pgSlug: 'mtech-design',
+          pgTitle: 'M.Tech in Design Engineering (Intake: 18)',
+          pgHtml:
+            '<h2>M.Tech in Design Engineering (Sanctioned Intake: 18)</h2><p>A 2-year postgraduate programme in Computer-Aided Machine Design, Finite Element Vibration Analysis, Fracture Mechanics, Tribology, and Industrial Robotics Automation.</p>',
+          pgBadge: 'M.Tech · 18 Seats',
+          phdSlug: 'phd-mechanical-design',
+          phdTitle: 'Ph.D. in Mechanical Design',
+          phdHtml:
+            '<h2>Ph.D. in Mechanical Design Research Centre</h2><p>Recognized doctoral research centre conducting experimental and FEA investigations in Composite Materials, Rotor Dynamics, Bearing Tribology, and Sustainable EV Thermal Management.</p>',
+          phdBadge: 'Ph.D. Centre',
+          achievementTitle: 'SAE BAJA All-Terrain Vehicle Endurance Top-5 National Finish',
+          achievementDesc: 'Team Vishwakarma designed and fabricated a lightweight tubular chassis & CVT drive.',
+          noticeTitle: 'Tata CIII Robotics & CNC Certification Batch Registration',
+          noticeDesc: 'Open for TY B.Tech Mechanical & M.Tech Design cohorts.',
+          facultyGrantTitle: 'NRB / AICTE Sponsored Grant in Vibration Fault Diagnostics',
+          facultyGrantDesc: 'Led by Dr. Rajendra B. Kulkarni with INR 24.5 Lakhs industrial test rig setup.',
+        }),
         faculty: [
           {
             id: 1011,
@@ -1543,10 +2033,32 @@ export function createSeedDatabase(): CmsDatabase {
             qualification: 'Ph.D. (Design Engg.), M.E.',
             specialization: 'Robotics, Tribology & Vibration Analysis',
             email: 'hod.mech@svcoer.edu.in',
+            phone: '+91-02186-216063 (Ext. 401)',
             experienceYears: 24,
             photoUrl: '/src/assets/images/leadership_principal_1794512597061.jpg',
+            customFields: [
+              { id: 'cf-mech-1', label: 'Ph.D. Supervision', value: '6 Ph.D. Awarded · 5 Active Scholars', fieldType: 'text' },
+              { id: 'cf-mech-2', label: 'Patents & Grants', value: 'INR 24.5L Robotics & Vibration Lab Grant', fieldType: 'text' },
+            ],
             isHod: true,
             sortOrder: 1,
+          },
+          {
+            id: 1012,
+            departmentId: 2,
+            name: 'Dr. Mahesh S. Kale',
+            designation: 'Associate Professor & M.Tech Design Coordinator',
+            qualification: 'Ph.D. (Machine Design), M.Tech',
+            specialization: 'Finite Element Analysis & Fracture Mechanics',
+            email: 'mskale@svcoer.edu.in',
+            phone: '+91-02186-216063 (Ext. 406)',
+            experienceYears: 17,
+            photoUrl: '/src/assets/images/leadership_principal_1794512597061.jpg',
+            customFields: [
+              { id: 'cf-mech-3', label: 'Courses Taught', value: 'M.Tech Finite Element Methods, Advanced Machine Design', fieldType: 'text' },
+            ],
+            isHod: false,
+            sortOrder: 2,
           },
         ],
         labs: [
@@ -1557,6 +2069,14 @@ export function createSeedDatabase(): CmsDatabase {
             areaSqFt: 2400,
             equipmentSummary: 'KUKA 6-Axis Industrial Cobot, 5-Axis CNC Machining Centre',
             incharge: 'Dr. Rajendra B. Kulkarni',
+          },
+          {
+            id: 2012,
+            departmentId: 2,
+            name: 'Condition Monitoring, Vibration & FEA Design Research Lab',
+            areaSqFt: 1500,
+            equipmentSummary: 'FFT Spectrum Analyzers, ANSYS Research Suite, Fatigue Rig',
+            incharge: 'Dr. Mahesh S. Kale',
           },
         ],
       },
@@ -1571,25 +2091,51 @@ export function createSeedDatabase(): CmsDatabase {
         nbaStatus: 'NBA Accredited',
         hodName: 'Dr. Suhas V. Patwardhan',
         hodMessage:
-          'Civil Engineering at SVERI focuses on climate-resilient infrastructure, GIS surveying, and active regional soil/concrete testing consultancy.',
+          'Civil Engineering at SVERI focuses on climate-resilient infrastructure, GIS surveying, and active regional soil/concrete testing consultancy across UG, M.Tech Structural, and Ph.D. levels.',
         overview:
-          'Offering B.Tech Civil Engineering (120 intake) and M.Tech in Structural Engineering / Ph.D. Research Centre with NABL-aligned material testing laboratory serving PWD and municipal bodies.',
+          'Offering B.Tech Civil Engineering (120 intake), M.Tech in Structural Engineering (18 intake), and Ph.D. in Civil Engineering with NABL-aligned material testing laboratory serving PWD and municipal bodies.',
         vision: 'To engineer resilient, sustainable infrastructure through applied research and field consultancy.',
         mission: 'Train socially responsible civil engineers fluent in BIM, Geomatics, and Structural Safety.',
         heroImageUrl: '/src/assets/images/hero_campus_aerial_1794512596442.jpg',
-        subPages: [
-          {
-            id: 31,
-            departmentId: 3,
-            slug: 'about',
-            title: 'About Department',
-            contentHtml:
-              '<h2>Civil &amp; Structural Engineering</h2><p>Generating over INR 28 Lakhs annually in third-party structural and geotechnical testing consultancy for regional infrastructure projects.</p>',
-            sortOrder: 1,
-            isPublished: true,
-            updatedAt: '2026-09-09',
-          },
-        ],
+        isPublished: true,
+        sortOrder: 4,
+        library: {
+          title: 'Civil & Structural Engineering Library',
+          description: 'Complete IS Code repository (IS 456, IS 1893, IRC standards), Geotechnical survey maps, and M.Tech Structural dissertations.',
+          totalVolumes: 2300,
+          seatingCapacity: 35,
+          incharge: 'Prof. R. G. Shinde',
+          timings: 'Mon–Sat · 9:00 AM – 6:00 PM',
+          photoUrl: '/src/assets/images/hero_library_atrium_1794512596890.jpg',
+        },
+        facultyFieldSchema: ['Consultancy Impact', 'Courses Taught', 'Ph.D. Supervision', 'IS/IRC Committee'],
+        subPages: buildStandardDeptSubPages({
+          deptId: 3,
+          baseSubId: 300,
+          deptName: 'Civil Engineering',
+          shortName: 'Civil',
+          hodName: 'Dr. Suhas V. Patwardhan',
+          aboutHtml:
+            '<h2>Civil &amp; Structural Engineering</h2><p>Generating over INR 28 Lakhs annually in third-party structural and geotechnical testing consultancy alongside B.Tech (120 intake), M.Tech in Structural Engineering (18 intake), and Ph.D. in Civil Engineering.</p>',
+          syllabusTitle: 'B.Tech Civil NEP 2020 Syllabus & BIM / Survey Field Manuals',
+          syllabusDesc: 'Structural Analysis, Water Resources, GIS Geomatics & Smart Transportation.',
+          pgSlug: 'mtech-structural',
+          pgTitle: 'M.Tech in Structural Engineering (Intake: 18)',
+          pgHtml:
+            '<h2>M.Tech in Structural Engineering (Sanctioned Intake: 18)</h2><p>2-year postgraduate degree focusing on Earthquake-Resistant Structures, Pre-Stressed Concrete, Bridge Engineering, ETABS/STAAD.Pro computational modelling, and structural health monitoring.</p>',
+          pgBadge: 'M.Tech · 18 Seats',
+          phdSlug: 'phd-civil',
+          phdTitle: 'Ph.D. in Civil Engineering',
+          phdHtml:
+            '<h2>Ph.D. in Civil Engineering Research Centre</h2><p>Recognized doctoral research centre exploring Bio-Concrete Self-Healing Composites, Seismic Retrofitting of Heritage Structures, Watershed Telemetry, and Geopolymer Pavements.</p>',
+          phdBadge: 'Ph.D. Centre',
+          achievementTitle: 'Ultratech IndiaNext Green Concrete Challenge National Award',
+          achievementDesc: 'Student team developed Sugarcane Bagasse Ash Geopolymer Blocks with 35% higher compressive strength.',
+          noticeTitle: 'Total Station & Drone Photogrammetry Field Camp Dates',
+          noticeDesc: 'Scheduled at Bhima Basin Survey Station; attendance compulsory for TY Civil & M.Tech cohorts.',
+          facultyGrantTitle: 'PWD & Municipal Third-Party Structural Audit Revenue Crosses INR 28 Lakhs',
+          facultyGrantDesc: 'Testing over 450 regional road, bridge, and public water tank concrete cores annually.',
+        }),
         faculty: [
           {
             id: 1021,
@@ -1599,10 +2145,32 @@ export function createSeedDatabase(): CmsDatabase {
             qualification: 'Ph.D. (Structural Engg.)',
             specialization: 'Earthquake Resistant Design & Bio-Concrete',
             email: 'hod.civil@svcoer.edu.in',
+            phone: '+91-02186-216063 (Ext. 501)',
             experienceYears: 20,
             photoUrl: '/src/assets/images/leadership_principal_1794512597061.jpg',
+            customFields: [
+              { id: 'cf-civ-1', label: 'Ph.D. Supervision', value: '4 Ph.D. Awarded · 3 Active Scholars', fieldType: 'text' },
+              { id: 'cf-civ-2', label: 'Consultancy Impact', value: 'Principal Auditor — District Infrastructure Safety', fieldType: 'text' },
+            ],
             isHod: true,
             sortOrder: 1,
+          },
+          {
+            id: 1022,
+            departmentId: 3,
+            name: 'Dr. Ashwini N. Suryawanshi',
+            designation: 'Associate Professor & M.Tech Structural Coordinator',
+            qualification: 'Ph.D. (Geotech & Structures), M.E.',
+            specialization: 'Structural Health Monitoring & Sustainable Pavements',
+            email: 'ansuryawanshi@svcoer.edu.in',
+            phone: '+91-02186-216063 (Ext. 504)',
+            experienceYears: 15,
+            photoUrl: '/src/assets/images/leadership_principal_1794512597061.jpg',
+            customFields: [
+              { id: 'cf-civ-3', label: 'Courses Taught', value: 'M.Tech Structural Dynamics, Seismic Design', fieldType: 'text' },
+            ],
+            isHod: false,
+            sortOrder: 2,
           },
         ],
         labs: [
@@ -1614,61 +2182,13 @@ export function createSeedDatabase(): CmsDatabase {
             equipmentSummary: '1000 kN UTM, Rebound Hammer, Ultrasonic Pulse Velocity Tester',
             incharge: 'Dr. Suhas V. Patwardhan',
           },
-        ],
-      },
-      {
-        id: 4,
-        slug: 'entc',
-        code: 'ENTC',
-        name: 'Electronics & Telecommunication Engineering',
-        shortName: 'E&TC',
-        establishedYear: 1998,
-        intakeCapacity: 120,
-        nbaStatus: 'NBA Accredited',
-        hodName: 'Dr. Vandana P. Chavan',
-        hodMessage:
-          'From VLSI chip design and Embedded RTOS to 5G RF systems, our E&TC students build production hardware from semester two.',
-        overview:
-          'Equipped with Cadence VLSI tools, Texas Instruments Embedded Systems Centre, Ph.D. Research Centre, and RF Anechoic measurement bench.',
-        vision: 'To excel in semiconductor design, embedded intelligence, and next-generation communication systems.',
-        mission: 'Empower students with hardware-software co-design expertise aligned to India Semiconductor Mission.',
-        heroImageUrl: '/src/assets/images/hero_robotics_lab_1794512596365.jpg',
-        subPages: [
           {
-            id: 41,
-            departmentId: 4,
-            slug: 'about',
-            title: 'About Department',
-            contentHtml:
-              '<h2>Semiconductor &amp; Embedded Focus</h2><p>Partnering with Texas Instruments University Program and Cadence Academic Network to deliver industry-ready VLSI &amp; Embedded Engineers.</p>',
-            sortOrder: 1,
-            isPublished: true,
-            updatedAt: '2026-09-14',
-          },
-        ],
-        faculty: [
-          {
-            id: 1031,
-            departmentId: 4,
-            name: 'Dr. Vandana P. Chavan',
-            designation: 'Professor & Head of Department',
-            qualification: 'Ph.D. (VLSI & Signal Processing)',
-            specialization: 'Low-Power ASIC Design & Biomedical Signal Processing',
-            email: 'hod.entc@svcoer.edu.in',
-            experienceYears: 22,
-            photoUrl: '/src/assets/images/leadership_principal_1794512597061.jpg',
-            isHod: true,
-            sortOrder: 1,
-          },
-        ],
-        labs: [
-          {
-            id: 2031,
-            departmentId: 4,
-            name: 'VLSI Design & FPGA Prototyping Lab',
-            areaSqFt: 1350,
-            equipmentSummary: 'Xilinx Vivado Boards, Cadence Virtuoso Suite, Logic Analyzers',
-            incharge: 'Dr. Vandana P. Chavan',
+            id: 2022,
+            departmentId: 3,
+            name: 'Geotechnical, Environmental & Structural Dynamics Lab',
+            areaSqFt: 1650,
+            equipmentSummary: 'Triaxial Shear Apparatus, Total Stations, Shake Table Simulator',
+            incharge: 'Dr. Ashwini N. Suryawanshi',
           },
         ],
       },
@@ -1683,36 +2203,51 @@ export function createSeedDatabase(): CmsDatabase {
         nbaStatus: 'AICTE Approved',
         hodName: 'Dr. M. R. Joshi',
         hodMessage:
-          'Preparing power system, smart grid, and electric vehicle drive engineers with strong laboratory and industrial field exposure.',
+          'Preparing power system, smart grid, and electric vehicle drive engineers across B.Tech, M.Tech in Electrical Engineering, and Doctoral research.',
         overview:
-          'Offers B.Tech in Electrical Engineering (60 intake) with dedicated High Voltage, Power Electronics, PLC/SCADA, and Renewable Microgrid laboratories.',
+          'Offers B.Tech in Electrical Engineering (60 intake), M.Tech in Electrical Engineering (18 intake), and Ph.D. research programmes with High Voltage, Power Electronics, PLC/SCADA, and Renewable Microgrid laboratories.',
         vision: 'To build competent electrical engineers driving clean energy transition and industrial automation.',
         mission: 'Integrate hands-on power systems training with EV powertrain and smart grid research.',
         heroImageUrl: '/src/assets/images/hero_robotics_lab_1794512596365.jpg',
-        subPages: [
-          {
-            id: 51,
-            departmentId: 5,
-            slug: 'about',
-            title: 'About Department',
-            contentHtml:
-              '<h2>Electrical Engineering Department</h2><p>B.Tech Electrical Engineering (Sanctioned Intake: 60) equips students in power generation, drives, PLC automation, and solar microgrids.</p>',
-            sortOrder: 1,
-            isPublished: true,
-            updatedAt: '2026-09-18',
-          },
-          {
-            id: 52,
-            departmentId: 5,
-            slug: 'syllabus',
-            title: 'Syllabus & Curriculum',
-            contentHtml:
-              '<h2>NEP 2020 Autonomous Syllabus</h2><p>Covers Power Systems, Industrial Drives, EV Battery Management, and SCADA Automation.</p>',
-            sortOrder: 2,
-            isPublished: true,
-            updatedAt: '2026-09-18',
-          },
-        ],
+        isPublished: true,
+        sortOrder: 5,
+        library: {
+          title: 'Electrical Engineering Reference Library',
+          description: 'Collection covering Power System Protection, Smart Grid SCADA, High Voltage Engineering, and Electric Drives.',
+          totalVolumes: 1680,
+          seatingCapacity: 30,
+          incharge: 'Prof. S. K. Salunkhe',
+          timings: 'Mon–Sat · 9:00 AM – 6:00 PM',
+          photoUrl: '/src/assets/images/hero_library_atrium_1794512596890.jpg',
+        },
+        facultyFieldSchema: ['Patents & Grants', 'Courses Taught', 'Ph.D. Supervision'],
+        subPages: buildStandardDeptSubPages({
+          deptId: 5,
+          baseSubId: 500,
+          deptName: 'Electrical Engineering',
+          shortName: 'Electrical',
+          hodName: 'Dr. M. R. Joshi',
+          aboutHtml:
+            '<h2>Electrical Engineering Department</h2><p>B.Tech Electrical Engineering (Intake: 60), M.Tech in Electrical Engineering (Intake: 18), and Ph.D. Research Centre specializing in power generation, smart microgrids, PLC/SCADA automation, and EV battery systems.</p>',
+          syllabusTitle: 'B.Tech Electrical NEP 2020 Syllabus & SCADA Lab Manuals',
+          syllabusDesc: 'Power Systems, Industrial Drives, EV Battery Management & Smart Grids.',
+          pgSlug: 'mtech-electrical',
+          pgTitle: 'M.Tech in Electrical Engineering (Intake: 18)',
+          pgHtml:
+            '<h2>M.Tech in Electrical Engineering (Sanctioned Intake: 18)</h2><p>Postgraduate specialization in Power Systems, Renewable Energy Microgrids, High-Efficiency Power Converters, and Electric Vehicle Motor Control using MATLAB Simulink Real-Time testbeds.</p>',
+          pgBadge: 'M.Tech · 18 Seats',
+          phdSlug: 'phd-electrical',
+          phdTitle: 'Ph.D. in Electrical Engineering',
+          phdHtml:
+            '<h2>Ph.D. Research Centre in Electrical Engineering</h2><p>Doctoral research in Distributed Solar Microgrid Protection, Multi-Level Inverters for EVs, Power Quality Mitigation, and Wide-Area Synchrophasor Analytics.</p>',
+          phdBadge: 'Ph.D. Centre',
+          achievementTitle: 'SIEP National Solar Hybrid EV Microgrid Challenge Winner',
+          achievementDesc: 'Student team developed bi-directional DC-DC fast charger controller.',
+          noticeTitle: 'MSEDCL Substation Industrial Visit & Safety Briefing',
+          noticeDesc: 'All SY/TY Electrical & M.Tech students must submit indemnity and PPE forms.',
+          facultyGrantTitle: 'DST Clean Energy Research Project on Agricultural Solar Pumping',
+          facultyGrantDesc: 'Awarded to Dr. M. R. Joshi for BLDC drive optimization under partial shading.',
+        }),
         faculty: [
           {
             id: 1041,
@@ -1722,10 +2257,31 @@ export function createSeedDatabase(): CmsDatabase {
             qualification: 'Ph.D. (Electrical Engg.)',
             specialization: 'Smart Grids & Power Electronics',
             email: 'hod.elec@svcoer.edu.in',
+            phone: '+91-02186-216063 (Ext. 601)',
             experienceYears: 18,
             photoUrl: '/src/assets/images/leadership_principal_1794512597061.jpg',
+            customFields: [
+              { id: 'cf-elec-1', label: 'Ph.D. Supervision', value: '3 Ph.D. Awarded · 3 Active Scholars', fieldType: 'text' },
+            ],
             isHod: true,
             sortOrder: 1,
+          },
+          {
+            id: 1042,
+            departmentId: 5,
+            name: 'Dr. P. V. Deshmukh',
+            designation: 'Associate Professor & M.Tech Coordinator',
+            qualification: 'Ph.D. (Power Systems), M.E.',
+            specialization: 'EV Powertrains & Microgrid Protection',
+            email: 'pvdeshmukh@svcoer.edu.in',
+            phone: '+91-02186-216063 (Ext. 604)',
+            experienceYears: 13,
+            photoUrl: '/src/assets/images/leadership_principal_1794512597061.jpg',
+            customFields: [
+              { id: 'cf-elec-2', label: 'Courses Taught', value: 'M.Tech Power System Dynamics, EV Drives', fieldType: 'text' },
+            ],
+            isHod: false,
+            sortOrder: 2,
           },
         ],
         labs: [
@@ -1736,6 +2292,14 @@ export function createSeedDatabase(): CmsDatabase {
             areaSqFt: 1650,
             equipmentSummary: 'MATLAB Simulink RT, Three-Phase Synchronous Machines, PLC Bench',
             incharge: 'Dr. M. R. Joshi',
+          },
+          {
+            id: 2042,
+            departmentId: 5,
+            name: 'Renewable Microgrid & High Voltage Research Lab',
+            areaSqFt: 1350,
+            equipmentSummary: 'Solar PV Array Emulator, Smart Grid Protection Relays, HV Transformer',
+            incharge: 'Dr. P. V. Deshmukh',
           },
         ],
       },
@@ -1748,51 +2312,87 @@ export function createSeedDatabase(): CmsDatabase {
         establishedYear: 2022,
         intakeCapacity: 60,
         nbaStatus: 'AICTE Approved',
-        hodName: 'Prof. P. S. Sawant',
+        hodName: 'Dr. P. S. Sawant',
         hodMessage:
-          'Bridging embedded hardware architecture with modern software engineering, cloud IoT, and edge AI development.',
+          'Bridging embedded hardware architecture with modern software engineering, cloud IoT, and edge AI development across UG, M.Tech, and Ph.D. programmes.',
         overview:
-          'Offers B.Tech in Electronics & Computer Engineering (60 intake) combining firmware, ARM/RISC-V systems, full-stack software, and edge computing.',
+          'Offers B.Tech in Electronics & Computer Engineering (60 intake), M.Tech in Electronics & Computer Engineering (18 intake), and Ph.D. research programmes combining firmware, RISC-V systems, full-stack software, and edge computing.',
         vision: 'To develop versatile engineers fluent across silicon-to-cloud system stacks.',
         mission: 'Deliver project-based interdisciplinary training in Embedded IoT, Linux Kernel, and Cloud APIs.',
         heroImageUrl: '/src/assets/images/hero_robotics_lab_1794512596365.jpg',
-        subPages: [
-          {
-            id: 61,
-            departmentId: 6,
-            slug: 'about',
-            title: 'About Department',
-            contentHtml:
-              '<h2>Electronics &amp; Computer Engineering</h2><p>B.Tech Electronics &amp; Computer Engineering (Sanctioned Intake: 60) unifies digital electronics, embedded Linux, and enterprise software engineering.</p>',
-            sortOrder: 1,
-            isPublished: true,
-            updatedAt: '2026-09-20',
-          },
-          {
-            id: 62,
-            departmentId: 6,
-            slug: 'syllabus',
-            title: 'Syllabus & Curriculum',
-            contentHtml:
-              '<h2>NEP 2020 Hybrid Curriculum</h2><p>Core courses include Embedded C/RTOS, Computer Architecture, Full-Stack Web Systems, and Edge AI.</p>',
-            sortOrder: 2,
-            isPublished: true,
-            updatedAt: '2026-09-20',
-          },
-        ],
+        isPublished: true,
+        sortOrder: 6,
+        library: {
+          title: 'ECS Departmental Knowledge Library',
+          description: 'Curated library combining Embedded Linux Kernel architecture, Cloud Computing, Microcontrollers, and Edge AI titles.',
+          totalVolumes: 1420,
+          seatingCapacity: 30,
+          incharge: 'Prof. K. L. Kulkarni',
+          timings: 'Mon–Sat · 9:00 AM – 6:00 PM',
+          photoUrl: '/src/assets/images/hero_library_atrium_1794512596890.jpg',
+        },
+        facultyFieldSchema: ['Patents & Grants', 'Courses Taught', 'Ph.D. Supervision'],
+        subPages: buildStandardDeptSubPages({
+          deptId: 6,
+          baseSubId: 600,
+          deptName: 'Electronics & Computer Engineering',
+          shortName: 'ECS',
+          hodName: 'Dr. P. S. Sawant',
+          aboutHtml:
+            '<h2>Electronics &amp; Computer Engineering</h2><p>B.Tech Electronics &amp; Computer Engineering (Intake: 60), M.Tech in Electronics &amp; Computer Engineering (Intake: 18), and Ph.D. research centre unifying digital electronics, embedded Linux, and enterprise software engineering.</p>',
+          syllabusTitle: 'B.Tech ECS NEP 2020 Hybrid Hardware-Software Syllabus',
+          syllabusDesc: 'Embedded C/RTOS, Computer Architecture, Full-Stack Web Systems & Edge AI.',
+          pgSlug: 'mtech-ecs',
+          pgTitle: 'M.Tech in Electronics & Computer Engineering (Intake: 18)',
+          pgHtml:
+            '<h2>M.Tech in Electronics &amp; Computer Engineering (Sanctioned Intake: 18)</h2><p>Postgraduate specialization uniting Embedded Systems, SoC Co-Design, Distributed Cloud IoT Pipelines, and Edge Machine Learning deployment.</p>',
+          pgBadge: 'M.Tech · 18 Seats',
+          phdSlug: 'phd-ecs',
+          phdTitle: 'Ph.D. in Electronics & Computer Engineering',
+          phdHtml:
+            '<h2>Ph.D. Research Centre in Electronics &amp; Computer Engineering</h2><p>Interdisciplinary doctoral research spanning Cyber-Physical Systems, Neuromorphic Edge Accelerators, and Autonomous Embedded Perception.</p>',
+          phdBadge: 'Ph.D. Centre',
+          achievementTitle: 'e-Yantra Embedded IoT National Finals Silver Award',
+          achievementDesc: 'ECS student team engineered an autonomous greenhouse LoRaWAN mesh node.',
+          noticeTitle: 'RISC-V & Embedded Linux Driver Hands-on Bootcamp',
+          noticeDesc: 'Open for B.Tech ECS and M.Tech ECS scholars.',
+          facultyGrantTitle: 'MSME Design Innovation Grant on Smart Industrial Telemetry',
+          facultyGrantDesc: 'Awarded to Dr. P. S. Sawant for low-latency LoRa Edge Gateway firmware.',
+        }),
         faculty: [
           {
             id: 1051,
             departmentId: 6,
-            name: 'Prof. P. S. Sawant',
-            designation: 'Associate Professor & Head of Department',
-            qualification: 'M.Tech (Embedded Systems & CSE)',
+            name: 'Dr. P. S. Sawant',
+            designation: 'Professor & Head of Department',
+            qualification: 'Ph.D., M.Tech (Embedded Systems & CSE)',
             specialization: 'IoT Edge Computing & Embedded Linux',
             email: 'hod.ecs@svcoer.edu.in',
+            phone: '+91-02186-216063 (Ext. 701)',
             experienceYears: 14,
             photoUrl: '/src/assets/images/leadership_principal_1794512597061.jpg',
+            customFields: [
+              { id: 'cf-ecs-1', label: 'Ph.D. Supervision', value: 'Approved Research Supervisor · 2 Active Scholars', fieldType: 'text' },
+            ],
             isHod: true,
             sortOrder: 1,
+          },
+          {
+            id: 1052,
+            departmentId: 6,
+            name: 'Prof. K. L. Kulkarni',
+            designation: 'Assistant Professor & Lab Coordinator',
+            qualification: 'M.Tech (VLSI & Software Engineering)',
+            specialization: 'Hardware-Software Co-Design & Cloud APIs',
+            email: 'klkulkarni@svcoer.edu.in',
+            phone: '+91-02186-216063 (Ext. 704)',
+            experienceYears: 9,
+            photoUrl: '/src/assets/images/leadership_principal_1794512597061.jpg',
+            customFields: [
+              { id: 'cf-ecs-2', label: 'Courses Taught', value: 'Embedded RTOS, Cloud IoT Architecture', fieldType: 'text' },
+            ],
+            isHod: false,
+            sortOrder: 2,
           },
         ],
         labs: [
@@ -1802,7 +2402,239 @@ export function createSeedDatabase(): CmsDatabase {
             name: 'Embedded Computing & Cloud IoT Lab',
             areaSqFt: 1300,
             equipmentSummary: 'ARM Cortex Kits, Raspberry Pi Edge Clusters, Oscilloscopes',
-            incharge: 'Prof. P. S. Sawant',
+            incharge: 'Dr. P. S. Sawant',
+          },
+          {
+            id: 2052,
+            departmentId: 6,
+            name: 'Full-Stack Systems & Edge AI Studio',
+            areaSqFt: 1150,
+            equipmentSummary: 'Jetson Orin Kits, Linux Server Nodes, Logic Analyzers',
+            incharge: 'Prof. K. L. Kulkarni',
+          },
+        ],
+      },
+      {
+        id: 7,
+        slug: 'mba',
+        code: 'MBA',
+        name: 'Master of Business Administration (MBA)',
+        shortName: 'MBA',
+        establishedYear: 2008,
+        intakeCapacity: 60,
+        nbaStatus: 'AICTE Approved · PG Department',
+        hodName: 'Dr. Sunita R. Deshmukh',
+        hodMessage:
+          'Welcome to the Department of Management Studies (MBA). Our 2-year full-time postgraduate curriculum develops analytical business leaders with dual specialization options and active industry consulting.',
+        overview:
+          'Standalone Postgraduate Department offering MBA (Sanctioned Intake: 60) with specializations in Financial Management, Marketing, Human Resources, and Operations & Business Analytics alongside Doctoral Management Research.',
+        vision: 'To nurture socially conscious, data-literate business leaders and regional entrepreneurs.',
+        mission: 'Integrate case-study pedagogy, summer corporate internships, and MSME advisory projects.',
+        heroImageUrl: '/src/assets/images/hero_campus_aerial_1794512596442.jpg',
+        isPublished: true,
+        sortOrder: 7,
+        library: {
+          title: 'MBA Management & Business Analytics Library',
+          description: 'Houses Harvard Business Review archives, CMIE Prowess access, corporate annual reports, and case-study collections.',
+          totalVolumes: 3200,
+          seatingCapacity: 40,
+          incharge: 'Prof. T. M. Pawar',
+          timings: 'Mon–Sat · 9:00 AM – 6:00 PM',
+          photoUrl: '/src/assets/images/hero_library_atrium_1794512596890.jpg',
+        },
+        facultyFieldSchema: ['Research & Consultancies', 'Courses Taught', 'Ph.D. Supervision'],
+        subPages: buildStandardDeptSubPages({
+          deptId: 7,
+          baseSubId: 700,
+          deptName: 'Master of Business Administration (MBA)',
+          shortName: 'MBA',
+          hodName: 'Dr. Sunita R. Deshmukh',
+          aboutHtml:
+            '<h2>Department of Management Studies (MBA · Intake: 60)</h2><p>Offering an AICTE-approved 2-year MBA programme with specializations in Finance, Marketing, HR, and Operations &amp; Analytics, plus a live Corporate Mentorship &amp; Case Research Cell.</p>',
+          syllabusTitle: 'MBA NEP-Aligned Dual Specialization Curriculum & SIP Manual',
+          syllabusDesc: 'Core Management Accounting, Business Analytics, Summer Internship Project & Electives.',
+          pgSlug: 'mba-programme',
+          pgTitle: 'MBA Programme Overview & Specializations (Intake: 60)',
+          pgHtml:
+            '<h2>Master of Business Administration (Sanctioned Intake: 60)</h2><p>Four-semester management degree admitted via MAH-MBA/MMS CET &amp; CAT, featuring dual specialization tracks (Finance, Marketing, HR, Supply Chain &amp; Analytics) and 8-week corporate internship.</p>',
+          pgBadge: 'MBA · 60 Seats',
+          phdSlug: 'phd-management',
+          phdTitle: 'Doctoral & Research Cell in Management',
+          phdHtml:
+            '<h2>Management Research &amp; Doctoral Programme</h2><p>Conducting funded socioeconomic studies in Rural FinTech, Cooperative Agribusiness Supply Chains, and MSME Digital Adoption with recognized Ph.D. Management supervisors.</p>',
+          phdBadge: 'Research Centre',
+          achievementTitle: 'CII-Yi Young Indians Best Case-Study Presentation Trophy',
+          achievementDesc: 'MBA Cohort I team placed 1st among 32 management institutes in Western Maharashtra.',
+          noticeTitle: 'Summer Internship Project (SIP) Viva & Placement Orientation',
+          noticeDesc: 'All MBA Sem III scholars must upload certified corporate mentor reports.',
+          facultyGrantTitle: 'ICSSR Major Project Grant on Farmer Producer Company Supply Chains',
+          facultyGrantDesc: 'Led by Dr. Sunita R. Deshmukh covering 42 FPOs in Solapur & Satara districts.',
+        }),
+        faculty: [
+          {
+            id: 1061,
+            departmentId: 7,
+            name: 'Dr. Sunita R. Deshmukh',
+            designation: 'Professor & Head (MBA)',
+            qualification: 'Ph.D. (Management), MBA (Finance)',
+            specialization: 'Corporate Finance, FinTech & MSME Economics',
+            email: 'hod.mba@svcoer.edu.in',
+            phone: '+91-02186-216063 (Ext. 801)',
+            experienceYears: 19,
+            photoUrl: '/src/assets/images/leadership_principal_1794512597061.jpg',
+            customFields: [
+              { id: 'cf-mba-1', label: 'Ph.D. Supervision', value: '5 Ph.D. Awarded · Approved Management Guide', fieldType: 'text' },
+              { id: 'cf-mba-2', label: 'Research & Consultancies', value: 'ICSSR Principal Investigator · Rural FinTech', fieldType: 'text' },
+            ],
+            isHod: true,
+            sortOrder: 1,
+          },
+          {
+            id: 1062,
+            departmentId: 7,
+            name: 'Prof. T. M. Pawar',
+            designation: 'Associate Professor',
+            qualification: 'Ph.D. (Pursuing), MBA (Marketing & Analytics)',
+            specialization: 'Digital Marketing, Retail Strategy & PowerBI Analytics',
+            email: 'tmpawar@svcoer.edu.in',
+            phone: '+91-02186-216063 (Ext. 804)',
+            experienceYears: 12,
+            photoUrl: '/src/assets/images/leadership_principal_1794512597061.jpg',
+            customFields: [
+              { id: 'cf-mba-3', label: 'Courses Taught', value: 'Marketing Strategy, Business Analytics', fieldType: 'text' },
+            ],
+            isHod: false,
+            sortOrder: 2,
+          },
+        ],
+        labs: [
+          {
+            id: 2061,
+            departmentId: 7,
+            name: 'Business Analytics, FinTech & Bloomberg Case Studio',
+            areaSqFt: 1250,
+            equipmentSummary: '60 Terminals with SPSS, Power BI, TallyPrime & Financial Market Feeds',
+            incharge: 'Prof. T. M. Pawar',
+          },
+          {
+            id: 2062,
+            departmentId: 7,
+            name: 'MBA Executive Seminar & Group Discussion Room',
+            areaSqFt: 1100,
+            equipmentSummary: 'Video Conferencing, Case Boardroom & Soft-Skills Recording',
+            incharge: 'Dr. Sunita R. Deshmukh',
+          },
+        ],
+      },
+      {
+        id: 8,
+        slug: 'mca',
+        code: 'MCA',
+        name: 'Master of Computer Applications (MCA)',
+        shortName: 'MCA',
+        establishedYear: 2009,
+        intakeCapacity: 60,
+        nbaStatus: 'AICTE Approved · PG Department',
+        hodName: 'Dr. Vivek A. Kulkarni',
+        hodMessage:
+          'Welcome to the Department of Computer Applications (MCA). Our 2-year postgraduate curriculum focuses on Full-Stack Enterprise Engineering, Cloud DevOps, Data Science, and industry-integrated project immersion.',
+        overview:
+          'Standalone Postgraduate Department offering MCA (Sanctioned Intake: 60) with intensive coding laboratories, enterprise software architecture tracks, and Applied Computing doctoral research.',
+        vision: 'To craft agile software architects and enterprise application specialists for the global digital economy.',
+        mission: 'Combine algorithmic rigor, modern cloud-native stacks, and full-semester industry capstone internships.',
+        heroImageUrl: '/src/assets/images/hero_robotics_lab_1794512596365.jpg',
+        isPublished: true,
+        sortOrder: 8,
+        library: {
+          title: 'MCA Departmental Computing Library',
+          description: 'Dedicated holdings in Java/Python Enterprise Systems, Cloud DevOps, Database Internals, and placement coding archives.',
+          totalVolumes: 2100,
+          seatingCapacity: 35,
+          incharge: 'Prof. S. S. Bhosale',
+          timings: 'Mon–Sat · 9:00 AM – 6:00 PM',
+          photoUrl: '/src/assets/images/hero_library_atrium_1794512596890.jpg',
+        },
+        facultyFieldSchema: ['Certifications & Grants', 'Courses Taught', 'Ph.D. Supervision'],
+        subPages: buildStandardDeptSubPages({
+          deptId: 8,
+          baseSubId: 800,
+          deptName: 'Master of Computer Applications (MCA)',
+          shortName: 'MCA',
+          hodName: 'Dr. Vivek A. Kulkarni',
+          aboutHtml:
+            '<h2>Department of Computer Applications (MCA · Intake: 60)</h2><p>2-year AICTE-approved postgraduate software engineering programme training graduates in Full-Stack Cloud Architecture, Applied Data Science, and Enterprise Security.</p>',
+          syllabusTitle: 'MCA 2-Year NEP-Aligned Syllabus & Full-Stack Lab Manuals',
+          syllabusDesc: 'Enterprise Java/TypeScript, Cloud Kubernetes, Data Mining & Semester IV Industry Project.',
+          pgSlug: 'mca-programme',
+          pgTitle: 'MCA Programme Overview & Electives (Intake: 60)',
+          pgHtml:
+            '<h2>Master of Computer Applications (Sanctioned Intake: 60)</h2><p>Four-semester postgraduate computer science degree admitted via MAH-MCA CET, culminating in a mandatory 6-month corporate software engineering internship.</p>',
+          pgBadge: 'MCA · 60 Seats',
+          phdSlug: 'phd-computer-applications',
+          phdTitle: 'Doctoral & Applied Computing Research Cell',
+          phdHtml:
+            '<h2>MCA Applied Computing Research Programme</h2><p>Advancing research in Educational Data Mining, Cloud Service Reliability, and Accessible Indian-Language Web Platforms with recognized doctoral guides.</p>',
+          phdBadge: 'Research Centre',
+          achievementTitle: 'All-India MCA CodeFest Cloud-Native Track Winners',
+          achievementDesc: 'MCA Final Year students built an offline-first rural clinic EHR microservice suite.',
+          noticeTitle: 'MCA Sem IV 6-Month Corporate Internship NOC & Evaluation Dates',
+          noticeDesc: 'Students placed at Pune/Bengaluru software firms must submit bi-weekly sprint logs.',
+          facultyGrantTitle: 'DST Seed Grant for Accessible Marathi Voice-Guided Agricultural ERP',
+          facultyGrantDesc: 'Developed by Dr. Vivek A. Kulkarni with MCA research fellows.',
+        }),
+        faculty: [
+          {
+            id: 1071,
+            departmentId: 8,
+            name: 'Dr. Vivek A. Kulkarni',
+            designation: 'Professor & Head (MCA)',
+            qualification: 'Ph.D. (Computer Science), MCA',
+            specialization: 'Cloud Software Architecture & Educational Data Mining',
+            email: 'hod.mca@svcoer.edu.in',
+            phone: '+91-02186-216063 (Ext. 901)',
+            experienceYears: 18,
+            photoUrl: '/src/assets/images/leadership_principal_1794512597061.jpg',
+            customFields: [
+              { id: 'cf-mca-1', label: 'Ph.D. Supervision', value: '3 Ph.D. Awarded · 4 Active Scholars', fieldType: 'text' },
+              { id: 'cf-mca-2', label: 'Certifications & Grants', value: 'DST Agricultural ERP Grant · AWS Educator', fieldType: 'text' },
+            ],
+            isHod: true,
+            sortOrder: 1,
+          },
+          {
+            id: 1072,
+            departmentId: 8,
+            name: 'Prof. S. S. Bhosale',
+            designation: 'Assistant Professor & Placement Coordinator (MCA)',
+            qualification: 'M.Tech (CSE), MCA',
+            specialization: 'Full-Stack Web Engineering & DevOps',
+            email: 'ssbhosale@svcoer.edu.in',
+            phone: '+91-02186-216063 (Ext. 905)',
+            experienceYears: 10,
+            photoUrl: '/src/assets/images/leadership_principal_1794512597061.jpg',
+            customFields: [
+              { id: 'cf-mca-3', label: 'Courses Taught', value: 'Microservices, Cloud DevOps, DBMS Internals', fieldType: 'text' },
+            ],
+            isHod: false,
+            sortOrder: 2,
+          },
+        ],
+        labs: [
+          {
+            id: 2071,
+            departmentId: 8,
+            name: 'Enterprise Full-Stack & Cloud DevOps Lab',
+            areaSqFt: 1400,
+            equipmentSummary: '60 Linux/Windows Workstations, Docker/Kubernetes Private Cluster',
+            incharge: 'Prof. S. S. Bhosale',
+          },
+          {
+            id: 2072,
+            departmentId: 8,
+            name: 'Data Science & Applied Computing Research Lab',
+            areaSqFt: 1150,
+            equipmentSummary: 'GPU Compute Nodes, Python/R Studio Analytics Stack',
+            incharge: 'Dr. Vivek A. Kulkarni',
           },
         ],
       },

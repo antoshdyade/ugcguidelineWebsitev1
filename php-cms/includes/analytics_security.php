@@ -1084,8 +1084,11 @@ function buildPhpSitemapXml(PDO $pdo, string $baseUrl): string
         foreach ($pdo->query("SELECT slug FROM pages WHERE is_published = 1 AND status = 'published' ORDER BY id ASC")->fetchAll() as $p) {
             $urls[] = ['loc' => $base . '/page.php?slug=' . rawurlencode((string)$p['slug']), 'priority' => '0.8', 'changefreq' => 'weekly'];
         }
-        foreach ($pdo->query("SELECT slug FROM departments WHERE status = 'published' ORDER BY sort_order ASC")->fetchAll() as $d) {
+        foreach ($pdo->query("SELECT slug FROM departments WHERE is_published = 1 AND status = 'published' ORDER BY sort_order ASC, id ASC")->fetchAll() as $d) {
             $urls[] = ['loc' => $base . '/department.php?dept=' . rawurlencode((string)$d['slug']), 'priority' => '0.9', 'changefreq' => 'weekly'];
+        }
+        foreach ($pdo->query("SELECT d.slug AS dept_slug, s.slug AS sub_slug FROM department_subpages s JOIN departments d ON s.department_id = d.id WHERE d.is_published = 1 AND d.status = 'published' AND s.is_published = 1 AND s.status = 'published' ORDER BY d.sort_order ASC, s.sort_order ASC, s.id ASC")->fetchAll() as $sp) {
+            $urls[] = ['loc' => $base . '/department.php?dept=' . rawurlencode((string)$sp['dept_slug']) . '&sub=' . rawurlencode((string)$sp['sub_slug']), 'priority' => '0.8', 'changefreq' => 'weekly'];
         }
         foreach ($pdo->query("SELECT slug FROM conferences WHERE is_published = 1 AND status = 'published' ORDER BY sort_order ASC")->fetchAll() as $c) {
             $urls[] = ['loc' => $base . '/conference.php?slug=' . rawurlencode((string)$c['slug']), 'priority' => '0.85', 'changefreq' => 'weekly'];

@@ -1045,8 +1045,13 @@ export function buildSitemapXml(baseUrl: string, db: CmsDatabase): string {
     }
   }
   for (const dept of db.departments || []) {
-    if (!dept.status || dept.status === 'published') {
+    if (dept.isPublished !== false && (!dept.status || dept.status === 'published')) {
       urls.push({ loc: `${origin}/department/${dept.slug}`, priority: '0.85', changefreq: 'weekly' });
+      for (const sp of dept.subPages || []) {
+        if (sp.isPublished !== false && (!sp.status || sp.status === 'published')) {
+          urls.push({ loc: `${origin}/department/${dept.slug}/${sp.slug}`, priority: '0.75', changefreq: 'weekly' });
+        }
+      }
     }
   }
   for (const conf of db.conferences || []) {

@@ -65,7 +65,9 @@ export function HomePage({
   const liveSliders = sliders.filter((s) => s.isActive !== false && isRecordPublished(s));
   const liveTicker = ticker.filter((tk) => tk.isActive !== false && isRecordPublished(tk));
   const livePages = pages.filter((p) => p.isPublished !== false && isRecordPublished(p));
-  const liveDepartments = departments.filter((d) => isRecordPublished(d));
+  const liveDepartments = sortByOrder(
+    departments.filter((d) => d.isPublished !== false && isRecordPublished(d)),
+  );
   const liveEvents = events.filter((e) => isRecordPublished(e));
   const liveDocuments = documents.filter((d) => isRecordPublished(d));
   const liveLeadership = leadership.filter((l) => isRecordPublished(l));

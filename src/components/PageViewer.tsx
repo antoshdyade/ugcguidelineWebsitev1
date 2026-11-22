@@ -16,6 +16,7 @@ import type {
   CmsPage,
   Conference,
   ConferenceSlide,
+  Department,
   LeadershipProfile,
   ResearchPortfolioData,
   SiteSettings,
@@ -31,6 +32,7 @@ interface PageViewerProps {
   conferences?: Conference[];
   researchSliderSlides?: ConferenceSlide[];
   researchPortfolio?: ResearchPortfolioData;
+  departments?: Department[];
   settings?: SiteSettings;
   onNavigate: (path: string) => void;
 }
@@ -45,6 +47,7 @@ export function PageViewer({
   conferences = [],
   researchSliderSlides = [],
   researchPortfolio,
+  departments = [],
   settings,
   onNavigate,
 }: PageViewerProps) {
@@ -720,6 +723,95 @@ export function PageViewer({
                       <span>Download</span>
                     </a>
                   )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Dynamic Department & UG / PG / Ph.D. Microsite Directory on Academic Programs Pages */}
+          {(page.slug === 'academic-programs' ||
+            page.slug === 'postgraduate-programs' ||
+            page.slug === 'phd-research-programs') && (() => {
+            const visibleDepts = sortByOrder(
+              departments.filter((d) => d.isPublished !== false && isRecordPublished(d)),
+            );
+            if (visibleDepts.length === 0) return null;
+            return (
+              <div className="mt-8 pt-6 border-t border-stone-200 dark:border-slate-800 space-y-4">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                    Live Department Microsites · Managed From Admin Portal
+                  </p>
+                  <h2 className="font-display text-xl font-bold text-stone-900 dark:text-white">
+                    {page.slug === 'postgraduate-programs'
+                      ? 'Explore Department-Wise Postgraduate (M.Tech, MBA & MCA) Portals'
+                      : page.slug === 'phd-research-programs'
+                      ? 'Explore Recognized Ph.D. & Doctoral Research Centres'
+                      : 'UG, PG (M.Tech / MBA / MCA) & Ph.D. Department Microsites'}
+                  </h2>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {visibleDepts.map((dept) => {
+                    const pubSubs = sortByOrder(
+                      (dept.subPages || []).filter((sp) => sp.isPublished !== false && isRecordPublished(sp)),
+                    );
+                    const pgSub = pubSubs.find((sp) => sp.pageType === 'pg_programme' || /^(mtech-|mba-|mca-|pg-)/.test(sp.slug));
+                    const phdSub = pubSubs.find((sp) => sp.pageType === 'phd_programme' || sp.slug.startsWith('phd-'));
+                    return (
+                      <div
+                        key={dept.id}
+                        className="p-4 rounded-xl border border-stone-200 dark:border-slate-800 bg-stone-50/70 dark:bg-slate-800/40 flex flex-col justify-between gap-3"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="font-bold uppercase tracking-wider" style={{ color: 'var(--secondary-color)' }}>
+                              {dept.code} · {dept.nbaStatus}
+                            </span>
+                            <span className="font-semibold text-stone-600 dark:text-slate-300 tabular-nums">
+                              Intake: {dept.intakeCapacity}
+                            </span>
+                          </div>
+                          <h3 className="text-base font-bold text-stone-900 dark:text-white">{dept.name}</h3>
+                          <p className="text-xs text-stone-600 dark:text-slate-300 line-clamp-2">{dept.overview}</p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200/70 dark:border-slate-700">
+                          <button
+                            type="button"
+                            onClick={() => onNavigate(`/department/${dept.slug}`)}
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white"
+                            style={{ backgroundColor: 'var(--primary-color)' }}
+                          >
+                            {dept.shortName} Home
+                          </button>
+                          {pgSub && (
+                            <button
+                              type="button"
+                              onClick={() => onNavigate(`/department/${dept.slug}/${pgSub.slug}`)}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100"
+                            >
+                              {pgSub.title.split('(')[0].trim()}
+                            </button>
+                          )}
+                          {phdSub && (
+                            <button
+                              type="button"
+                              onClick={() => onNavigate(`/department/${dept.slug}/${phdSub.slug}`)}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-800 hover:bg-sky-100"
+                            >
+                              Ph.D. / Research
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onNavigate(`/department/${dept.slug}/faculty`)}
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 dark:border-slate-700 text-stone-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800"
+                          >
+                            Faculty ({dept.faculty.length})
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             );

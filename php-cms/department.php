@@ -8,12 +8,12 @@ ensureCmsSchemaUpgraded($pdo);
 $deptSlug = $_GET['dept'] ?? 'computer-science';
 $subSlug  = $_GET['sub'] ?? 'about';
 
-$dStmt = $pdo->prepare("SELECT * FROM departments WHERE slug = ? AND status = 'published' LIMIT 1");
+$dStmt = $pdo->prepare("SELECT * FROM departments WHERE slug = ? AND is_published = 1 AND status = 'published' LIMIT 1");
 $dStmt->execute([$deptSlug]);
 $dept = $dStmt->fetch();
 
 if (!$dept) {
-    $dept = $pdo->query("SELECT * FROM departments WHERE status = 'published' ORDER BY sort_order ASC, id ASC LIMIT 1")->fetch();
+    $dept = $pdo->query("SELECT * FROM departments WHERE is_published = 1 AND status = 'published' ORDER BY sort_order ASC, id ASC LIMIT 1")->fetch();
 }
 
 if (!$dept) {
@@ -49,9 +49,21 @@ foreach ($subPages as $sp) {
     }
 }
 
+$allVisibleDepts = $pdo->query("SELECT id, slug, code, short_name, name FROM departments WHERE is_published = 1 AND status = 'published' ORDER BY sort_order ASC, id ASC")->fetchAll();
 $pageTitle = $dept['name'] . ' — Department Microsite';
 require_once __DIR__ . '/includes/header.php';
 ?>
+<?php if (count($allVisibleDepts) > 1): ?>
+  <nav aria-label="Department Switcher" style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.9rem;">
+    <?php foreach ($allVisibleDepts as $vd): $isCurDept = (int)$vd['id'] === (int)$dept['id']; ?>
+      <a href="<?= e(baseUrl('department.php?dept=' . urlencode((string)$vd['slug']))) ?>"
+         style="padding:0.35rem 0.75rem;border-radius:6px;font-size:0.8rem;font-weight:700;text-decoration:none;border:1px solid <?= $isCurDept ? 'var(--primary-color)' : 'var(--border-color)' ?>;<?= $isCurDept ? 'background:var(--primary-color);color:#fff;' : 'background:#fff;color:var(--text-main);' ?>">
+        <?= e($vd['short_name'] ?: $vd['code']) ?>
+      </a>
+    <?php endforeach; ?>
+  </nav>
+<?php endif; ?>
+
 <section class="card" style="background:linear-gradient(120deg, var(--primary-color), #1e293b);color:#fff;margin-bottom:1.5rem;display:flex;justify-content:space-between;align-items:center;gap:1.25rem;flex-wrap:wrap;">
   <div style="flex:1;min-width:260px;">
     <small style="color:#fde68a;font-weight:700;text-transform:uppercase;">Department Microsite · Est. <?= e((string)$dept['established_year']) ?> · <?= e($dept['nba_status']) ?></small>
@@ -182,6 +194,65 @@ require_once __DIR__ . '/includes/header.php';
     ?>
       <h2 style="margin-top:0;"><?= e($activeSubPage['title'] ?? 'About Department') ?></h2>
       <div class="cms-prose"><?= $activeSubPage['content_html'] ?? '<p>' . e($dept['overview']) . '</p>' ?></div>
+
+      <?php
+        $subPtype = (string)($activeSubPage['page_type'] ?? '');
+        $subSlugLower = strtolower((string)($activeSubPage['slug'] ?? ''));
+        $isPhdView = $subPtype === 'phd_programme' || str_starts_with($subSlugLower, 'phd-');
+        $isPgOrPhdView = in_array($subPtype, ['pg_programme', 'phd_programme'], true)
+            || preg_match('/^(mtech-|mba-|mca-|phd-|pg-)/', $subSlugLower) === 1;
+        if ($isPgOrPhdView && !empty($faculty)):
+            $progFaculty = $faculty;
+            if ($isPhdView) {
+                $supervisors = array_values(array_filter($faculty, static function ($fr) {
+                    $hay = strtolower(
+                        (string)($fr['qualification'] ?? '') . ' '
+                        . (string)($fr['designation'] ?? '') . ' '
+                        . (string)($fr['custom_fields_json'] ?? '')
+                    );
+                    return str_contains($hay, 'ph.d') || str_contains($hay, 'phd') || str_contains($hay, 'professor') || str_contains($hay, 'supervisor') || str_contains($hay, 'guide');
+                }));
+                if (!empty($supervisors)) {
+                    $progFaculty = $supervisors;
+                }
+            }
+      ?>
+        <div class="card" style="margin-top:1.5rem;background:var(--surface-bg);">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.85rem;">
+            <div>
+              <small style="color:var(--secondary-color);font-weight:700;text-transform:uppercase;">
+                <?= $isPhdView ? 'Recognized Doctoral Research Guides' : 'Postgraduate Programme Faculty' ?>
+              </small>
+              <h3 style="margin:0.15rem 0 0;">
+                <?= $isPhdView ? 'Ph.D. Supervisors &amp; Research Guides' : 'Programme Faculty &amp; Mentors' ?>
+              </h3>
+            </div>
+            <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+              <a href="<?= e(baseUrl('department.php?dept=' . urlencode($dept['slug']) . '&sub=faculty')) ?>" class="btn-secondary" style="font-size:0.78rem;padding:0.35rem 0.7rem;">Full Faculty Directory (<?= count($faculty) ?>) &rarr;</a>
+              <a href="<?= e(baseUrl('department.php?dept=' . urlencode($dept['slug']) . '&sub=laboratories')) ?>" class="btn-secondary" style="font-size:0.78rem;padding:0.35rem 0.7rem;">Research &amp; PG Labs (<?= count($labs) ?>) &rarr;</a>
+            </div>
+          </div>
+          <div class="grid-2">
+            <?php foreach ($progFaculty as $pf):
+              $pfCustom = !empty($pf['custom_fields_json']) ? json_decode((string)$pf['custom_fields_json'], true) : [];
+              if (!is_array($pfCustom)) $pfCustom = [];
+            ?>
+              <article class="card" style="display:flex;gap:0.75rem;align-items:flex-start;">
+                <img src="<?= e(mediaUrl($pf['photo_url'] ?? '', 'assets/images/principal.jpg')) ?>" alt="<?= e($pf['name']) ?>" style="width:54px;height:54px;border-radius:8px;object-fit:cover;border:1px solid var(--border-color);flex-shrink:0;">
+                <div style="min-width:0;flex:1;">
+                  <small style="color:var(--secondary-color);font-weight:700;"><?= e($pf['designation']) ?></small>
+                  <h4 style="margin:0.15rem 0;font-size:0.96rem;"><?= e($pf['name']) ?></h4>
+                  <div style="font-size:0.8rem;color:var(--text-main);"><?= e($pf['qualification']) ?> · <?= e((string)$pf['experience_years']) ?> yrs exp.</div>
+                  <div style="font-size:0.78rem;color:var(--text-muted);margin-top:0.2rem;"><strong>Research Area:</strong> <?= e($pf['specialization']) ?></div>
+                  <?php if (!empty($pfCustom['Ph.D. Supervision'])): ?>
+                    <div style="font-size:0.77rem;color:var(--primary-color);margin-top:0.2rem;font-weight:600;"><?= e((string)$pfCustom['Ph.D. Supervision']) ?></div>
+                  <?php endif; ?>
+                </div>
+              </article>
+            <?php endforeach; ?>
+          </div>
+        </div>
+      <?php endif; ?>
 
       <?php if ($subItems): ?>
         <div style="margin-top:1.5rem;display:grid;gap:0.9rem;">

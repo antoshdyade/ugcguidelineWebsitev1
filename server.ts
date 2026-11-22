@@ -820,14 +820,14 @@ async function startServer() {
       categories: sortByOrder(db.categories),
       pages: sortByOrder(db.pages.filter((p) => p.isPublished && isRecordPublished(p))),
       leadership: sortByOrder(db.leadership.filter((l) => isRecordPublished(l))),
-      departments: db.departments
-        .filter((d) => isRecordPublished(d))
-        .map((d) => ({
-          ...d,
-          subPages: sortByOrder(d.subPages.filter((sp) => sp.isPublished && isRecordPublished(sp))),
-          faculty: sortByOrder(d.faculty),
-          labs: sortByOrder(d.labs),
-        })),
+      departments: sortByOrder(
+        db.departments.filter((d) => d.isPublished !== false && isRecordPublished(d)),
+      ).map((d) => ({
+        ...d,
+        subPages: sortByOrder(d.subPages.filter((sp) => sp.isPublished !== false && isRecordPublished(sp))),
+        faculty: sortByOrder(d.faculty),
+        labs: sortByOrder(d.labs),
+      })),
       sliders: sortByOrder(db.sliders.filter((s) => s.isActive && isRecordPublished(s))),
       ticker: sortByOrder(db.ticker.filter((t) => t.isActive && isRecordPublished(t))),
       events: sortByOrder(db.events.filter((ev) => isRecordPublished(ev))),
@@ -1808,7 +1808,7 @@ async function startServer() {
     res.json({
       categories: sortByOrder(db.categories),
       pages: sortByOrder(db.pages),
-      departments: db.departments.map((d) => ({
+      departments: sortByOrder(db.departments).map((d) => ({
         ...d,
         subPages: sortByOrder(d.subPages),
         faculty: sortByOrder(d.faculty),
@@ -2776,13 +2776,16 @@ async function startServer() {
       mission: String(mission || 'Prepare industry-ready engineers with strong ethical foundations.'),
       heroImageUrl: String(heroImageUrl || '/src/assets/images/hero_robotics_lab_1794512596365.jpg'),
       isShareable: req.body.isShareable !== undefined ? Boolean(req.body.isShareable) : true,
-      status: 'published' as ContentModerationStatus,
+      isPublished: req.body.isPublished !== undefined ? Boolean(req.body.isPublished) : true,
+      sortOrder: db.departments.length + 1,
+      status: (canPublishDirectly(actor.role) ? 'published' : 'pending_approval') as ContentModerationStatus,
       subPages: [
         {
           id: nextId * 100 + 1,
           departmentId: nextId,
           slug: 'about',
           title: 'About Department',
+          pageType: 'general' as const,
           contentHtml: `<h2>About ${String(name).trim()}</h2><p>${String(overview || 'Department profile and academic highlights.')}</p>`,
           sortOrder: 1,
           isPublished: true,
@@ -2795,8 +2798,74 @@ async function startServer() {
           departmentId: nextId,
           slug: 'hod-desk',
           title: 'HoD Desk',
+          pageType: 'general' as const,
           contentHtml: `<h2>Message from ${String(hodName || 'Head of Department')}</h2><p>${String(hodMessage || 'Welcome to our department.')}</p>`,
           sortOrder: 2,
+          isPublished: true,
+          isShareable: true,
+          status: 'published' as ContentModerationStatus,
+          updatedAt: new Date().toISOString().slice(0, 10),
+        },
+        {
+          id: nextId * 100 + 3,
+          departmentId: nextId,
+          slug: 'syllabus',
+          title: 'Notes & Syllabus',
+          pageType: 'notes_syllabus' as const,
+          contentHtml: `<h2>Syllabus &amp; Courseware</h2><p>Curriculum, credit structure, and lecture notes for ${String(name).trim()}.</p>`,
+          sortOrder: 3,
+          isPublished: true,
+          isShareable: true,
+          status: 'published' as ContentModerationStatus,
+          updatedAt: new Date().toISOString().slice(0, 10),
+        },
+        {
+          id: nextId * 100 + 4,
+          departmentId: nextId,
+          slug: 'pg-programme',
+          title: 'Postgraduate Programme (PG)',
+          pageType: 'pg_programme' as const,
+          contentHtml: `<h2>Postgraduate Programme — ${String(name).trim()}</h2><p>2-Year AICTE/University aligned Postgraduate specialization, syllabus, and faculty mentors.</p>`,
+          sortOrder: 4,
+          isPublished: true,
+          isShareable: true,
+          status: 'published' as ContentModerationStatus,
+          updatedAt: new Date().toISOString().slice(0, 10),
+        },
+        {
+          id: nextId * 100 + 5,
+          departmentId: nextId,
+          slug: 'phd-research',
+          title: 'Ph.D. & Research Centre',
+          pageType: 'phd_programme' as const,
+          contentHtml: `<h2>Doctoral Research Centre — ${String(name).trim()}</h2><p>Research thrust areas, doctoral coursework, and recognized Ph.D. supervisors.</p>`,
+          sortOrder: 5,
+          isPublished: true,
+          isShareable: true,
+          status: 'published' as ContentModerationStatus,
+          updatedAt: new Date().toISOString().slice(0, 10),
+        },
+        {
+          id: nextId * 100 + 6,
+          departmentId: nextId,
+          slug: 'notice-board',
+          title: 'Notice Board',
+          pageType: 'notice_board' as const,
+          contentHtml: `<h2>Department Official Notices &amp; Timetables</h2>`,
+          sortOrder: 6,
+          isPublished: true,
+          isShareable: true,
+          status: 'published' as ContentModerationStatus,
+          updatedAt: new Date().toISOString().slice(0, 10),
+        },
+        {
+          id: nextId * 100 + 7,
+          departmentId: nextId,
+          slug: 'gallery',
+          title: 'Department Gallery',
+          pageType: 'gallery' as const,
+          contentHtml: `<h2>Laboratories &amp; Department Highlights</h2>`,
+          sortOrder: 7,
           isPublished: true,
           isShareable: true,
           status: 'published' as ContentModerationStatus,
@@ -2810,6 +2879,15 @@ async function startServer() {
     addAudit(actor, 'CREATE_DEPARTMENT', 'Department', created.name);
     saveDatabase();
     res.status(201).json(created);
+  });
+
+  app.put('/api/admin/departments/reorder', requireAdmin('settings'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const orderedIds = Array.isArray(req.body.orderedIds) ? req.body.orderedIds.map(Number) : [];
+    db.departments = applyReorderIds(db.departments, orderedIds);
+    addAudit(actor, 'REORDER_DEPARTMENTS', 'Department', `${orderedIds.length} departments`);
+    saveDatabase();
+    res.json({ ok: true, departments: sortByOrder(db.departments) });
   });
 
   app.put(
@@ -2851,6 +2929,12 @@ async function startServer() {
       if (req.body.isShareable !== undefined) {
         patch.isShareable = Boolean(req.body.isShareable);
       }
+      if (req.body.isPublished !== undefined) {
+        patch.isPublished = Boolean(req.body.isPublished);
+      }
+      if (req.body.sortOrder !== undefined) {
+        patch.sortOrder = Number(req.body.sortOrder);
+      }
 
       if (!canPublishDirectly(actor.role)) {
         const currentSnapshot = structuredClone(dept) as unknown as Record<string, unknown>;
@@ -2886,6 +2970,25 @@ async function startServer() {
     const idx = db.departments.findIndex((d) => d.id === Number(req.params.deptId));
     if (idx === -1) {
       res.status(404).json({ error: 'Department not found.' });
+      return;
+    }
+    const targetDept = db.departments[idx];
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'departments',
+        entityId: targetDept.id,
+        actionType: 'delete',
+        entityTitle: targetDept.name,
+        currentSnapshot: structuredClone(targetDept) as unknown as Record<string, unknown>,
+      });
+      addAudit(actor, 'QUEUE_DELETE_DEPARTMENT', 'Department', targetDept.name);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        message: `Deletion of "${targetDept.name}" queued for Super Admin approval.`,
+      });
       return;
     }
     const [removed] = db.departments.splice(idx, 1);

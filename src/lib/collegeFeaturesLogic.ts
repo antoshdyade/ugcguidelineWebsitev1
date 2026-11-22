@@ -3,11 +3,14 @@ import type {
   BlockedIpEntry,
   CmsCategory,
   CmsDatabase,
+  CmsPage,
   Conference,
   ConferenceRegistration,
   ConferenceSubmission,
   ContributorMember,
   CreditsPageConfig,
+  Department,
+  DepartmentSubPage,
   EmailDispatchLogEntry,
   EmailPushConfig,
   FeedbackEntry,
@@ -47,7 +50,7 @@ import {
   createSeedVisitorLogs,
 } from './securityAndSeoLogic';
 
-export const CURRENT_SCHEMA_VERSION = 12;
+export const CURRENT_SCHEMA_VERSION = 13;
 
 export const CONTRIBUTOR_ROLE_PRESETS = [
   'Creator',
@@ -578,9 +581,13 @@ export const DEFAULT_INTAKE_PROGRAMS: SanctionedIntakeProgram[] = [
   { id: 1, code: '622024510', programName: 'B.Tech in Computer Science & Engineering', level: 'UG (4 Years)', sanctionedIntake: 180, accreditationStatus: 'NBA Accredited · Autonomous', annualFee: '₹1,14,500', sortOrder: 1 },
   { id: 2, code: '622037210', programName: 'B.Tech in Electronics & Telecommunication Engg.', level: 'UG (4 Years)', sanctionedIntake: 120, accreditationStatus: 'NBA Accredited · Autonomous', annualFee: '₹1,14,500', sortOrder: 2 },
   { id: 3, code: '622061210', programName: 'B.Tech in Mechanical Engineering', level: 'UG (4 Years)', sanctionedIntake: 120, accreditationStatus: 'NBA Accredited · Autonomous', annualFee: '₹1,14,500', sortOrder: 3 },
-  { id: 4, code: '622019110', programName: 'B.Tech in Civil Engineering', level: 'UG (4 Years)', sanctionedIntake: 60, accreditationStatus: 'NAAC A+ · Autonomous', annualFee: '₹1,14,500', sortOrder: 4 },
-  { id: 5, code: '622029310', programName: 'B.Tech in Electrical Engineering', level: 'UG (4 Years)', sanctionedIntake: 60, accreditationStatus: 'NAAC A+ · Autonomous', annualFee: '₹1,14,500', sortOrder: 5 },
-  { id: 6, code: '622010110', programName: 'Master of Business Administration (MBA) & M.Tech', level: 'PG (2 Years)', sanctionedIntake: 96, accreditationStatus: 'AICTE & PAHSUS Approved', annualFee: '₹88,000', sortOrder: 6 },
+  { id: 4, code: '622019110', programName: 'B.Tech in Civil Engineering', level: 'UG (4 Years)', sanctionedIntake: 120, accreditationStatus: 'NBA Accredited · Autonomous', annualFee: '₹1,14,500', sortOrder: 4 },
+  { id: 5, code: '622029310', programName: 'B.Tech in Electrical Engineering', level: 'UG (4 Years)', sanctionedIntake: 60, accreditationStatus: 'AICTE Approved · Autonomous', annualFee: '₹1,14,500', sortOrder: 5 },
+  { id: 6, code: '622091110', programName: 'B.Tech in Electronics & Computer Engineering', level: 'UG (4 Years)', sanctionedIntake: 60, accreditationStatus: 'AICTE Approved · Autonomous', annualFee: '₹1,14,500', sortOrder: 6 },
+  { id: 7, code: '622024511', programName: 'M.Tech (CSE / E&TC / Design / Structural / Electrical / ECS)', level: 'PG · M.Tech (2 Years)', sanctionedIntake: 108, accreditationStatus: 'AICTE Approved (18 Intake × 6 Branches)', annualFee: '₹92,000', sortOrder: 7 },
+  { id: 8, code: '622010110', programName: 'Master of Business Administration (MBA)', level: 'PG · Management (2 Years)', sanctionedIntake: 60, accreditationStatus: 'AICTE & PAHSUS Approved', annualFee: '₹88,000', sortOrder: 8 },
+  { id: 9, code: '622024110', programName: 'Master of Computer Applications (MCA)', level: 'PG · Computing (2 Years)', sanctionedIntake: 60, accreditationStatus: 'AICTE & PAHSUS Approved', annualFee: '₹88,000', sortOrder: 9 },
+  { id: 10, code: 'PAHSUS-PHD', programName: 'Ph.D. Research Centres (CSE, E&TC, Mech Design, Civil, Electrical, ECS)', level: 'Doctoral (Ph.D.)', sanctionedIntake: 24, accreditationStatus: 'Recognized PAHSUS Research Centres', annualFee: 'As per PAHSUS', sortOrder: 10 },
 ];
 
 export const DOCUMENT_CATEGORY_PRESETS = [
@@ -607,6 +614,8 @@ export const EVENT_CATEGORY_PRESETS = [
 
 export const DEPT_SUBPAGE_TYPE_PRESETS: { value: string; label: string }[] = [
   { value: 'general', label: 'General Editorial / Rich Page' },
+  { value: 'pg_programme', label: 'PG Programme (M.Tech / MBA / MCA) & Faculty' },
+  { value: 'phd_programme', label: 'Ph.D. Research Centre & Guides' },
   { value: 'gallery', label: 'Department Photo Gallery' },
   { value: 'library', label: 'Department Library & Books' },
   { value: 'notice_board', label: 'Department Notice Board' },
@@ -1358,7 +1367,7 @@ export function migrateDatabaseInPlace(
     ? existing.pendingContentRevisions
     : ((upgraded = true), []);
 
-  const normalizedPages = (Array.isArray(existing.pages) ? existing.pages : seed.pages).map((p) => {
+  let normalizedPages: CmsPage[] = (Array.isArray(existing.pages) ? existing.pages : seed.pages).map((p) => {
     const shareable = p.isShareable ?? p.showShareBar ?? true;
     return {
       ...p,
@@ -1368,8 +1377,43 @@ export function migrateDatabaseInPlace(
     };
   });
 
-  const normalizedDepts = (Array.isArray(existing.departments) ? existing.departments : seed.departments).map((d) => ({
+  if (currentVersion < 13) {
+    // Non-destructively upgrade Academics standalone PG/Ph.D. pages
+    const existingSlugs = new Set(normalizedPages.map((p) => p.slug));
+    for (const seedPg of seed.pages.filter(
+      (p) => p.slug === 'postgraduate-programs' || p.slug === 'phd-research-programs',
+    )) {
+      if (!existingSlugs.has(seedPg.slug)) {
+        const pgShareable = seedPg.isShareable ?? seedPg.showShareBar ?? true;
+        normalizedPages.push({
+          ...structuredClone(seedPg),
+          showShareBar: seedPg.showShareBar ?? pgShareable,
+          isShareable: pgShareable,
+          status: seedPg.status || 'published',
+        });
+        upgraded = true;
+      }
+    }
+    const seedAcad = seed.pages.find((p) => p.slug === 'academic-programs');
+    if (seedAcad) {
+      normalizedPages = normalizedPages.map((p) => {
+        if (
+          p.slug === 'academic-programs' &&
+          !p.contentHtml.includes('M.Tech in Design Engineering') &&
+          (p.updatedAt || '') <= '2026-10-08'
+        ) {
+          upgraded = true;
+          return { ...p, title: seedAcad.title, subtitle: seedAcad.subtitle, contentHtml: seedAcad.contentHtml, updatedAt: seedAcad.updatedAt };
+        }
+        return p;
+      });
+    }
+  }
+
+  let normalizedDepts: Department[] = (Array.isArray(existing.departments) ? existing.departments : seed.departments).map((d, idx) => ({
     ...d,
+    isPublished: d.isPublished ?? true,
+    sortOrder: d.sortOrder ?? idx + 1,
     isShareable: d.isShareable ?? true,
     status: d.status || 'published',
     subPages: (d.subPages || []).map((sp) => ({
@@ -1378,6 +1422,95 @@ export function migrateDatabaseInPlace(
       status: sp.status || 'published',
     })),
   }));
+
+  if (currentVersion < 13) {
+    // Non-destructively add missing standard, PG & Ph.D. subpages on existing departments + MBA/MCA departments
+    const seedBySlug = new Map(seed.departments.map((sd) => [sd.slug, sd]));
+    normalizedDepts = normalizedDepts.map((dept) => {
+      const seedMatch = seedBySlug.get(dept.slug);
+      if (!seedMatch) return dept;
+      const nextDept: Department = { ...dept };
+      const existingSubSlugs = new Set((dept.subPages || []).map((sp) => sp.slug));
+      const nextSubPages: DepartmentSubPage[] = [...(dept.subPages || [])];
+      let nextMaxSubId = Math.max(dept.id * 100, ...nextSubPages.map((s) => s.id), 100);
+      for (const seedSp of seedMatch.subPages) {
+        if (!existingSubSlugs.has(seedSp.slug)) {
+          nextMaxSubId += 1;
+          nextSubPages.push({
+            ...structuredClone(seedSp),
+            id: nextMaxSubId,
+            departmentId: dept.id,
+            isShareable: seedSp.isShareable ?? true,
+            status: seedSp.status || 'published',
+          });
+          upgraded = true;
+        }
+      }
+      nextDept.subPages = nextSubPages.sort((a, b) => a.sortOrder - b.sortOrder);
+      if (!nextDept.library && seedMatch.library) {
+        nextDept.library = structuredClone(seedMatch.library);
+        upgraded = true;
+      }
+      if ((!nextDept.facultyFieldSchema || nextDept.facultyFieldSchema.length === 0) && seedMatch.facultyFieldSchema) {
+        nextDept.facultyFieldSchema = structuredClone(seedMatch.facultyFieldSchema);
+      }
+      if (nextDept.faculty.length <= 1 && seedMatch.faculty.length > 1) {
+        const existingEmails = new Set(nextDept.faculty.map((f) => f.email.toLowerCase()));
+        let nextFacId = Math.max(1000, ...nextDept.faculty.map((f) => f.id));
+        const extraFac = seedMatch.faculty
+          .filter((sf) => !existingEmails.has(sf.email.toLowerCase()))
+          .map((sf) => {
+            nextFacId += 1;
+            return { ...structuredClone(sf), id: nextFacId, departmentId: dept.id };
+          });
+        if (extraFac.length > 0) {
+          nextDept.faculty = [...nextDept.faculty, ...extraFac];
+          upgraded = true;
+        }
+      }
+      if (nextDept.labs.length <= 1 && seedMatch.labs.length > 1) {
+        const existingLabNames = new Set(nextDept.labs.map((l) => l.name.toLowerCase()));
+        let nextLabId = Math.max(2000, ...nextDept.labs.map((l) => l.id));
+        const extraLabs = seedMatch.labs
+          .filter((sl) => !existingLabNames.has(sl.name.toLowerCase()))
+          .map((sl) => {
+            nextLabId += 1;
+            return { ...structuredClone(sl), id: nextLabId, departmentId: dept.id };
+          });
+        if (extraLabs.length > 0) {
+          nextDept.labs = [...nextDept.labs, ...extraLabs];
+          upgraded = true;
+        }
+      }
+      return nextDept;
+    });
+
+    const existingDeptSlugs = new Set(normalizedDepts.map((d) => d.slug));
+    let nextDeptId = Math.max(1, ...normalizedDepts.map((d) => d.id));
+    for (const seedDept of seed.departments) {
+      if (!existingDeptSlugs.has(seedDept.slug)) {
+        nextDeptId += 1;
+        const cloned: Department = {
+          ...structuredClone(seedDept),
+          id: nextDeptId,
+          isPublished: seedDept.isPublished ?? true,
+          isShareable: seedDept.isShareable ?? true,
+          status: seedDept.status || 'published',
+        };
+        cloned.subPages = cloned.subPages.map((sp) => ({
+          ...sp,
+          departmentId: nextDeptId,
+          isShareable: sp.isShareable ?? true,
+          status: sp.status || 'published',
+        }));
+        cloned.faculty = cloned.faculty.map((f) => ({ ...f, departmentId: nextDeptId }));
+        cloned.labs = cloned.labs.map((l) => ({ ...l, departmentId: nextDeptId }));
+        normalizedDepts.push(cloned);
+        upgraded = true;
+      }
+    }
+    normalizedDepts.sort((a, b) => (a.sortOrder ?? a.id) - (b.sortOrder ?? b.id));
+  }
 
   const normalizedConferences = conferences.map((c) => ({
     ...c,

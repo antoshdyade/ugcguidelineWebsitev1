@@ -434,6 +434,7 @@ export function AdminDashboard({
   const [newDeptOverview, setNewDeptOverview] = useState('');
   const [newDeptHero, setNewDeptHero] = useState('/src/assets/images/hero_robotics_lab_1794512596365.jpg');
   const [newDeptShareable, setNewDeptShareable] = useState(true);
+  const [newDeptPublished, setNewDeptPublished] = useState(true);
 
   const [deptDraft, setDeptDraft] = useState<Partial<Department>>({});
   const [deptPanelMode, setDeptPanelMode] = useState<'micropages' | 'faculty' | 'labs' | 'library_fields' | 'profile'>('micropages');
@@ -1037,8 +1038,8 @@ export function AdminDashboard({
     { id: 'backups', label: 'Backup, Export & Restore', icon: <Archive className="w-4 h-4" />, allowed: canUsers },
   ];
 
-  const accessibleDepts = (state?.departments || []).filter((d) =>
-    canUserAccessResource(user, 'departments', d.id),
+  const accessibleDepts = sortByOrder(
+    (state?.departments || []).filter((d) => canUserAccessResource(user, 'departments', d.id)),
   );
   const currentDept =
     accessibleDepts.find((d) => d.id === selectedDeptId) || accessibleDepts[0];
@@ -2832,6 +2833,7 @@ export function AdminDashboard({
                     style={currentDept?.id === d.id ? { backgroundColor: 'var(--primary-color)' } : undefined}
                   >
                     {d.name} ({d.code})
+                    {d.isPublished === false ? ' · Hidden' : ''}
                     {d.status === 'pending_approval' ? ' · Pending' : d.status === 'rejected' ? ' · Rejected' : ''}
                   </button>
                 ))}
@@ -2848,6 +2850,98 @@ export function AdminDashboard({
                 </button>
               )}
             </div>
+
+            {canSettings && accessibleDepts.length > 0 && (
+              <details className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3">
+                <summary className="text-xs font-bold uppercase tracking-wider text-stone-600 dark:text-slate-300 cursor-pointer select-none">
+                  Manage Department Order (Swap ↑/↓), Visibility (Show/Hide) &amp; Removal ({accessibleDepts.length})
+                </summary>
+                <div className="mt-3 divide-y divide-stone-100 dark:divide-slate-800">
+                  {accessibleDepts.map((d, idx, arr) => (
+                    <div key={`reg-${d.id}`} className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0 flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-stone-400">#{d.sortOrder ?? idx + 1}</span>
+                        <span className="font-bold text-stone-900 dark:text-white">{d.name}</span>
+                        <span className="text-stone-500">({d.code} · Intake {d.intakeCapacity})</span>
+                        {d.isPublished === false && (
+                          <span className="px-2 py-0.5 rounded bg-stone-200 dark:bg-slate-800 text-stone-700 dark:text-slate-300 font-semibold">
+                            Hidden
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() =>
+                            reorderCollection(
+                              state.departments,
+                              idx,
+                              -1,
+                              '/api/admin/departments/reorder',
+                              'departments order',
+                            )
+                          }
+                          title="Move Department Up"
+                          className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === arr.length - 1}
+                          onClick={() =>
+                            reorderCollection(
+                              state.departments,
+                              idx,
+                              1,
+                              '/api/admin/departments/reorder',
+                              'departments order',
+                            )
+                          }
+                          title="Move Department Down"
+                          className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const nextPub = d.isPublished === false;
+                              await adminFetch(`/api/admin/departments/${d.id}`, 'PUT', { isPublished: nextPub });
+                              notify('ok', `Department "${d.name}" ${nextPub ? 'is now visible publicly' : 'hidden from public site'}.`);
+                            } catch (err) {
+                              notify('err', (err as Error).message);
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded border border-stone-300 dark:border-slate-700 font-semibold hover:bg-stone-100 dark:hover:bg-slate-800"
+                        >
+                          {d.isPublished === false ? 'Show' : 'Hide'}
+                        </button>
+                        {state.departments.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await adminFetch(`/api/admin/departments/${d.id}`, 'DELETE');
+                                notify('ok', `Deleted department "${d.name}".`);
+                              } catch (err) {
+                                notify('err', (err as Error).message);
+                              }
+                            }}
+                            title={`Delete ${d.name}`}
+                            className="p-1 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
 
             {/* Add Additional Department Form (Super Admin) */}
             {showAddDept && canSettings && (
@@ -2867,6 +2961,7 @@ export function AdminDashboard({
                       overview: newDeptOverview,
                       heroImageUrl: newDeptHero,
                       isShareable: newDeptShareable,
+                      isPublished: newDeptPublished,
                     });
                     const created = (res?.item ?? res) as Department;
                     setNewDeptName('');
@@ -2876,6 +2971,7 @@ export function AdminDashboard({
                     setNewDeptHod('');
                     setNewDeptOverview('');
                     setNewDeptShareable(true);
+                    setNewDeptPublished(true);
                     setShowAddDept(false);
                     if (created?.id) setSelectedDeptId(created.id);
                     notify(
@@ -2976,14 +3072,24 @@ export function AdminDashboard({
                   autoCropEnabled={autoCropEnabled}
                 />
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <label className="inline-flex items-center gap-2 text-xs font-medium">
-                    <input
-                      type="checkbox"
-                      checked={newDeptShareable}
-                      onChange={(e) => setNewDeptShareable(e.target.checked)}
-                    />
-                    <span>Allow Social Media Sharing on this Department Microsite</span>
-                  </label>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium">
+                      <input
+                        type="checkbox"
+                        checked={newDeptPublished}
+                        onChange={(e) => setNewDeptPublished(e.target.checked)}
+                      />
+                      <span>Show Department Publicly</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-medium">
+                      <input
+                        type="checkbox"
+                        checked={newDeptShareable}
+                        onChange={(e) => setNewDeptShareable(e.target.checked)}
+                      />
+                      <span>Allow Social Media Sharing on this Department Microsite</span>
+                    </label>
+                  </div>
                   <button
                     type="submit"
                     className="px-4 py-2 rounded-lg text-sm font-semibold text-white"
@@ -4305,6 +4411,7 @@ export function AdminDashboard({
                           vision: deptDraft.vision ?? currentDept.vision,
                           mission: deptDraft.mission ?? currentDept.mission,
                           heroImageUrl: deptDraft.heroImageUrl ?? currentDept.heroImageUrl,
+                          isPublished: (deptDraft.isPublished ?? currentDept.isPublished) !== false,
                           isShareable: (deptDraft.isShareable ?? currentDept.isShareable) !== false,
                         });
                         notify(
@@ -4395,14 +4502,24 @@ export function AdminDashboard({
                       autoCropEnabled={autoCropEnabled}
                     />
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <label className="inline-flex items-center gap-2 text-xs font-medium">
-                        <input
-                          type="checkbox"
-                          checked={(deptDraft.isShareable ?? currentDept.isShareable) !== false}
-                          onChange={(e) => setDeptDraft({ ...deptDraft, isShareable: e.target.checked })}
-                        />
-                        <span>Allow Social Media Sharing on Department Microsite</span>
-                      </label>
+                      <div className="flex flex-wrap items-center gap-4">
+                        <label className="inline-flex items-center gap-2 text-xs font-medium">
+                          <input
+                            type="checkbox"
+                            checked={(deptDraft.isPublished ?? currentDept.isPublished) !== false}
+                            onChange={(e) => setDeptDraft({ ...deptDraft, isPublished: e.target.checked })}
+                          />
+                          <span>Show Department Publicly</span>
+                        </label>
+                        <label className="inline-flex items-center gap-2 text-xs font-medium">
+                          <input
+                            type="checkbox"
+                            checked={(deptDraft.isShareable ?? currentDept.isShareable) !== false}
+                            onChange={(e) => setDeptDraft({ ...deptDraft, isShareable: e.target.checked })}
+                          />
+                          <span>Allow Social Media Sharing on Department Microsite</span>
+                        </label>
+                      </div>
                       <button
                         type="submit"
                         className="px-4 py-2 rounded-lg text-sm font-semibold text-white"

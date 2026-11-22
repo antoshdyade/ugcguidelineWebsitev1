@@ -12,6 +12,8 @@ $err = '';
 
 $pageTypes = [
     'general'               => 'General Rich Content Page',
+    'pg_programme'          => 'Postgraduate Programme (M.Tech / MBA / MCA)',
+    'phd_programme'         => 'Ph.D. & Doctoral Research Centre',
     'gallery'               => 'Department Photo Gallery',
     'notice_board'          => 'Notice Board & Circulars',
     'events'                => 'Events & Technical Workshops',
@@ -39,8 +41,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $code = strtoupper(preg_replace('/[^A-Z0-9]/', '', strtoupper(trim($_POST['code']))));
             $deptName = trim($_POST['name']);
             $isShareable = isset($_POST['is_shareable']) ? 1 : 0;
+            $isPublished = isset($_POST['is_published']) ? 1 : 0;
+            $nextSort = (int)$pdo->query('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM departments')->fetchColumn();
             $deptStatus = $isSuper ? 'published' : 'pending_approval';
-            $stmt = $pdo->prepare('INSERT INTO departments (slug, code, name, short_name, established_year, intake_capacity, nba_status, hod_name, overview, vision, mission, hero_image_url, faculty_field_schema_json, is_shareable, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            $stmt = $pdo->prepare('INSERT INTO departments (slug, code, name, short_name, established_year, intake_capacity, nba_status, hod_name, overview, vision, mission, hero_image_url, faculty_field_schema_json, is_published, is_shareable, sort_order, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
             $stmt->execute([
                 $slug,
                 $code,
@@ -54,42 +58,87 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 trim($_POST['vision'] ?? ''),
                 trim($_POST['mission'] ?? ''),
                 $heroUrl,
-                json_encode(['Google Scholar', 'ORCID ID', 'Patents Granted']),
+                json_encode(['Google Scholar', 'ORCID ID', 'Patents Granted', 'Ph.D. Supervision']),
+                $isSuper ? $isPublished : 0,
                 $isShareable,
+                $nextSort,
                 $deptStatus,
             ]);
             $newId = (int)$pdo->lastInsertId();
             $aboutHtml = '<h2>' . e($deptName) . '</h2><p>' . e(trim($_POST['overview'])) . '</p>';
-            $pdo->prepare('INSERT INTO department_subpages (department_id, slug, title, page_type, content_html, sort_order, is_published, is_shareable, updated_at, status) VALUES (?, "about", "About Department", "general", ?, 1, ?, 1, CURDATE(), ?)')
-                ->execute([$newId, $aboutHtml, $isSuper ? 1 : 0, $deptStatus]);
+            $pgHtml = '<h2>Postgraduate Programme — ' . e($deptName) . '</h2><p>Postgraduate specializations, intake capacity, PO/PSO outcomes, curriculum, and research supervision details managed from the CMS Admin Portal.</p>';
+            $phdHtml = '<h2>Ph.D. &amp; Doctoral Research Centre — ' . e($deptName) . '</h2><p>Recognized research supervisors, thrust research areas, doctoral laboratories, and ongoing research scholars.</p>';
+            $insSub = $pdo->prepare('INSERT INTO department_subpages (department_id, slug, title, page_type, content_html, sort_order, is_published, is_shareable, updated_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, 1, CURDATE(), ?)');
+            $insSub->execute([$newId, 'about', 'About Department', 'general', $aboutHtml, 1, $isSuper ? 1 : 0, $deptStatus]);
             $aboutId = (int)$pdo->lastInsertId();
+            $insSub->execute([$newId, 'pg-programme', 'PG Programme', 'pg_programme', $pgHtml, 2, $isSuper ? 1 : 0, $deptStatus]);
+            $pgId = (int)$pdo->lastInsertId();
+            $insSub->execute([$newId, 'phd-research', 'Ph.D. Research Centre', 'phd_programme', $phdHtml, 3, $isSuper ? 1 : 0, $deptStatus]);
+            $phdId = (int)$pdo->lastInsertId();
             if ($isSuper) {
                 logAudit($pdo, $user, 'CREATE_DEPARTMENT', 'Department', $deptName);
                 header('Location: manage_departments.php?dept_id=' . $newId . '&msg=created');
                 exit;
             }
             cmsQueuePendingCreate($pdo, $user, 'departments', $newId, $deptName, [
-                'slug' => $slug, 'code' => $code, 'name' => $deptName, 'is_shareable' => $isShareable,
+                'slug' => $slug, 'code' => $code, 'name' => $deptName, 'is_published' => $isPublished, 'is_shareable' => $isShareable, 'sort_order' => $nextSort,
             ]);
             cmsQueuePendingCreate($pdo, $user, 'department_subpages', $aboutId, $deptName . ' — About Department', [
                 'department_id' => $newId, 'slug' => 'about', 'title' => 'About Department', 'is_published' => 1, 'is_shareable' => 1,
             ]);
+            cmsQueuePendingCreate($pdo, $user, 'department_subpages', $pgId, $deptName . ' — PG Programme', [
+                'department_id' => $newId, 'slug' => 'pg-programme', 'title' => 'PG Programme', 'is_published' => 1, 'is_shareable' => 1,
+            ]);
+            cmsQueuePendingCreate($pdo, $user, 'department_subpages', $phdId, $deptName . ' — Ph.D. Research Centre', [
+                'department_id' => $newId, 'slug' => 'phd-research', 'title' => 'Ph.D. Research Centre', 'is_published' => 1, 'is_shareable' => 1,
+            ]);
             $msg = 'Department microsite submitted for Super Admin approval.';
+        }
+    } elseif ($action === 'move_department' && $isFullDeptAdmin) {
+        $moveId = (int)$_POST['department_id'];
+        $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
+        if ($isSuper) {
+            if (swapSortOrder($pdo, 'departments', $moveId, $dir, null, null, 'id ASC')) {
+                logAudit($pdo, $user, 'REORDER_DEPARTMENT', 'Department', 'ID #' . $moveId . ' (' . $dir . ')');
+            }
+            header('Location: manage_departments.php?dept_id=' . $moveId . '&msg=reordered');
+            exit;
+        }
+        $err = 'Only Super Admin can directly reorder departments.';
+    } elseif ($action === 'toggle_dept_publish' && $isFullDeptAdmin) {
+        $togId = (int)$_POST['department_id'];
+        $stCur = $pdo->prepare('SELECT * FROM departments WHERE id = ? LIMIT 1');
+        $stCur->execute([$togId]);
+        $cur = $stCur->fetch();
+        if ($cur) {
+            $nextPub = empty($cur['is_published']) ? 1 : 0;
+            if ($isSuper) {
+                $pdo->prepare("UPDATE departments SET is_published = ?, status = 'published' WHERE id = ?")->execute([$nextPub, $togId]);
+                logAudit($pdo, $user, 'TOGGLE_DEPARTMENT_VISIBILITY', 'Department', $cur['name'] . ' -> ' . ($nextPub ? 'Visible' : 'Hidden'));
+                header('Location: manage_departments.php?dept_id=' . $togId . '&msg=visibility');
+                exit;
+            }
+            cmsQueuePendingUpdate($pdo, $user, 'departments', $togId, (string)$cur['name'], $cur, ['is_published' => $nextPub]);
+            $msg = 'Department visibility change submitted for Super Admin approval.';
         }
     } elseif ($action === 'delete_department' && $isFullDeptAdmin) {
         $delId = (int)$_POST['department_id'];
-        if ($isSuper) {
+        $deptCount = (int)$pdo->query('SELECT COUNT(*) FROM departments')->fetchColumn();
+        if ($deptCount <= 1) {
+            $err = 'At least one academic department must remain active in the portal.';
+        } elseif ($isSuper) {
             $pdo->prepare('DELETE FROM departments WHERE id = ?')->execute([$delId]);
             logAudit($pdo, $user, 'DELETE_DEPARTMENT', 'Department', 'ID #' . $delId);
             header('Location: manage_departments.php?msg=deleted');
             exit;
-        }
-        $stCur = $pdo->prepare('SELECT * FROM departments WHERE id = ? LIMIT 1');
-        $stCur->execute([$delId]);
-        $cur = $stCur->fetch();
-        if ($cur) {
-            cmsQueuePendingDelete($pdo, $user, 'departments', $delId, (string)$cur['name'], $cur);
-            $msg = 'Department deletion submitted for Super Admin approval.';
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM departments WHERE id = ? LIMIT 1');
+            $stCur->execute([$delId]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                cmsQueuePendingDelete($pdo, $user, 'departments', $delId, (string)$cur['name'], $cur);
+                $msg = 'Department deletion submitted for Super Admin approval.';
+            }
         }
     } else {
         $deptId = (int)$_POST['department_id'];
@@ -103,6 +152,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 else $err = $up['error'];
             }
             $isShareable = isset($_POST['is_shareable']) ? 1 : 0;
+            $isPublished = isset($_POST['is_published']) ? 1 : 0;
             if ($err === '') {
                 $deptPayload = [
                     'name'             => trim((string)$_POST['name']),
@@ -116,15 +166,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'vision'           => trim((string)($_POST['vision'] ?? '')),
                     'mission'          => trim((string)($_POST['mission'] ?? '')),
                     'hero_image_url'   => $heroUrl,
+                    'is_published'     => $isPublished,
                     'is_shareable'     => $isShareable,
                 ];
                 if ($isSuper) {
-                    $stmt = $pdo->prepare("UPDATE departments SET name = ?, short_name = ?, established_year = ?, intake_capacity = ?, nba_status = ?, hod_name = ?, hod_message = ?, overview = ?, vision = ?, mission = ?, hero_image_url = ?, is_shareable = ?, status = 'published' WHERE id = ?");
+                    $stmt = $pdo->prepare("UPDATE departments SET name = ?, short_name = ?, established_year = ?, intake_capacity = ?, nba_status = ?, hod_name = ?, hod_message = ?, overview = ?, vision = ?, mission = ?, hero_image_url = ?, is_published = ?, is_shareable = ?, status = 'published' WHERE id = ?");
                     $stmt->execute([
                         $deptPayload['name'], $deptPayload['short_name'], $deptPayload['established_year'],
                         $deptPayload['intake_capacity'], $deptPayload['nba_status'], $deptPayload['hod_name'],
                         $deptPayload['hod_message'], $deptPayload['overview'], $deptPayload['vision'],
-                        $deptPayload['mission'], $deptPayload['hero_image_url'], $isShareable, $deptId,
+                        $deptPayload['mission'], $deptPayload['hero_image_url'], $isPublished, $isShareable, $deptId,
                     ]);
                     logAudit($pdo, $user, 'UPDATE_DEPARTMENT', 'Department', $deptPayload['name']);
                     $msg = 'Department profile updated.';
@@ -505,11 +556,68 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
 ?>
   <div style="margin-bottom:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
     <?php foreach ($deptList as $d): ?>
-      <a href="?dept_id=<?= (int)$d['id'] ?>" class="btn-primary" style="<?= (int)$d['id'] === $activeDeptId ? '' : 'opacity:0.62;' ?>"><?= e($d['name']) ?> (<?= e($d['code']) ?>)</a>
+      <a href="?dept_id=<?= (int)$d['id'] ?>" class="btn-primary" style="<?= (int)$d['id'] === $activeDeptId ? '' : 'opacity:0.62;' ?>"><?= e($d['name']) ?> (<?= e($d['code']) ?>)<?= empty($d['is_published']) ? ' · Hidden' : '' ?></a>
     <?php endforeach; ?>
   </div>
 
   <?php if ($isFullDeptAdmin): ?>
+    <details class="card" style="margin-bottom:1rem;">
+      <summary style="cursor:pointer;font-weight:700;font-size:1.05rem;">Manage Department Order (Swap &uarr;/&darr;), Visibility (Show/Hide) &amp; Removal (<?= count($deptList) ?>)</summary>
+      <div style="overflow-x:auto;margin-top:0.85rem;">
+        <table class="cms-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Department</th>
+              <th>Intake</th>
+              <th>Status</th>
+              <th>Actions (Swap / Show-Hide / Delete)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php foreach ($deptList as $dIdx => $dRow): $isPub = !isset($dRow['is_published']) || !empty($dRow['is_published']); ?>
+              <tr>
+                <td><?= $dIdx + 1 ?></td>
+                <td><strong><?= e($dRow['name']) ?></strong> <small style="color:var(--text-muted);">(<?= e($dRow['code']) ?>)</small></td>
+                <td><?= (int)$dRow['intake_capacity'] ?></td>
+                <td><?= $isPub ? '<span class="badge-ok">Visible</span>' : '<span class="badge-warn">Hidden</span>' ?> <?= cmsModerationStatusBadge((string)($dRow['status'] ?? 'published')) ?></td>
+                <td style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
+                  <form method="post" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                    <input type="hidden" name="action" value="move_department">
+                    <input type="hidden" name="department_id" value="<?= (int)$dRow['id'] ?>">
+                    <input type="hidden" name="dir" value="up">
+                    <button type="submit" class="btn-secondary" style="padding:0.22rem 0.5rem;font-size:0.78rem;" <?= $dIdx === 0 ? 'disabled' : '' ?> title="Move Up">&uarr;</button>
+                  </form>
+                  <form method="post" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                    <input type="hidden" name="action" value="move_department">
+                    <input type="hidden" name="department_id" value="<?= (int)$dRow['id'] ?>">
+                    <input type="hidden" name="dir" value="down">
+                    <button type="submit" class="btn-secondary" style="padding:0.22rem 0.5rem;font-size:0.78rem;" <?= $dIdx === count($deptList) - 1 ? 'disabled' : '' ?> title="Move Down">&darr;</button>
+                  </form>
+                  <form method="post" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                    <input type="hidden" name="action" value="toggle_dept_publish">
+                    <input type="hidden" name="department_id" value="<?= (int)$dRow['id'] ?>">
+                    <button type="submit" class="btn-secondary" style="padding:0.22rem 0.55rem;font-size:0.78rem;"><?= $isPub ? 'Hide' : 'Show' ?></button>
+                  </form>
+                  <?php if (count($deptList) > 1): ?>
+                    <form method="post" style="display:inline;" onsubmit="return confirm('Delete department <?= e(addslashes((string)$dRow['name'])) ?> and all its subpages, faculty, and labs?');">
+                      <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                      <input type="hidden" name="action" value="delete_department">
+                      <input type="hidden" name="department_id" value="<?= (int)$dRow['id'] ?>">
+                      <button type="submit" class="btn-secondary" style="padding:0.22rem 0.55rem;font-size:0.78rem;color:#b91c1c;border-color:#fca5a5;">Delete</button>
+                    </form>
+                  <?php endif; ?>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    </details>
+
     <details class="card" style="margin-bottom:1.5rem;">
       <summary style="cursor:pointer;font-weight:700;font-size:1.05rem;">+ Add Additional Academic Department</summary>
       <form method="post" enctype="multipart/form-data" style="margin-top:1rem;">
@@ -529,9 +637,14 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
         <label style="display:block;margin-bottom:0.5rem;font-size:0.85rem;">Upload Department Hero Banner (JPG/PNG/WEBP):
           <input type="file" name="hero_image" accept="image/jpeg,image/png,image/webp" data-aspect="16:9">
         </label>
-        <label style="display:block;margin-bottom:0.75rem;font-size:0.85rem;font-weight:600;">
-          <input type="checkbox" name="is_shareable" value="1" checked> Enable Social Share Buttons on Department Microsite
-        </label>
+        <div style="display:flex;gap:1.25rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+          <label style="font-size:0.85rem;font-weight:600;">
+            <input type="checkbox" name="is_published" value="1" checked> Show Department Publicly
+          </label>
+          <label style="font-size:0.85rem;font-weight:600;">
+            <input type="checkbox" name="is_shareable" value="1" checked> Enable Social Share Buttons on Department Microsite
+          </label>
+        </div>
         <button type="submit" class="btn-primary">Create Department Microsite</button>
       </form>
     </details>
@@ -561,9 +674,14 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
       <label style="display:block;margin-bottom:0.55rem;font-size:0.85rem;">Upload New Hero Banner Image (Current: <code><?= e($activeDept['hero_image_url']) ?></code>):
         <input type="file" name="hero_image" accept="image/jpeg,image/png,image/webp" data-aspect="16:9">
       </label>
-      <label style="display:block;margin-bottom:0.75rem;font-size:0.85rem;font-weight:600;">
-        <input type="checkbox" name="is_shareable" value="1" <?= (!isset($activeDept['is_shareable']) || !empty($activeDept['is_shareable'])) ? 'checked' : '' ?>> Enable Social Share Buttons on this Department Microsite
-      </label>
+      <div style="display:flex;gap:1.25rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+        <label style="font-size:0.85rem;font-weight:600;">
+          <input type="checkbox" name="is_published" value="1" <?= (!isset($activeDept['is_published']) || !empty($activeDept['is_published'])) ? 'checked' : '' ?>> Show Department Publicly
+        </label>
+        <label style="font-size:0.85rem;font-weight:600;">
+          <input type="checkbox" name="is_shareable" value="1" <?= (!isset($activeDept['is_shareable']) || !empty($activeDept['is_shareable'])) ? 'checked' : '' ?>> Enable Social Share Buttons on this Department Microsite
+        </label>
+      </div>
       <button type="submit" class="btn-primary">Save Department Profile</button>
     </form>
 

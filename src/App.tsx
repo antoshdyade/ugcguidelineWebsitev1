@@ -260,6 +260,7 @@ export default function App() {
           conferences={data.conferences || []}
           researchSliderSlides={data.settings.researchSliderSlides || []}
           researchPortfolio={data.researchPortfolio}
+          departments={data.departments}
           settings={data.settings}
           onNavigate={navigate}
         />
@@ -291,6 +292,7 @@ export default function App() {
           conferences={data.conferences || []}
           researchSliderSlides={data.settings.researchSliderSlides || []}
           researchPortfolio={data.researchPortfolio}
+          departments={data.departments}
           settings={data.settings}
           onNavigate={navigate}
         />

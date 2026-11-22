@@ -8,7 +8,7 @@ $settings = getSiteSettings($pdo);
 
 $sliders    = $pdo->query("SELECT * FROM sliders WHERE is_active = 1 AND status = 'published' ORDER BY sort_order ASC, id ASC")->fetchAll();
 $ticker     = $pdo->query("SELECT * FROM ticker_items WHERE is_active = 1 AND status = 'published' ORDER BY sort_order ASC, id ASC")->fetchAll();
-$depts      = $pdo->query("SELECT * FROM departments WHERE status = 'published' ORDER BY sort_order ASC, id ASC")->fetchAll();
+$depts      = $pdo->query("SELECT * FROM departments WHERE is_published = 1 AND status = 'published' ORDER BY sort_order ASC, id ASC")->fetchAll();
 $events     = $pdo->query("SELECT * FROM campus_events WHERE status = 'published' ORDER BY sort_order ASC, event_date DESC, id DESC LIMIT 5")->fetchAll();
 $docs       = $pdo->query("SELECT * FROM documents WHERE is_quick_link = 1 AND status = 'published' ORDER BY sort_order ASC, uploaded_at DESC, id DESC LIMIT 6")->fetchAll();
 try {

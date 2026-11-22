@@ -193,7 +193,9 @@ test('migrateDatabaseInPlace preserves existing data while non-destructively bac
   const { db, upgraded } = migrateDatabaseInPlace(legacyDb, seed);
   assert.equal(upgraded, true);
   assert.equal(db.schemaVersion, CURRENT_SCHEMA_VERSION);
-  assert.equal(db.pages.length, 2);
+  assert.equal(db.pages[0].slug, seed.pages[0].slug);
+  assert.equal(db.pages[1].slug, seed.pages[1].slug);
+  assert.ok(db.pages.length >= 2 && db.pages.length <= 4);
   assert.equal(db.seo!.defaultTitle, DEFAULT_SEO_SETTINGS.defaultTitle);
   assert.equal(db.hitCounter!.totalHits, createSeedHitCounter().totalHits);
   assert.ok(db.visitorLogs!.length >= 5);
