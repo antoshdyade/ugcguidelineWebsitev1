@@ -3630,6 +3630,88 @@ function ensureCmsSchemaUpgraded(PDO $pdo): void
         } catch (Throwable $ignoredV13) {
         }
 
+        try {
+            $kvStmtV14 = $pdo->prepare("SELECT val_json FROM cms_kv_store WHERE key_name = 'admissions_iqac_v14_seeded' LIMIT 1");
+            $kvStmtV14->execute();
+            $v14Flag = $kvStmtV14->fetchColumn();
+            if ($v14Flag === false) {
+                $pdo->exec("INSERT IGNORE INTO categories (slug, name, short_label, ugc_code, description, show_in_menu, menu_location, show_on_home, sort_order) VALUES ('iqac-naac', 'IQAC / NAAC', 'IQAC / NAAC', 'NAAC A+ (3.46)', 'IQAC Composition, NAAC A+ Accreditation, IIQA, SSR, Criteria I–VII & DVV Metrics, AQAR Archive, Minutes/ATRs & AAA/NIRF Audits.', 1, 'main', 1, 7)");
+                $iqacCatId = (int)$pdo->query("SELECT id FROM categories WHERE slug = 'iqac-naac' LIMIT 1")->fetchColumn();
+                $admCatId = (int)$pdo->query("SELECT id FROM categories WHERE slug = 'admissions-fee' LIMIT 1")->fetchColumn();
+
+                // Grant iqac_officer accounts iqac-naac category permission if restricted
+                $iqacUsers = $pdo->query("SELECT id, allowed_categories_json FROM users WHERE role = 'iqac_officer'")->fetchAll();
+                $updUserCats = $pdo->prepare('UPDATE users SET allowed_categories_json = ? WHERE id = ?');
+                foreach ($iqacUsers as $iu) {
+                    $catsArr = json_decode((string)($iu['allowed_categories_json'] ?? ''), true);
+                    if (is_array($catsArr) && !empty($catsArr) && !in_array('iqac-naac', $catsArr, true)) {
+                        $catsArr[] = 'iqac-naac';
+                        $updUserCats->execute([json_encode(array_values($catsArr)), (int)$iu['id']]);
+                    }
+                }
+
+                $insPgV14 = $pdo->prepare("INSERT IGNORE INTO pages (category_id, slug, title, subtitle, content_html, is_published, status, is_shareable, sort_order, updated_at) VALUES (?,?,?,?,?,1,'published',1,?,CURDATE())");
+                if ($admCatId > 0) {
+                    $admSeedPages = [
+                        ['courses-offered-intake-codes', 'Courses Offered, Sanctioned Intake & DTE Choice Codes', 'DTE Institute Code 06220 · B.Tech, M.Tech, MBA, MCA & Ph.D. Choice Codes', '<div class="cms-block cms-banner-navy"><p class="cms-kicker">Autonomous · NAAC A+ (CGPA 3.46) · DTE Code 06220</p><h2>Sanctioned Programmes, CAP Choice Codes &amp; Seat Matrix (2026–27)</h2><p>All B.Tech (660 + TFWS), M.Tech (18/branch), MBA (60), MCA (60), and Ph.D. programmes are approved by AICTE, DTE Maharashtra &amp; PAHSUS.</p></div>', 4],
+                        ['admission-news-notices', 'Admission News, Merit Cut-offs & Important Notices', 'CAP Round Schedules, Spot Round Vacancies & Document Verification Notices', '<h2>Admission Announcements &amp; CAP Counselling Updates (AY 2026–27)</h2><p>First Year B.Tech, Direct Second Year (DSE), M.Tech, MBA, and MCA admission schedules, scrutiny centres, and against-CAP vacancies are updated via Admin Portal.</p>', 5],
+                        ['admission-history-trends', 'Admission History, CAP Cut-Offs & Enrollment Trends', '5-Year Multi-Cycle Intake Occupancy & Branch Cut-Offs', '<h2>5-Year Institutional Admission Track Record (98.4% Avg. Occupancy)</h2><table class="cms-table cms-table-navy"><thead><tr><th>Academic Year</th><th>Sanctioned Intake</th><th>Admitted</th><th>Occupancy (%)</th><th>CAP Round-I CSE Cut-Off</th></tr></thead><tbody><tr><td>2025–26</td><td>888</td><td>879</td><td>98.98%</td><td>91.42 Percentile</td></tr><tr><td>2024–25</td><td>828</td><td>816</td><td>98.55%</td><td>90.18 Percentile</td></tr></tbody></table>', 6],
+                        ['why-choose-campus-highlights', 'Why Choose SVCOER? Placements, Autonomy & Campus Highlights', 'Top Reasons Aspirants & Parents Choose SVERI Autonomous Engineering Campus', '<h2>Why Aspirants Choose SVERI\'s College of Engineering (Autonomous)</h2><ul><li><strong>UGC Autonomous (R-24 NEP 2020):</strong> Flexible Honours/Minors &amp; ABC credit mobility.</li><li><strong>91.1% Placement Track Record</strong> across 250+ recruiters &amp; dedicated CIP training.</li><li><strong>NAAC A+ (CGPA 3.46) · Tata Technologies CIII · MoE 4-Star IIC Incubator</strong></li></ul>', 7],
+                        ['scholarships-financial-aid', 'Scholarships, EBC, TFWS Waivers & Financial Aid Desk', 'MahaDBT Government Schemes, TFWS 100% Tuition Waiver & Merit Freeships', '<h2>Government &amp; Institutional Financial Aid Schemes</h2><p>Eligible candidates avail Rajarshi Shahu EBC (50% tuition waiver), OBC/VJNT/SEBC freeships, SC/ST 100% fee scholarships, and CAP TFWS 100% tuition waivers.</p>', 8],
+                        ['admission-enquiry-helpdesk', 'Admission Cell, Document Checklist & Helpline Desk', 'CAP FC Scrutiny Assistance, Required Documents & Campus Counselling', '<h2>Admission Cell Contact &amp; CAP Facilitation Centre (FC-06220)</h2><p><strong>Helpline:</strong> +91-9545553888 / +91-02186-216063 · <strong>Email:</strong> admissions@coe.sveri.ac.in</p>', 9],
+                    ];
+                    foreach ($admSeedPages as $ap) {
+                        $insPgV14->execute([$admCatId, $ap[0], $ap[1], $ap[2], $ap[3], $ap[4]]);
+                    }
+                }
+                if ($iqacCatId > 0) {
+                    $iqacSeedPages = [
+                        ['iqac-cell-composition', 'IQAC Overview, Mandate & Committee Composition', 'NAAC A+ Quality Sustenance · Statutory IQAC Members', '<div class="cms-block cms-banner-navy"><p class="cms-kicker">NAAC A+ (CGPA 3.46) · Autonomous Institution</p><h2>Internal Quality Assurance Cell (IQAC)</h2><p>IQAC institutionalizes Outcome-Based Education (OBE), Academic &amp; Administrative Audits, NIRF/NAAC submissions, and stakeholder quality enhancements.</p></div>', 1],
+                        ['naac-accreditation-iiqa-ssr', 'NAAC A+ Accreditation Status, IIQA & Self Study Report (SSR)', 'Cycle II NAAC A+ (3.46) · IIQA, SSR & Extended Profile', '<h2>NAAC Accreditation Track Record</h2><p>SVERI\'s College of Engineering holds <strong>NAAC Grade A+ (CGPA 3.46 / 4.00)</strong>. Institutional IIQA, Cycle II Self Study Report (SSR), Extended Profile, and Peer Team Report are maintained for transparent public review.</p>', 2],
+                        ['naac-criteria-documents', 'NAAC Criteria I–VII Documentation (SSR & DVV Matrix)', 'Metric-Wise Curricular, Teaching, Research, Infrastructure, Progression, Governance & Best Practices Files', '<h2>NAAC Criteria I–VII Supporting Matrix</h2><table class="cms-table cms-table-navy"><thead><tr><th>Criterion</th><th>Assessment Domain</th><th>Verification Status</th></tr></thead><tbody><tr><td>Criterion I</td><td>Curricular Aspects (CBCS / NEP / Feedback)</td><td>DVV Verified &amp; Live</td></tr><tr><td>Criterion II</td><td>Teaching-Learning &amp; CO-PO Attainment</td><td>DVV Verified &amp; Live</td></tr><tr><td>Criterion III</td><td>Research Grants, IIC 4-Star &amp; MoUs</td><td>DVV Verified &amp; Live</td></tr><tr><td>Criterion IV</td><td>Infrastructure, Library &amp; 1 Gbps IT</td><td>DVV Verified &amp; Live</td></tr><tr><td>Criterion V</td><td>Scholarships, 91.1% Placements &amp; Alumni</td><td>DVV Verified &amp; Live</td></tr><tr><td>Criterion VI</td><td>Governance, ERP &amp; IQAC Audits</td><td>DVV Verified &amp; Live</td></tr><tr><td>Criterion VII</td><td>Solar Green Campus, Values &amp; Best Practices</td><td>DVV Verified &amp; Live</td></tr></tbody></table>', 3],
+                        ['aqar-reports', 'Annual Quality Assurance Reports (AQAR Archive)', 'AQAR Submissions (2015–16 to 2024–25) Accepted on NAAC Portal', '<h2>Published Annual Quality Assurance Reports (AQARs)</h2><p>Year-wise AQAR submissions (2015–16 through 2024–25) accepted on the NAAC portal and audited by IQAC.</p>', 4],
+                        ['iqac-minutes-atr', 'IQAC Meeting Minutes & Action Taken Reports (ATR)', 'Quarterly Review Resolutions & Action Tracking', '<h2>IQAC Statutory Meetings &amp; Action Taken Reports (ATR)</h2><p>IQAC reviews academic delivery, R&amp;D publications, AAA audits, and NEP credit integration quarterly and publishes verified ATR outcomes.</p>', 5],
+                        ['academic-administrative-audit', 'Academic & Administrative Audit (AAA), NBA, NIRF & Green Audits', 'External Peer Audits, ISO 9001:2015, Energy & Environmental Audits', '<h2>Statutory Audits &amp; Ranking Compliance</h2><p>External AAA evaluations, NIRF DCS submissions, ISO 9001:2015 certification, and 520 kWp Solar Green/Energy audits published openly.</p>', 6],
+                        ['student-satisfaction-survey', 'Student Satisfaction Survey (SSS) & Stakeholder Feedback Analysis', 'NAAC Criterion 2.7 SSS, Alumni, Employer & Parent Feedback', '<h2>Stakeholder Feedback &amp; Satisfaction Index (4.48 / 5.00)</h2><p>Annual structured surveys from 2,400+ students, employers, alumni, and faculty inform Board of Studies syllabus updates.</p>', 7],
+                        ['best-practices-distinctiveness', 'Institutional Best Practices & Distinctiveness', 'NAAC Criteria 7.2 & 7.3 · Earn-While-Learn & Placement Readiness CIP', '<h2>Best Practices &amp; Institutional Distinctiveness</h2><p>Karmaveer Bhaurao Patil Earn-While-Learn Model &amp; Communication Improvement Program (CIP) achieving 91.1%+ sustained campus placements.</p>', 8],
+                    ];
+                    foreach ($iqacSeedPages as $ip) {
+                        $insPgV14->execute([$iqacCatId, $ip[0], $ip[1], $ip[2], $ip[3], $ip[4]]);
+                    }
+                }
+
+                // Backfill sample Admissions & IQAC events/documents if absent
+                $chkEv = $pdo->prepare('SELECT id FROM campus_events WHERE title = ? LIMIT 1');
+                $insEvV14 = $pdo->prepare("INSERT INTO campus_events (title, event_date, category, summary, content_html, is_featured, is_shareable, status) VALUES (?, ?, ?, ?, ?, 1, 1, 'published')");
+                $v14Events = [
+                    ['CAP Admissions 2026-27: First Year B.Tech, DSE & M.Tech Counselling Live (DTE 06220)', '2026-11-14', 'Admission Notice', 'Document e-Scrutiny, TFWS merit guidance & hostel allotment active at SVERI FC-06220.', '<p>Visit SVERI Admission Cell (9:00 AM–6:00 PM) with original marksheets.</p>'],
+                    ['IQAC Notification: AQAR 2024-25 Dossier & NAAC Criteria I-VII Archive Published', '2026-11-10', 'IQAC / NAAC', 'Complete metric-wise Criteria I-VII supporting files, IQAC minutes/ATRs & AAA audit updated.', '<p>Reviewed in IQAC Q3 statutory meeting chaired by the Principal.</p>'],
+                ];
+                foreach ($v14Events as $ve) {
+                    $chkEv->execute([$ve[0]]);
+                    if (!$chkEv->fetch()) {
+                        $insEvV14->execute($ve);
+                    }
+                }
+
+                $chkDoc = $pdo->prepare('SELECT id FROM documents WHERE file_name = ? LIMIT 1');
+                $insDocV14 = $pdo->prepare("INSERT INTO documents (title, category, source_type, file_url, file_name, file_size_bytes, mime_type, uploaded_at, uploaded_by, is_quick_link) VALUES (?, ?, 'upload', ?, ?, ?, 'application/pdf', CURDATE(), ?, 1)");
+                $v14Docs = [
+                    ['SVCOER Admissions Information Brochure & DTE Choice Codes (2026-27)', 'Admissions & Prospectus', 'uploads/SVCOER-Admissions-Brochure-2026-27.pdf', 'SVCOER-Admissions-Brochure-2026-27.pdf', 1240000, 'Super Admin'],
+                    ['NAAC Cycle II Self-Study Report (SSR), IIQA & Criteria I-VII Index', 'NAAC / AQAR / IQAC', 'uploads/NAAC-Cycle2-SSR-IIQA-Dossier.pdf', 'NAAC-Cycle2-SSR-IIQA-Dossier.pdf', 2150000, 'IQAC Officer'],
+                ];
+                foreach ($v14Docs as $vd) {
+                    $chkDoc->execute([$vd[3]]);
+                    if (!$chkDoc->fetch()) {
+                        $insDocV14->execute($vd);
+                    }
+                }
+
+                $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('admissions_iqac_v14_seeded', '1') ON DUPLICATE KEY UPDATE val_json = '1'")->execute();
+            }
+        } catch (Throwable $ignoredV14) {
+        }
+
         // Analytics, SEO, Hit Counter & Security WAF tables + firewall execution
         if (function_exists('ensureAnalyticsTables')) {
             ensureAnalyticsTables($pdo);

@@ -13,6 +13,7 @@ import { SocialShareBar } from './SocialMediaWidgets';
 import type {
   CampusEvent,
   CmsCategory,
+  CmsDocument,
   CmsPage,
   Conference,
   ConferenceSlide,
@@ -29,6 +30,7 @@ interface PageViewerProps {
   pages: CmsPage[];
   leadership: LeadershipProfile[];
   events: CampusEvent[];
+  documents?: CmsDocument[];
   conferences?: Conference[];
   researchSliderSlides?: ConferenceSlide[];
   researchPortfolio?: ResearchPortfolioData;
@@ -44,6 +46,7 @@ export function PageViewer({
   pages,
   leadership,
   events,
+  documents = [],
   conferences = [],
   researchSliderSlides = [],
   researchPortfolio,
@@ -728,10 +731,11 @@ export function PageViewer({
             );
           })()}
 
-          {/* Dynamic Department & UG / PG / Ph.D. Microsite Directory on Academic Programs Pages */}
+          {/* Dynamic Department & UG / PG / Ph.D. Microsite Directory on Academic Programs & Courses Pages */}
           {(page.slug === 'academic-programs' ||
             page.slug === 'postgraduate-programs' ||
-            page.slug === 'phd-research-programs') && (() => {
+            page.slug === 'phd-research-programs' ||
+            page.slug === 'courses-offered-intake-codes') && (() => {
             const visibleDepts = sortByOrder(
               departments.filter((d) => d.isPublished !== false && isRecordPublished(d)),
             );
@@ -893,6 +897,242 @@ export function PageViewer({
                     </div>
                   ))}
                 </div>
+              </div>
+            );
+          })()}
+
+          {/* Admissions Live Portal Feed: Student Quick Actions, Admission News/Notices & Brochures */}
+          {page.categorySlug === 'admissions-fee' && (() => {
+            const admissionEvents = events.filter(
+              (ev) =>
+                isRecordPublished(ev) &&
+                /admission|cap|cet|merit|scholarship|intake|dte|tfws|prospectus/i.test(
+                  `${ev.category} ${ev.title} ${ev.summary}`,
+                ),
+            );
+            const admissionDocs = documents.filter((d) =>
+              /admission|fee|prospectus|scholarship|tfws|cutoff/i.test(`${d.category} ${d.title}`),
+            );
+            return (
+              <div className="mt-8 pt-6 border-t border-stone-200 dark:border-slate-800 space-y-5">
+                <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                      Student Admissions Hub · DTE Code {settings?.dteCode || '06220'}
+                    </p>
+                    <p className="text-xs text-stone-700 dark:text-slate-300">
+                      Explore sanctioned courses, CAP cut-off history, fee waivers, and live notices managed by the Admin Portal.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/page/courses-offered-intake-codes')}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white"
+                      style={{ backgroundColor: 'var(--primary-color)' }}
+                    >
+                      Courses &amp; DTE Codes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/page/admission-history-trends')}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    >
+                      Cut-Off History
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/page/scholarships-financial-aid')}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    >
+                      Scholarships &amp; TFWS
+                    </button>
+                  </div>
+                </div>
+
+                {admissionEvents.length > 0 && (
+                  <div className="space-y-3">
+                    <h2 className="font-display text-lg font-bold text-stone-900 dark:text-white">
+                      Latest Admission News, CAP Rounds &amp; Merit Notices
+                    </h2>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {admissionEvents.map((ev) => (
+                        <div
+                          key={ev.id}
+                          className="p-4 rounded-lg border border-stone-200 dark:border-slate-800 bg-stone-50/70 dark:bg-slate-800/40"
+                        >
+                          <div className="text-xs text-stone-500 dark:text-slate-400 tabular-nums mb-1">
+                            <span className="font-semibold" style={{ color: 'var(--secondary-color)' }}>
+                              {ev.category}
+                            </span>
+                            <span aria-hidden="true"> · </span>
+                            <span>{ev.eventDate}</span>
+                          </div>
+                          <h3 className="text-sm font-bold text-stone-900 dark:text-white mb-1">{ev.title}</h3>
+                          <p className="text-xs text-stone-600 dark:text-slate-300">{ev.summary}</p>
+                          <SocialShareBar
+                            compact
+                            isShareable={isEntityShareable(ev)}
+                            title={ev.title}
+                            summary={ev.summary}
+                            settings={settings}
+                            location="portal"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {admissionDocs.length > 0 && (
+                  <div className="space-y-2.5">
+                    <h2 className="font-display text-lg font-bold text-stone-900 dark:text-white">
+                      Downloadable Admission Brochures, Fee Orders &amp; Forms
+                    </h2>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {admissionDocs.map((doc) => (
+                        <div
+                          key={doc.id}
+                          className="p-3.5 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                              {doc.category} · {doc.uploadedAt}
+                            </p>
+                            <p className="text-xs font-bold text-stone-900 dark:text-white truncate">{doc.title}</p>
+                          </div>
+                          <a
+                            href={doc.fileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white shrink-0"
+                            style={{ backgroundColor: 'var(--primary-color)' }}
+                          >
+                            Open
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* IQAC / NAAC Live Quality Assurance Documents & Notifications Hub */}
+          {page.categorySlug === 'iqac-naac' && (() => {
+            const iqacDocs = documents.filter((d) =>
+              /naac|iqac|aqar|nirf|nba|audit|annual report/i.test(`${d.category} ${d.title}`),
+            );
+            const iqacEvents = events.filter(
+              (ev) =>
+                isRecordPublished(ev) &&
+                /iqac|naac|aqar|audit|survey|quality|sss|feedback/i.test(
+                  `${ev.category} ${ev.title} ${ev.summary}`,
+                ),
+            );
+            return (
+              <div className="mt-8 pt-6 border-t border-stone-200 dark:border-slate-800 space-y-5">
+                <div className="p-4 rounded-xl border border-stone-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--secondary-color)' }}>
+                      NAAC A+ (CGPA 3.46) · Internal Quality Assurance Cell
+                    </p>
+                    <p className="text-xs text-stone-600 dark:text-slate-300">
+                      Direct access to IIQA, SSR, Criteria I–VII Supporting Files, AQAR Reports, Minutes/ATRs &amp; Audits (managed via Admin Portal).
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/page/naac-criteria-documents')}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white"
+                      style={{ backgroundColor: 'var(--primary-color)' }}
+                    >
+                      Criteria I–VII
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/page/aqar-reports')}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    >
+                      AQAR Reports
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/page/iqac-minutes-atr')}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    >
+                      Minutes &amp; ATR
+                    </button>
+                  </div>
+                </div>
+
+                {iqacDocs.length > 0 && (
+                  <div className="space-y-2.5">
+                    <h2 className="font-display text-lg font-bold text-stone-900 dark:text-white">
+                      NAAC, SSR, AQAR &amp; Quality Audit Documents (Repository)
+                    </h2>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {iqacDocs.map((doc) => (
+                        <div
+                          key={doc.id}
+                          className="p-3.5 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--secondary-color)' }}>
+                              {doc.category} · {doc.uploadedAt}
+                            </p>
+                            <p className="text-xs font-bold text-stone-900 dark:text-white truncate">{doc.title}</p>
+                          </div>
+                          <a
+                            href={doc.fileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white shrink-0"
+                            style={{ backgroundColor: 'var(--primary-color)' }}
+                          >
+                            View PDF
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {iqacEvents.length > 0 && (
+                  <div className="space-y-3">
+                    <h2 className="font-display text-lg font-bold text-stone-900 dark:text-white">
+                      Recent IQAC / NAAC Quality Notifications &amp; SSS Updates
+                    </h2>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {iqacEvents.map((ev) => (
+                        <div
+                          key={ev.id}
+                          className="p-4 rounded-lg border border-stone-200 dark:border-slate-800 bg-stone-50/70 dark:bg-slate-800/40"
+                        >
+                          <div className="text-xs text-stone-500 dark:text-slate-400 tabular-nums mb-1">
+                            <span className="font-semibold" style={{ color: 'var(--secondary-color)' }}>
+                              {ev.category}
+                            </span>
+                            <span aria-hidden="true"> · </span>
+                            <span>{ev.eventDate}</span>
+                          </div>
+                          <h3 className="text-sm font-bold text-stone-900 dark:text-white mb-1">{ev.title}</h3>
+                          <p className="text-xs text-stone-600 dark:text-slate-300">{ev.summary}</p>
+                          <SocialShareBar
+                            compact
+                            isShareable={isEntityShareable(ev)}
+                            title={ev.title}
+                            summary={ev.summary}
+                            settings={settings}
+                            location="portal"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })()}

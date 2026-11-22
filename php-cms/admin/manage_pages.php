@@ -294,6 +294,57 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
     <input type="text" name="subtitle" value="<?= e($editingPage['subtitle'] ?? '') ?>" placeholder="Subtitle / UGC Reference" style="width:100%;padding:0.5rem;margin-bottom:0.75rem;">
     <input type="text" name="meta_description" value="<?= e((string)($editingPage['meta_description'] ?? '')) ?>" placeholder="OpenGraph & SEO Meta Description (used when sharing on WhatsApp / LinkedIn / Google)" style="width:100%;padding:0.5rem;margin-bottom:0.75rem;">
 
+    <?php if (!$editingPage): ?>
+      <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:0.65rem 0.85rem;margin-bottom:0.75rem;">
+        <div style="font-size:0.76rem;font-weight:700;color:#92400E;margin-bottom:0.4rem;text-transform:uppercase;">
+          1-Click Standard Micro-Page Templates (Admissions &amp; IQAC / NAAC)
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
+          <button type="button" class="btn-secondary" style="font-size:0.76rem;padding:0.3rem 0.6rem;" onclick="svcoerApplyPagePreset('admissions-fee','CAP Round Cut-Off List & Merit Ranks','Branch-Wise Opening & Closing Percentiles / Ranks','<h2>CAP Round Cut-Off Matrix</h2><table class=&quot;cms-table cms-table-navy&quot;><thead><tr><th>Programme</th><th>Choice Code</th><th>Open %ile</th><th>OBC %ile</th><th>TFWS %ile</th></tr></thead><tbody><tr><td>B.Tech Computer Science &amp; Engg</td><td>0622024510</td><td>91.42</td><td>89.65</td><td>94.10</td></tr></tbody></table>')">+ CAP Cut-Off List</button>
+          <button type="button" class="btn-secondary" style="font-size:0.76rem;padding:0.3rem 0.6rem;" onclick="svcoerApplyPagePreset('admissions-fee','Direct Second Year (DSE) Admissions','Diploma Lateral Entry Eligibility & Seat Matrix','<h2>Direct Second Year (DSE) Admission Details</h2><p>Diploma holders in Engineering/Technology are eligible for Direct Second Year B.Tech admissions through Maharashtra State CET Cell CAP.</p>')">+ Lateral Entry (DSE)</button>
+          <button type="button" class="btn-secondary" style="font-size:0.76rem;padding:0.3rem 0.6rem;" onclick="svcoerApplyPagePreset('admissions-fee','Admission Counseling & Spot Round Notice','Important Schedule for Prospective Candidates','<h2>Official Admission Notice</h2><p>Reporting dates, document scrutiny hours, and Institute Level / Against-CAP spot vacancy rounds published transparently.</p>')">+ Admission Notice</button>
+          <button type="button" class="btn-secondary" style="font-size:0.76rem;padding:0.3rem 0.6rem;" onclick="svcoerApplyPagePreset('iqac-naac','NAAC Criterion Supporting Documents','Metric-Wise SSR & DVV Supporting Data Matrix','<h2>NAAC Criterion Supporting Data</h2><table class=&quot;cms-table cms-table-navy&quot;><thead><tr><th>Metric ID</th><th>Description</th><th>Verification Status</th></tr></thead><tbody><tr><td>1.1.1</td><td>Curricular Planning &amp; Implementation</td><td>DVV Verified</td></tr></tbody></table>')">+ NAAC Criterion File</button>
+          <button type="button" class="btn-secondary" style="font-size:0.76rem;padding:0.3rem 0.6rem;" onclick="svcoerApplyPagePreset('iqac-naac','Annual Quality Assurance Report (AQAR)','NAAC Yearly Quality Submission Dossier','<h2>AQAR Submission Overview</h2><p>Annual data report covering curriculum enrichment, R&amp;D grants, student progression, and institutional values audited by IQAC.</p>')">+ AQAR Annual Report</button>
+          <button type="button" class="btn-secondary" style="font-size:0.76rem;padding:0.3rem 0.6rem;" onclick="svcoerApplyPagePreset('iqac-naac','IQAC Meeting Minutes & ATR','Quarterly Agenda Resolutions & Action Taken Report','<h2>IQAC Review Minutes &amp; Action Taken</h2><table class=&quot;cms-table cms-table-navy&quot;><thead><tr><th>Agenda Item</th><th>Resolution</th><th>Action Taken Report (ATR)</th></tr></thead><tbody><tr><td>OBE Audit</td><td>Quarterly CO-PO Review</td><td>Completed &amp; verified</td></tr></tbody></table>')">+ IQAC Minutes &amp; ATR</button>
+        </div>
+      </div>
+      <script>
+        function svcoerApplyPagePreset(catSlug, title, subtitle, html) {
+          var form = document.querySelector('form.card');
+          if (!form) return;
+          var catSel = form.querySelector('select[name="category_id"]');
+          if (catSel) {
+            for (var i = 0; i < catSel.options.length; i++) {
+              var txt = (catSel.options[i].textContent || '').toLowerCase();
+              if ((catSlug === 'admissions-fee' && txt.indexOf('admission') !== -1) ||
+                  (catSlug === 'iqac-naac' && (txt.indexOf('iqac') !== -1 || txt.indexOf('naac') !== -1))) {
+                catSel.selectedIndex = i;
+                break;
+              }
+            }
+          }
+          var slugInp = form.querySelector('input[name="slug"]');
+          var titleInp = form.querySelector('input[name="title"]');
+          var subInp = form.querySelector('input[name="subtitle"]');
+          var ta = form.querySelector('textarea[name="content_html"]');
+          var cleanSlug = title.toLowerCase().replace(/&/g, '-and-').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + String(Date.now()).slice(-4);
+          if (titleInp) titleInp.value = title;
+          if (slugInp) slugInp.value = cleanSlug;
+          if (subInp) subInp.value = subtitle;
+          if (ta) {
+            ta.value = html;
+            if (window.tinymce && tinymce.activeEditor) {
+              tinymce.activeEditor.setContent(html);
+            }
+            var visualArea = form.querySelector('.rte-visual[contenteditable="true"]');
+            if (visualArea) {
+              visualArea.innerHTML = html;
+            }
+          }
+        }
+      </script>
+    <?php endif; ?>
+
     <label style="display:block;font-weight:600;margin-bottom:0.35rem;">Page Content (Visual Word-Style Editor &amp; Optional HTML Source Toggle):</label>
     <textarea class="rich-editor" data-csrf="<?= e(csrfToken()) ?>" data-upload-url="<?= e(baseUrl('admin/upload_handler.php')) ?>" name="content_html" rows="10"><?= htmlspecialchars($editingPage['content_html'] ?? '<h2>Disclosure Overview</h2><p>Enter institutional disclosure details...</p>', ENT_QUOTES, 'UTF-8') ?></textarea>
 

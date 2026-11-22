@@ -303,6 +303,7 @@ export function createSeedDatabase(): CmsDatabase {
         ugcCode: 'Section 5(a)',
         sortOrder: 1,
         showInMenu: true,
+        menuLocation: 'main',
         showOnHome: true,
         description:
           'Institutional overview, Act & Statutes, IDP, Affiliating University, NAAC/NBA/NIRF status, UGC 2(f)/12B, Annual Reports & Audited Accounts.',
@@ -315,6 +316,7 @@ export function createSeedDatabase(): CmsDatabase {
         ugcCode: 'Section 5(b)',
         sortOrder: 2,
         showInMenu: true,
+        menuLocation: 'main',
         showOnHome: true,
         description:
           'Statutory officers, Governing Body, Academic Council, Board of Studies, Finance Committee, ICC & Academic Leadership profiles.',
@@ -327,6 +329,7 @@ export function createSeedDatabase(): CmsDatabase {
         ugcCode: 'Section 5(c)',
         sortOrder: 3,
         showInMenu: true,
+        menuLocation: 'main',
         showOnHome: true,
         description:
           'Academic Programs, Academic Calendar, OBE Curriculum, Department Microsites, Faculty Directory, IQAC, Central Library & Collaborations.',
@@ -339,6 +342,7 @@ export function createSeedDatabase(): CmsDatabase {
         ugcCode: 'Autonomous · CoE',
         sortOrder: 4,
         showInMenu: true,
+        menuLocation: 'main',
         showOnHome: true,
         description:
           'Controller of Examinations, Autonomous Exam Ordinances, Time Tables, Results, Photocopy/Revaluation, ABC/NAD Verification & Convocation.',
@@ -351,9 +355,10 @@ export function createSeedDatabase(): CmsDatabase {
         ugcCode: 'Section 5(d)',
         sortOrder: 5,
         showInMenu: true,
+        menuLocation: 'main',
         showOnHome: true,
         description:
-          'Information Brochure / Prospectus, FRA Approved Fee Structure, DTE/CAP Admission Process, and UGC Fee Refund Policy.',
+          'Courses Offered & DTE Codes, CAP Cut-off History, Prospectus, FRA Fee Structure, Scholarships, Admission News/Notices & Helpdesk.',
       },
       {
         id: 5,
@@ -363,9 +368,23 @@ export function createSeedDatabase(): CmsDatabase {
         ugcCode: 'Section 5(e)',
         sortOrder: 6,
         showInMenu: true,
+        menuLocation: 'main',
         showOnHome: true,
         description:
           'Research & Development Cell, Funded Projects, Consultancy, Foreign & Industry Collaborations, Incubation Centre & Central Facilities.',
+      },
+      {
+        id: 10,
+        slug: 'iqac-naac',
+        name: 'IQAC / NAAC',
+        shortLabel: 'IQAC / NAAC',
+        ugcCode: 'NAAC A+ (3.46)',
+        sortOrder: 7,
+        showInMenu: true,
+        menuLocation: 'main',
+        showOnHome: true,
+        description:
+          'IQAC Composition, NAAC A+ Accreditation, IIQA, SSR, Criteria I–VII & DVV Metrics, AQAR Archive, Meeting Minutes/ATRs, AAA/NIRF Audits & Best Practices.',
       },
       {
         id: 6,
@@ -373,8 +392,9 @@ export function createSeedDatabase(): CmsDatabase {
         name: 'Student Life & Cells',
         shortLabel: 'Student Life',
         ugcCode: 'Section 5(f)',
-        sortOrder: 7,
+        sortOrder: 8,
         showInMenu: true,
+        menuLocation: 'more',
         showOnHome: true,
         description:
           'Sports, NCC/NSS, Hostels, Training & Placement, SGRC, Health Centre, Anti-Ragging, Equal Opportunity, SEDG & Barrier-Free Campus.',
@@ -385,8 +405,9 @@ export function createSeedDatabase(): CmsDatabase {
         name: 'Alumni',
         shortLabel: 'Alumni',
         ugcCode: 'Section 5(g)',
-        sortOrder: 8,
+        sortOrder: 9,
         showInMenu: true,
+        menuLocation: 'more',
         showOnHome: true,
         description: 'Registered Alumni Association, chapter events, portal registration & distinguished alumni.',
       },
@@ -396,8 +417,9 @@ export function createSeedDatabase(): CmsDatabase {
         name: 'Information Corner',
         shortLabel: 'Info Corner',
         ugcCode: 'Section 5(h)',
-        sortOrder: 9,
+        sortOrder: 10,
         showInMenu: true,
+        menuLocation: 'more',
         showOnHome: true,
         description:
           'RTI CPIO/Appellate details, Circulars & Notices, Announcements, Newsletters, Events, Job Openings, Reservation Roster & Study in India.',
@@ -1133,6 +1155,400 @@ export function createSeedDatabase(): CmsDatabase {
         isPublished: true,
         sortOrder: 3,
         updatedAt: '2026-08-21',
+        updatedBy: 'IQAC Officer',
+      },
+      {
+        id: 404,
+        categorySlug: 'admissions-fee',
+        slug: 'courses-offered-intake-codes',
+        title: 'Courses Offered, Sanctioned Intake & DTE Choice Codes',
+        subtitle: 'DTE Institute Code 06220 · B.Tech (660), M.Tech (90), MBA (60), MCA (60) & Ph.D. Choice Codes',
+        contentHtml: `
+          <div class="cms-block cms-banner-navy">
+            <p class="cms-kicker">Autonomous · NAAC A+ (CGPA 3.46) · DTE Code 06220</p>
+            <h2>Sanctioned Programmes, CAP Choice Codes &amp; Seat Matrix (2026–27)</h2>
+            <p>All Undergraduate (B.Tech), Postgraduate (M.Tech, MBA, MCA), and Doctoral (Ph.D.) programmes are approved by AICTE, New Delhi, DTE Maharashtra, and affiliated to PAHSUS. TFWS supernumerary seats (+5% per UG branch) are available in addition to the sanctioned intake below.</p>
+          </div>
+          <h2>Undergraduate B.Tech Programmes (4 Years · Total Sanctioned Intake: 660 + TFWS)</h2>
+          <table class="cms-table cms-table-navy">
+            <thead><tr><th>Sr.</th><th>B.Tech Programme</th><th>Regular DTE Choice Code</th><th>TFWS Choice Code</th><th>Sanctioned Intake</th><th>Accreditation Status</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td>Computer Science &amp; Engineering</td><td>0622024510</td><td>0622024511T</td><td>180 (+9 TFWS)</td><td>NBA Accredited · NEP Honours AI/ML</td></tr>
+              <tr><td>2</td><td>Electronics &amp; Telecommunication Engineering</td><td>0622037210</td><td>0622037211T</td><td>120 (+6 TFWS)</td><td>NBA Accredited · VLSI &amp; Embedded</td></tr>
+              <tr><td>3</td><td>Mechanical Engineering</td><td>0622061210</td><td>0622061211T</td><td>120 (+6 TFWS)</td><td>NBA Accredited · Tata CIII Robotics</td></tr>
+              <tr><td>4</td><td>Civil Engineering</td><td>0622019110</td><td>0622019111T</td><td>120 (+6 TFWS)</td><td>NABL Testing &amp; Structural Design</td></tr>
+              <tr><td>5</td><td>Electrical Engineering</td><td>0622029310</td><td>0622029311T</td><td>60 (+3 TFWS)</td><td>AICTE Approved · Smart Grid &amp; EV</td></tr>
+              <tr><td>6</td><td>Electronics &amp; Computer Engineering</td><td>0622084410</td><td>0622084411T</td><td>60 (+3 TFWS)</td><td>AICTE Approved · Silicon-to-Cloud</td></tr>
+            </tbody>
+          </table>
+          <h2>Postgraduate (M.Tech / MBA / MCA) &amp; Doctoral Research (Ph.D.) Programmes</h2>
+          <table class="cms-table cms-table-navy">
+            <thead><tr><th>Degree</th><th>Specialization / Department</th><th>DTE CAP Choice Code</th><th>Duration</th><th>Intake</th></tr></thead>
+            <tbody>
+              <tr><td>M.Tech</td><td>Computer Science &amp; Engineering</td><td>0622024510P</td><td>2 Years</td><td>18</td></tr>
+              <tr><td>M.Tech</td><td>Design Engineering (Mechanical)</td><td>0622060110P</td><td>2 Years</td><td>18</td></tr>
+              <tr><td>M.Tech</td><td>Electronics &amp; Telecommunication Engineering</td><td>0622037210P</td><td>2 Years</td><td>18</td></tr>
+              <tr><td>M.Tech</td><td>Structural Engineering (Civil)</td><td>0622021210P</td><td>2 Years</td><td>18</td></tr>
+              <tr><td>M.Tech</td><td>Electrical Engineering</td><td>0622029310P</td><td>2 Years</td><td>18</td></tr>
+              <tr><td>M.Tech</td><td>Electronics &amp; Computer Engineering</td><td>0622084410P</td><td>2 Years</td><td>18</td></tr>
+              <tr><td>MBA</td><td>Master of Business Administration (Finance, Marketing, HR, Analytics)</td><td>0622010110</td><td>2 Years</td><td>60</td></tr>
+              <tr><td>MCA</td><td>Master of Computer Applications (Full-Stack, Cloud &amp; Applied AI)</td><td>0622024110</td><td>2 Years</td><td>60</td></tr>
+              <tr><td>Ph.D.</td><td>Mechanical Design, CSE, E&amp;TC, Civil, Electrical, ECS, MBA &amp; MCA</td><td>PAHSUS PET / GATE</td><td>3–5 Years</td><td>University Norms</td></tr>
+            </tbody>
+          </table>
+        `,
+        attachedPdfUrl: UGC_PDF_URL,
+        attachedPdfLabel: 'Download DTE Code 06220 Seat Matrix & Information Brochure',
+        isPublished: true,
+        isShareable: true,
+        sortOrder: 4,
+        updatedAt: '2026-11-15',
+        updatedBy: 'Super Admin',
+      },
+      {
+        id: 405,
+        categorySlug: 'admissions-fee',
+        slug: 'admission-news-notices',
+        title: 'Admission News, Merit Cut-offs & Important Notices',
+        subtitle: 'CAP Round Schedules, Spot Round Vacancies, Document Verification & Hostel Allotment Notices',
+        contentHtml: `
+          <h2>Admission Announcements &amp; CAP Counselling Updates (AY 2026–27)</h2>
+          <p>All First Year B.Tech, Direct Second Year (DSE), M.Tech, MBA, and MCA admission notifications, State CET Cell scrutiny schedules, and Institute Level Quota (ILQ) / Against CAP vacancies are published transparently below.</p>
+          <table>
+            <thead><tr><th>Notice Ref.</th><th>Admission Update / Activity</th><th>Target Stream</th><th>Important Date / Status</th></tr></thead>
+            <tbody>
+              <tr><td>ADM/2026/CAP-01</td><td>FC / e-Scrutiny Centre Helpdesk Active (09:00 AM – 06:00 PM All Days)</td><td>B.Tech / DSE / MBA / MCA</td><td>Active Now</td></tr>
+              <tr><td>ADM/2026/TFWS-02</td><td>Tuition Fee Waiver Scheme (TFWS) &amp; EWS Merit Option-Form Counselling</td><td>First Year B.Tech</td><td>Before CAP Round-I</td></tr>
+              <tr><td>ADM/2026/PG-03</td><td>GATE / GPAT / MAH-MBA / MAH-MCA CET Sponsored Quota Spot Registrations</td><td>M.Tech / MBA / MCA</td><td>15 Aug – 10 Sep 2026</td></tr>
+            </tbody>
+          </table>
+        `,
+        isPublished: true,
+        isShareable: true,
+        sortOrder: 5,
+        updatedAt: '2026-11-15',
+        updatedBy: 'Super Admin',
+      },
+      {
+        id: 406,
+        categorySlug: 'admissions-fee',
+        slug: 'admission-history-trends',
+        title: 'Admission History, CAP Cut-Offs & Enrollment Trends',
+        subtitle: '5-Year Multi-Cycle Intake Occupancy, Branch-Wise CAP Cut-off Percentiles & Placement Conversion',
+        contentHtml: `
+          <h2>5-Year Institutional Admission Track Record (98.4% Avg. Occupancy)</h2>
+          <p>Consistent student demand across core and emerging engineering branches reflects SVCOER's NAAC A+ (CGPA 3.46) academic rigor, 91.1% placement conversion, and autonomous flexible NEP 2020 curriculum.</p>
+          <table class="cms-table cms-table-navy">
+            <thead><tr><th>Academic Year</th><th>Sanctioned UG + PG Intake</th><th>Students Admitted</th><th>Occupancy (%)</th><th>CAP Round-I CSE Cut-Off (MHT-CET Open)</th></tr></thead>
+            <tbody>
+              <tr><td>2025–26</td><td>888</td><td>879</td><td>98.98%</td><td>91.42 Percentile</td></tr>
+              <tr><td>2024–25</td><td>828</td><td>816</td><td>98.55%</td><td>90.18 Percentile</td></tr>
+              <tr><td>2023–24</td><td>768</td><td>754</td><td>98.18%</td><td>88.90 Percentile</td></tr>
+              <tr><td>2022–23</td><td>768</td><td>749</td><td>97.53%</td><td>87.45 Percentile</td></tr>
+              <tr><td>2021–22</td><td>708</td><td>694</td><td>98.02%</td><td>86.10 Percentile</td></tr>
+            </tbody>
+          </table>
+          <h2>Branch-Wise Historical MHT-CET Cut-Off Snapshot (Previous Cycle)</h2>
+          <table>
+            <thead><tr><th>Programme</th><th>Open Category (%ile)</th><th>OBC Category (%ile)</th><th>TFWS (%ile)</th><th>DSE Diploma (% Cut-Off)</th></tr></thead>
+            <tbody>
+              <tr><td>Computer Science &amp; Engineering</td><td>91.42</td><td>89.65</td><td>94.10</td><td>91.80%</td></tr>
+              <tr><td>Electronics &amp; Telecommunication</td><td>84.15</td><td>81.90</td><td>87.20</td><td>86.40%</td></tr>
+              <tr><td>Mechanical Engineering</td><td>79.60</td><td>76.40</td><td>83.10</td><td>84.90%</td></tr>
+              <tr><td>Civil Engineering</td><td>76.20</td><td>73.15</td><td>79.85</td><td>83.10%</td></tr>
+              <tr><td>Electrical Engineering</td><td>78.40</td><td>75.10</td><td>81.50</td><td>84.20%</td></tr>
+              <tr><td>Electronics &amp; Computer Engineering</td><td>85.75</td><td>83.20</td><td>88.60</td><td>87.10%</td></tr>
+            </tbody>
+          </table>
+        `,
+        isPublished: true,
+        isShareable: true,
+        sortOrder: 6,
+        updatedAt: '2026-11-15',
+        updatedBy: 'Super Admin',
+      },
+      {
+        id: 407,
+        categorySlug: 'admissions-fee',
+        slug: 'why-choose-campus-highlights',
+        title: 'Why Choose SVCOER? Placements, Autonomy & Campus Highlights',
+        subtitle: 'Top 8 Reasons Aspirants & Parents Choose SVERI Autonomous Engineering Campus',
+        contentHtml: `
+          <h2>Why Aspirants Choose SVERI's College of Engineering (Autonomous)</h2>
+          <ul>
+            <li><strong>UGC Autonomous Status (R-24 NEP 2020):</strong> Flexible industry-aligned Honours/Minors in AI, Robotics, VLSI, EV Technology, and Structural Design with Academic Bank of Credits (ABC).</li>
+            <li><strong>NAAC A+ Accredited (CGPA 3.46 / 4.00) &amp; NBA Accredited Core Branches:</strong> Independently verified national academic quality &amp; NIRF ranked engineering campus.</li>
+            <li><strong>91.1% Placement Conversion (250+ Recruiters · Highest Package ₹18.5 LPA):</strong> Dedicated CIP (Communication &amp; Aptitude Finishing School) starting from Semester III with TCS, Infosys, Accenture, Deloitte, Bharat Forge &amp; L&amp;T.</li>
+            <li><strong>Tata Technologies CIII &amp; MoE 4-Star IIC Incubator:</strong> Industry-grade Industrial Robotics, 5-Axis CNC, NVIDIA GPU AI nodes, and seed-fund incubation for student start-ups.</li>
+            <li><strong>Safe Residential Campus &amp; Digital Knowledge Centre:</strong> 68,450+ print volumes, IEEE/Springer digital access, 1,130+ hostel beds with 24x7 Wi-Fi, solar hot water &amp; hygienic dining.</li>
+          </ul>
+        `,
+        isPublished: true,
+        isShareable: true,
+        sortOrder: 7,
+        updatedAt: '2026-11-15',
+        updatedBy: 'Super Admin',
+      },
+      {
+        id: 408,
+        categorySlug: 'admissions-fee',
+        slug: 'scholarships-financial-aid',
+        title: 'Scholarships, EBC, TFWS Waivers & Financial Aid Desk',
+        subtitle: 'MahaDBT Government Schemes, TFWS 100% Tuition Waiver & SVERI Merit Freeships',
+        contentHtml: `
+          <h2>Government &amp; Institutional Financial Aid Schemes</h2>
+          <p>Our dedicated Scholarship Cell ensures zero eligible students lose access due to financial constraints, processing over ₹14.5 Crore in student fee reimbursements annually through MahaDBT and NSP portals.</p>
+          <table class="cms-table cms-table-navy">
+            <thead><tr><th>Scheme Name</th><th>Eligible Category</th><th>Fee Concession / Benefit</th><th>Required Documents</th></tr></thead>
+            <tbody>
+              <tr><td>Rajarshi Chhatrapati Shahu Maharaj (EBC)</td><td>Open / EWS (Income &le; ₹8 Lakhs)</td><td>50% Tuition Fee Waiver + Exam Fee</td><td>Income Certificate, Domicile, CAP Allotment</td></tr>
+              <tr><td>OBC / VJNT / SBC / SEBC Freeship &amp; Post-Matric</td><td>OBC / SBC / VJNT / SEBC</td><td>50% to 100% Tuition Fee Waiver</td><td>Caste Certificate, Validity, Non-Creamy Layer</td></tr>
+              <tr><td>SC / ST Post-Matric Scholarship (Govt. of India)</td><td>SC / ST Candidates</td><td>100% Tuition + Development Fee + Hostel Allowance</td><td>Caste Certificate, Caste Validity, Income Proof</td></tr>
+              <tr><td>TFWS (Tuition Fee Waiver Scheme)</td><td>Income &le; ₹8 Lakhs (Merit-Based)</td><td>100% Tuition Fee Waiver for Entire 4 Years</td><td>CAP TFWS Choice Code Allotment</td></tr>
+              <tr><td>Dr. Panjabrao Deshmukh Hostel Maintenance Allowance</td><td>Hostel / Registered Labour Wards</td><td>Up to ₹30,000 Annual Hostel Grant</td><td>Alpabhudharak / Labour Certificate</td></tr>
+            </tbody>
+          </table>
+        `,
+        isPublished: true,
+        isShareable: true,
+        sortOrder: 8,
+        updatedAt: '2026-11-15',
+        updatedBy: 'Super Admin',
+      },
+      {
+        id: 409,
+        categorySlug: 'admissions-fee',
+        slug: 'admission-enquiry-helpdesk',
+        title: 'Admission Cell, Document Checklist & Helpline Desk',
+        subtitle: 'CAP FC Scrutiny Assistance, Required Original Certificates & Campus Tour Desk',
+        contentHtml: `
+          <h2>Admission Cell Contact &amp; Campus Counselling</h2>
+          <p><strong>Central Admission &amp; Facilitation Centre (FC-06220):</strong> Administrative Block Ground Floor, Gopalpur-Ranjani Road, Pandharpur &ndash; 413304.<br />
+          <strong>Direct Helpline:</strong> +91-9545553888 / +91-02186-216063 · <strong>Email:</strong> admissions@coe.sveri.ac.in · <strong>Hours:</strong> 09:00 AM – 06:00 PM (All CAP Days Open).</p>
+          <h2>Mandatory Original Documents Checklist (For CAP Confirmation)</h2>
+          <ol>
+            <li>State CET Cell CAP Seat Allotment Letter &amp; FC Verification Receipt.</li>
+            <li>MHT-CET / JEE (Main) / GATE / MAH-MBA-MCA CET Score Card.</li>
+            <li>SSC (10th) &amp; HSC (12th) / Diploma / Graduation Marksheets &amp; Leaving / Transfer Certificate (TC).</li>
+            <li>Nationality / Domicile Certificate &amp; Aadhaar Card Copy.</li>
+            <li>Caste Certificate, Caste Validity &amp; Non-Creamy Layer Certificate (if applicable).</li>
+            <li>Latest Family Income Certificate issued by Tehsildar (for EBC / EWS / TFWS / Scholarship).</li>
+          </ol>
+        `,
+        isPublished: true,
+        isShareable: true,
+        sortOrder: 9,
+        updatedAt: '2026-11-15',
+        updatedBy: 'Super Admin',
+      },
+
+      // IQAC / NAAC Dedicated Top-Level Portal (referencing coe.sveri.ac.in/naac/)
+      {
+        id: 1001,
+        categorySlug: 'iqac-naac',
+        slug: 'iqac-cell-composition',
+        title: 'IQAC Overview, Mandate & Committee Composition',
+        subtitle: 'NAAC Post-Accreditation Quality Sustenance · Vision, Objectives & Statutory IQAC Members',
+        contentHtml: `
+          <div class="cms-block cms-banner-navy">
+            <p class="cms-kicker">Accredited NAAC A+ (CGPA 3.46 / 4.00) · Autonomous Institution</p>
+            <h2>Internal Quality Assurance Cell (IQAC)</h2>
+            <p>Established as a post-accreditation quality sustenance measure per NAAC guidelines, IQAC drives outcome-based academic audits, faculty development, AQAR/SSR submissions, NIRF rankings, and participatory governance across all UG, PG, and Ph.D. departments.</p>
+          </div>
+          <h2>IQAC Committee Composition (2025–27 Term)</h2>
+          <table class="cms-table cms-table-navy">
+            <thead><tr><th>Role in IQAC</th><th>Name &amp; Designation</th><th>Representation Category</th></tr></thead>
+            <tbody>
+              <tr><td>Chairperson</td><td>Dr. B. P. Ronge (Principal &amp; Director)</td><td>Head of the Institution</td></tr>
+              <tr><td>IQAC Coordinator / Director</td><td>Dr. M. M. Pawar (Professor &amp; Dean Quality Assurance)</td><td>Senior Faculty Coordinator</td></tr>
+              <tr><td>Management Nominee</td><td>Shri N. S. Kagade (Trustee Representative, SVERI)</td><td>Management / Trust Nominee</td></tr>
+              <tr><td>Administrative Officers</td><td>Shri S. G. Kulkarni (Registrar) &amp; Dr. M. S. Kumbhar (CoE)</td><td>Senior Administration</td></tr>
+              <tr><td>Faculty Members</td><td>All HoDs (CSE, E&amp;TC, Mech, Civil, Electrical, ECS, MBA, MCA)</td><td>Academic Departments</td></tr>
+              <tr><td>Industry &amp; Alumni Experts</td><td>Mr. Rohan Deshmukh (Microsoft), Mr. Aditya Kulkarni (Bharat Forge)</td><td>Employers &amp; Distinguished Alumni</td></tr>
+              <tr><td>Student Nominees</td><td>General Secretary &amp; Final-Year Academic Topper</td><td>Student Representatives</td></tr>
+            </tbody>
+          </table>
+        `,
+        isPublished: true,
+        isShareable: true,
+        sortOrder: 1,
+        updatedAt: '2026-11-15',
+        updatedBy: 'IQAC Officer',
+      },
+      {
+        id: 1002,
+        categorySlug: 'iqac-naac',
+        slug: 'naac-accreditation-iiqa-ssr',
+        title: 'NAAC A+ Accreditation Status, IIQA & Self Study Report (SSR)',
+        subtitle: 'Cycle II NAAC A+ (CGPA 3.46) · IIQA, Self Study Report, Extended Profile & Peer Team Report',
+        contentHtml: `
+          <h2>NAAC Accreditation Track Record</h2>
+          <p>SVERI&rsquo;s College of Engineering, Pandharpur is accredited with <strong>NAAC Grade A+ (CGPA 3.46 on a 4-point scale)</strong>, placing the institute among premier engineering colleges in Maharashtra.</p>
+          <table class="cms-table cms-table-navy">
+            <thead><tr><th>Document Title</th><th>Cycle / Academic Session</th><th>Verification Status</th><th>Access</th></tr></thead>
+            <tbody>
+              <tr><td>Institutional Information for Quality Assessment (IIQA)</td><td>NAAC Cycle II</td><td>Approved by NAAC</td><td>Published in Repository</td></tr>
+              <tr><td>Self Study Report (SSR) &amp; Extended Profile Matrix</td><td>NAAC Cycle II</td><td>DVV Verified</td><td>Public PDF Available</td></tr>
+              <tr><td>NAAC Peer Team Assessment &amp; Grade Certificate (A+ · 3.46)</td><td>Cycle II Validity</td><td>Active Accreditation</td><td>Public PDF Available</td></tr>
+              <tr><td>Cycle I NAAC Assessment Certificate &amp; Peer Team Report</td><td>NAAC Cycle I</td><td>Archived</td><td>Available in IQAC Desk</td></tr>
+            </tbody>
+          </table>
+        `,
+        attachedPdfUrl: UGC_PDF_URL,
+        attachedPdfLabel: 'Download NAAC Cycle II SSR & A+ Accreditation Certificate',
+        isPublished: true,
+        isShareable: true,
+        sortOrder: 2,
+        updatedAt: '2026-11-15',
+        updatedBy: 'IQAC Officer',
+      },
+      {
+        id: 1003,
+        categorySlug: 'iqac-naac',
+        slug: 'naac-criteria-documents',
+        title: 'NAAC Criteria I–VII Documentation (SSR & DVV Matrix)',
+        subtitle: 'Criterion-Wise Curricular, Teaching-Learning, Research, Infrastructure, Governance & Best Practices Files',
+        contentHtml: `
+          <h2>NAAC Criteria I–VII Metric-Wise Supporting Documentation</h2>
+          <p>Complete metric-by-metric SSR quantitative/qualitative templates and Data Validation &amp; Verification (DVV) clarifications are maintained openly for public inspection.</p>
+          <table class="cms-table cms-table-navy">
+            <thead><tr><th>Criterion</th><th>NAAC Assessment Domain</th><th>Key Metrics Covered</th><th>Compliance Status</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Criterion I</strong></td><td>Curricular Aspects</td><td>1.1 Curriculum Planning, 1.2 Academic Flexibility (CBCS/NEP), 1.3 Cross-cutting Value-Added Courses, 1.4 Stakeholder Feedback</td><td>Verified &amp; Live</td></tr>
+              <tr><td><strong>Criterion II</strong></td><td>Teaching-Learning &amp; Evaluation</td><td>2.1 Student Enrolment &amp; Reservation, 2.2 Catering to Diversity, 2.3 Mentor-Mentee &amp; ICT LMS, 2.4 Faculty Profile, 2.6 CO-PO Attainment</td><td>Verified &amp; Live</td></tr>
+              <tr><td><strong>Criterion III</strong></td><td>Research, Innovations &amp; Extension</td><td>3.1 Grants (DST/AICTE), 3.2 Innovation Ecosystem (IIC 4-Star), 3.3 Scopus/IEEE Publications, 3.4 Extension (NSS/NCC), 3.5 Active MoUs</td><td>Verified &amp; Live</td></tr>
+              <tr><td><strong>Criterion IV</strong></td><td>Infrastructure &amp; Learning Resources</td><td>4.1 Smart Classrooms &amp; Labs, 4.2 Library (68,450+ Vols &amp; IEEE), 4.3 IT Bandwidth (1 Gbps), 4.4 Campus Maintenance</td><td>Verified &amp; Live</td></tr>
+              <tr><td><strong>Criterion V</strong></td><td>Student Support &amp; Progression</td><td>5.1 MahaDBT Scholarships, 5.2 91.1% Placements &amp; GATE/MS, 5.3 Sports/Cultural Awards, 5.4 Registered Alumni Engagement</td><td>Verified &amp; Live</td></tr>
+              <tr><td><strong>Criterion VI</strong></td><td>Governance, Leadership &amp; Management</td><td>6.1 Vision &amp; Decentralization, 6.2 e-Governance ERP, 6.3 Faculty FDP Support, 6.4 Audited Accounts, 6.5 IQAC Quality Initiatives</td><td>Verified &amp; Live</td></tr>
+              <tr><td><strong>Criterion VII</strong></td><td>Institutional Values &amp; Best Practices</td><td>7.1 Gender Equity, 520 kWp Solar, Rainwater &amp; Divyangjan Barrier-Free Campus, 7.2 Two Best Practices, 7.3 Institutional Distinctiveness</td><td>Verified &amp; Live</td></tr>
+            </tbody>
+          </table>
+        `,
+        attachedPdfUrl: UGC_PDF_URL,
+        attachedPdfLabel: 'Download Complete NAAC Criteria I–VII & DVV Index',
+        isPublished: true,
+        isShareable: true,
+        sortOrder: 3,
+        updatedAt: '2026-11-15',
+        updatedBy: 'IQAC Officer',
+      },
+      {
+        id: 1004,
+        categorySlug: 'iqac-naac',
+        slug: 'aqar-reports',
+        title: 'Annual Quality Assurance Reports (AQAR Archive)',
+        subtitle: 'Year-Wise AQAR Submissions (2015–16 to 2024–25) Accepted on NAAC Portal',
+        contentHtml: `
+          <h2>Published Annual Quality Assurance Reports (AQARs)</h2>
+          <p>As an accredited institution, IQAC compiles and submits comprehensive AQAR dossiers documenting yearly academic progression, faculty publications, audits, and student outcomes.</p>
+          <table class="cms-table cms-table-navy">
+            <thead><tr><th>Academic Year</th><th>AQAR Report Title</th><th>IQAC Approval Date</th><th>NAAC Submission Status</th></tr></thead>
+            <tbody>
+              <tr><td>2024–25</td><td>Annual Quality Assurance Report (AQAR 2024–25 · Autonomous Cycle)</td><td>2025-11-28</td><td>Submitted &amp; Published</td></tr>
+              <tr><td>2023–24</td><td>Annual Quality Assurance Report (AQAR 2023–24)</td><td>2024-11-20</td><td>Accepted by NAAC</td></tr>
+              <tr><td>2022–23</td><td>Annual Quality Assurance Report (AQAR 2022–23)</td><td>2023-11-18</td><td>Accepted by NAAC</td></tr>
+              <tr><td>2021–22</td><td>Annual Quality Assurance Report (AQAR 2021–22)</td><td>2022-12-10</td><td>Accepted by NAAC</td></tr>
+              <tr><td>2020–21</td><td>Annual Quality Assurance Report (AQAR 2020–21)</td><td>2021-12-22</td><td>Accepted by NAAC</td></tr>
+              <tr><td>2015–16 to 2019–20</td><td>Historical Cycle I Archive AQAR Dossiers (5 Volumes)</td><td>Archival Series</td><td>Accepted &amp; Preserved</td></tr>
+            </tbody>
+          </table>
+        `,
+        attachedPdfUrl: UGC_PDF_URL,
+        attachedPdfLabel: 'Download Latest AQAR Summary Dossier (PDF)',
+        isPublished: true,
+        isShareable: true,
+        sortOrder: 4,
+        updatedAt: '2026-11-15',
+        updatedBy: 'IQAC Officer',
+      },
+      {
+        id: 1005,
+        categorySlug: 'iqac-naac',
+        slug: 'iqac-minutes-atr',
+        title: 'IQAC Meeting Minutes & Action Taken Reports (ATR)',
+        subtitle: 'Quarterly Quality Review Resolutions & Verified Implementation Tracking',
+        contentHtml: `
+          <h2>IQAC Statutory Meetings &amp; Action Taken Reports (ATR)</h2>
+          <p>The IQAC convenes at least once every quarter to evaluate academic performance, CO-PO attainment thresholds, FDP sponsorship, and NEP 2020 reforms, publishing signed minutes and ATRs below.</p>
+          <table class="cms-table cms-table-navy">
+            <thead><tr><th>Meeting No. &amp; Date</th><th>Key Agenda &amp; Resolutions</th><th>Action Taken Report (ATR) Status</th></tr></thead>
+            <tbody>
+              <tr><td>Meeting 2026–Q3 (18 Oct 2026)</td><td>Approval of R-24 Honours/Minor credits, Academic Bank of Credits (ABC) sync, and NIRF 2027 data freeze.</td><td>ATR Completed · 100% ABC IDs synced on DigiLocker NAD</td></tr>
+              <tr><td>Meeting 2026–Q2 (12 Jul 2026)</td><td>Odd-Semester Outcome-Based Education (OBE) calendar, External AAA audit schedule, and Student Satisfaction Survey launch.</td><td>ATR Completed · AAA completed across 8 departments</td></tr>
+              <tr><td>Meeting 2026–Q1 (21 Mar 2026)</td><td>Faculty R&amp;D publication incentive policy revision &amp; Patent Cell seed grants.</td><td>ATR Completed · 14 Patents &amp; 86 SCIE/Scopus papers filed</td></tr>
+              <tr><td>Meeting 2025–Q4 (06 Dec 2025)</td><td>AQAR 2024–25 review, Green/Energy Audit compliance, and placement Communication Improvement Program (CIP).</td><td>ATR Completed · AQAR submitted &amp; 91.1% placements achieved</td></tr>
+            </tbody>
+          </table>
+        `,
+        isPublished: true,
+        isShareable: true,
+        sortOrder: 5,
+        updatedAt: '2026-11-15',
+        updatedBy: 'IQAC Officer',
+      },
+      {
+        id: 1006,
+        categorySlug: 'iqac-naac',
+        slug: 'academic-administrative-audit',
+        title: 'Academic & Administrative Audit (AAA), NBA, NIRF & Green Audits',
+        subtitle: 'External Peer Audits, ISO Quality Certification, Energy, Water & Environmental Audits',
+        contentHtml: `
+          <h2>Statutory Quality Audits &amp; National Ranking Disclosures</h2>
+          <ul>
+            <li><strong>Academic &amp; Administrative Audit (AAA):</strong> Conducted annually by external senior academicians from IIT/NIT/COE Pune evaluating lesson plans, CO-PO attainment, laboratory safety, and administrative transparency.</li>
+            <li><strong>NIRF Engineering &amp; Innovation Disclosures:</strong> Complete NIRF Data Capturing System (DCS) submissions openly archived per MHRD/MoE norms.</li>
+            <li><strong>ISO 9001:2015, Green, Energy &amp; Gender Audits:</strong> Certified 520 kWp rooftop solar power offsetting 65% of campus peak demand, rainwater harvesting pits, zero-plastic campus policy, and annual fire/structural safety certificates.</li>
+          </ul>
+        `,
+        isPublished: true,
+        isShareable: true,
+        sortOrder: 6,
+        updatedAt: '2026-11-15',
+        updatedBy: 'IQAC Officer',
+      },
+      {
+        id: 1007,
+        categorySlug: 'iqac-naac',
+        slug: 'student-satisfaction-survey',
+        title: 'Student Satisfaction Survey (SSS) & Stakeholder Feedback Analysis',
+        subtitle: 'NAAC Criterion 2.7 Student Satisfaction Reports, Employer/Alumni Feedback & ATR',
+        contentHtml: `
+          <h2>Stakeholder Feedback &amp; Student Satisfaction Survey (SSS)</h2>
+          <p>Structured annual feedback is collected from <strong>Students, Faculty, Alumni, Employers, and Parents</strong> covering curriculum relevance, ICT teaching efficacy, laboratory modernization, and mentor support.</p>
+          <table>
+            <thead><tr><th>Survey Metric (AY 2025–26)</th><th>Respondents</th><th>Satisfaction Index</th><th>Key Improvement Executed</th></tr></thead>
+            <tbody>
+              <tr><td>NAAC Student Satisfaction Survey (SSS)</td><td>2,410 Students</td><td>4.48 / 5.00</td><td>Added 24x7 Wi-Fi Digital Reading Wing &amp; GPU AI terminals</td></tr>
+              <tr><td>Employer Curriculum Feedback</td><td>64 Recruiters</td><td>4.62 / 5.00</td><td>Integrated Cloud DevOps, GenAI &amp; EV Embedded Electives</td></tr>
+              <tr><td>Alumni &amp; Parent Review</td><td>520 Respondents</td><td>4.55 / 5.00</td><td>Expanded Hostel Mess variety &amp; Gate/Competitive Coaching</td></tr>
+            </tbody>
+          </table>
+        `,
+        isPublished: true,
+        isShareable: true,
+        sortOrder: 7,
+        updatedAt: '2026-11-15',
+        updatedBy: 'IQAC Officer',
+      },
+      {
+        id: 1008,
+        categorySlug: 'iqac-naac',
+        slug: 'best-practices-distinctiveness',
+        title: 'Institutional Best Practices & Distinctiveness',
+        subtitle: 'NAAC Criteria 7.2 & 7.3 · Rural Technical Empowerment, Earn-While-Learn & Outcome Mentorship',
+        contentHtml: `
+          <h2>Institutional Best Practices (NAAC Criterion 7.2)</h2>
+          <ol>
+            <li><strong>Best Practice I — "Karmaveer Bhaurao Patil Earn-While-Learn &amp; Rural Empowerment Model":</strong> Over 340 economically needy students earn dignified stipends while supporting campus IT infrastructure, library automation, and agricultural water telemetry extension for Solapur farmers.</li>
+            <li><strong>Best Practice II — "Day-One Placement Readiness via Communication Improvement Program (CIP) &amp; Peer Mentoring":</strong> Dedicated 1:15 Faculty Guardian-Mentor system paired with structured aptitude, foreign languages, and mock technical interviews yielding 91.1%+ sustained placements in rural Maharashtra.</li>
+          </ol>
+          <h2>Institutional Distinctiveness (NAAC Criterion 7.3)</h2>
+          <p><em>"Transforming Rural Youth into Globally Competitive, Socially Responsible Technocrats"</em> — demonstrated through 18+ incubated student start-ups, national Smart India Hackathon victories, and strong postgraduate/research progression at IITs, NITs, and global universities.</p>
+        `,
+        isPublished: true,
+        isShareable: true,
+        sortOrder: 8,
+        updatedAt: '2026-11-15',
         updatedBy: 'IQAC Officer',
       },
 
@@ -2757,6 +3173,50 @@ export function createSeedDatabase(): CmsDatabase {
           '<p>Apply within 21 days to registrar@svcoer.edu.in with attested academic credentials.</p>',
         isFeatured: false,
       },
+      {
+        id: 5,
+        title: 'CAP Admissions 2026–27: First Year B.Tech, DSE & M.Tech Counselling & FC Centre Live (DTE 06220)',
+        eventDate: '2026-11-14',
+        category: 'Admission Notice',
+        summary:
+          'Candidate document e-Scrutiny, TFWS merit guidance, and hostel priority allotment open at SVERI Admission Facilitation Centre (FC-06220).',
+        contentHtml:
+          '<p>Visit the Admission Cell (9:00 AM–6:00 PM) with original SSC/HSC/CET scorecards for verified option form locking.</p>',
+        isFeatured: true,
+      },
+      {
+        id: 6,
+        title: 'Institute Level Quota & Spot Round Registration Notice (MBA, MCA & M.Tech Programmes)',
+        eventDate: '2026-11-12',
+        category: 'Admission Notice',
+        summary:
+          'Online pre-registration open for vacant against-CAP seats in M.Tech (All 5 Specializations), MBA (60 Intake), and MCA (60 Intake).',
+        contentHtml:
+          '<p>Merit list will be published on the Admissions News &amp; Notices micro-page as per State CET Cell schedule.</p>',
+        isFeatured: true,
+      },
+      {
+        id: 7,
+        title: 'IQAC Notification: AQAR 2024–25 Dossier & NAAC Criteria I–VII Verification Archive Published',
+        eventDate: '2026-11-10',
+        category: 'IQAC / NAAC',
+        summary:
+          'Complete metric-wise Criteria I–VII links, IQAC quarterly minutes with ATRs, and Academic & Administrative Audit reports updated.',
+        contentHtml:
+          '<p>Reviewed and approved in IQAC Q3 statutory meeting chaired by the Principal.</p>',
+        isFeatured: true,
+      },
+      {
+        id: 8,
+        title: 'Student Satisfaction Survey (SSS) & Stakeholder Feedback Drive 2026–27 Open',
+        eventDate: '2026-11-08',
+        category: 'IQAC / NAAC',
+        summary:
+          'All UG, PG, Ph.D. students, alumni, and recruiters are invited to submit curriculum & campus quality feedback under NAAC Criterion 1.4 & 2.7.',
+        contentHtml:
+          '<p>Responses feed directly into Autonomous Board of Studies revisions and IQAC Action Taken Reports.</p>',
+        isFeatured: false,
+      },
     ],
 
     documents: [
@@ -2868,6 +3328,54 @@ export function createSeedDatabase(): CmsDatabase {
         sourceType: 'external',
         uploadedAt: '2026-11-04',
         uploadedBy: 'Dr. M. S. Kumbhar (CoE)',
+        isQuickLink: true,
+      },
+      {
+        id: 10,
+        title: 'SVCOER Admissions Information Brochure, DTE Choice Codes & Cutoff Guide (2026–27)',
+        category: 'Admissions & Prospectus',
+        fileUrl: UGC_PDF_URL,
+        fileName: 'SVCOER-Admissions-Brochure-2026-27.pdf',
+        fileSizeBytes: 1240000,
+        mimeType: 'application/pdf',
+        uploadedAt: '2026-11-12',
+        uploadedBy: 'Super Admin',
+        isQuickLink: true,
+      },
+      {
+        id: 11,
+        title: 'MahaDBT Scholarship, EBC & TFWS Fee Waiver Application Handbook (2026–27)',
+        category: 'Admissions & Prospectus',
+        fileUrl: UGC_PDF_URL,
+        fileName: 'Scholarship-TFWS-Handbook-2026-27.pdf',
+        fileSizeBytes: 420000,
+        mimeType: 'application/pdf',
+        uploadedAt: '2026-11-10',
+        uploadedBy: 'Super Admin',
+        isQuickLink: true,
+      },
+      {
+        id: 12,
+        title: 'NAAC Cycle II Self-Study Report (SSR), IIQA & Criteria I–VII Index',
+        category: 'NAAC / AQAR / IQAC',
+        fileUrl: UGC_PDF_URL,
+        fileName: 'NAAC-Cycle2-SSR-IIQA-Dossier.pdf',
+        fileSizeBytes: 2150000,
+        mimeType: 'application/pdf',
+        uploadedAt: '2026-11-14',
+        uploadedBy: 'IQAC Officer',
+        isQuickLink: true,
+      },
+      {
+        id: 13,
+        title: 'IQAC AQAR Compendium (2015–16 to 2024–25) & AAA Audit Summary',
+        category: 'NAAC / AQAR / IQAC',
+        fileUrl: UGC_PDF_URL,
+        fileName: 'IQAC-AQAR-Archive-AAA-Audit.pdf',
+        fileSizeBytes: 1480000,
+        mimeType: 'application/pdf',
+        uploadedAt: '2026-11-14',
+        uploadedBy: 'IQAC Officer',
         isQuickLink: true,
       },
     ],

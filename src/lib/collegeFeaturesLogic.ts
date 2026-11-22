@@ -50,7 +50,7 @@ import {
   createSeedVisitorLogs,
 } from './securityAndSeoLogic';
 
-export const CURRENT_SCHEMA_VERSION = 13;
+export const CURRENT_SCHEMA_VERSION = 14;
 
 export const CONTRIBUTOR_ROLE_PRESETS = [
   'Creator',
@@ -1146,6 +1146,17 @@ export function migrateDatabaseInPlace(
       cat.menuLocation ||
       (cat.showInMenu === false ? 'hidden' : idx < 6 ? 'main' : 'more'),
   }));
+  if (currentVersion < 14 && !categories.some((c) => c.slug === 'iqac-naac')) {
+    const seedIqacCat = seed.categories.find((c) => c.slug === 'iqac-naac');
+    if (seedIqacCat) {
+      categories.push({
+        ...structuredClone(seedIqacCat),
+        id: Math.max(10, ...categories.map((c) => c.id)) + 1,
+        menuLocation: seedIqacCat.menuLocation || 'main',
+      });
+      upgraded = true;
+    }
+  }
 
   const basePortalItems =
     Array.isArray(existing.settings?.portalMenuItems) && existing.settings.portalMenuItems.length > 0
@@ -1410,6 +1421,27 @@ export function migrateDatabaseInPlace(
     }
   }
 
+  if (currentVersion < 14) {
+    const existingSlugsV14 = new Set(normalizedPages.map((p) => p.slug));
+    let nextPageIdV14 = Math.max(1000, ...normalizedPages.map((p) => p.id)) + 1;
+    for (const seedPg of seed.pages.filter(
+      (p) => p.categorySlug === 'iqac-naac' || (p.categorySlug === 'admissions-fee' && p.id >= 404),
+    )) {
+      if (!existingSlugsV14.has(seedPg.slug)) {
+        const pgShareable = seedPg.isShareable ?? seedPg.showShareBar ?? true;
+        normalizedPages.push({
+          ...structuredClone(seedPg),
+          id: existingSlugsV14.size > 0 && normalizedPages.some((p) => p.id === seedPg.id) ? nextPageIdV14++ : seedPg.id,
+          showShareBar: seedPg.showShareBar ?? pgShareable,
+          isShareable: pgShareable,
+          status: seedPg.status || 'published',
+        });
+        existingSlugsV14.add(seedPg.slug);
+        upgraded = true;
+      }
+    }
+  }
+
   let normalizedDepts: Department[] = (Array.isArray(existing.departments) ? existing.departments : seed.departments).map((d, idx) => ({
     ...d,
     isPublished: d.isPublished ?? true,
@@ -1518,12 +1550,35 @@ export function migrateDatabaseInPlace(
     status: c.status || 'published',
   }));
 
+  const mergedEvents = Array.isArray(existing.events) ? [...existing.events] : structuredClone(seed.events);
+  const mergedDocuments = Array.isArray(existing.documents) ? [...existing.documents] : structuredClone(seed.documents);
+  if (currentVersion < 14) {
+    const existingEvTitles = new Set(mergedEvents.map((e) => e.title.toLowerCase()));
+    let nextEvId = Math.max(1, ...mergedEvents.map((e) => e.id), 0) + 1;
+    for (const se of seed.events.filter((e) => e.category === 'Admission Notice' || e.category === 'IQAC / NAAC')) {
+      if (!existingEvTitles.has(se.title.toLowerCase())) {
+        mergedEvents.push({ ...structuredClone(se), id: nextEvId++ });
+        upgraded = true;
+      }
+    }
+    const existingDocNames = new Set(mergedDocuments.map((d) => d.fileName.toLowerCase()));
+    let nextDocId = Math.max(1, ...mergedDocuments.map((d) => d.id), 0) + 1;
+    for (const sd of seed.documents.filter((d) => d.category === 'Admissions & Prospectus' || d.category === 'NAAC / AQAR / IQAC')) {
+      if (!existingDocNames.has(sd.fileName.toLowerCase())) {
+        mergedDocuments.push({ ...structuredClone(sd), id: nextDocId++ });
+        upgraded = true;
+      }
+    }
+  }
+
   const mergedDb: CmsDatabase = {
     ...seed,
     ...existing,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     categories,
     pages: normalizedPages,
+    events: mergedEvents,
+    documents: mergedDocuments,
     departments: normalizedDepts,
     conferences: normalizedConferences,
     conferenceSubmissions,

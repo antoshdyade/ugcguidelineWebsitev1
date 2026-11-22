@@ -83,7 +83,7 @@ if ($isResearchCat) {
     }
 }
 
-$isAcademicDirPage = in_array($slug, ['academic-programs', 'postgraduate-programs', 'phd-research-programs'], true);
+$isAcademicDirPage = in_array($slug, ['academic-programs', 'postgraduate-programs', 'phd-research-programs', 'courses-offered-intake-codes'], true);
 $academicDepts = [];
 $academicDeptSubs = [];
 if ($isAcademicDirPage) {
@@ -95,6 +95,34 @@ if ($isAcademicDirPage) {
         }
     } catch (Throwable $ignoredAcad) {
         $academicDepts = [];
+    }
+}
+
+$isAdmissionsCat = ($page['category_slug'] ?? '') === 'admissions-fee';
+$isIqacNaacCat = ($page['category_slug'] ?? '') === 'iqac-naac';
+$hubEvents = [];
+$hubDocs = [];
+if ($isAdmissionsCat || $isIqacNaacCat) {
+    try {
+        $allPubEvents = $pdo->query("SELECT * FROM campus_events WHERE status = 'published' ORDER BY event_date DESC, id DESC")->fetchAll();
+        foreach ($allPubEvents as $evRow) {
+            $hay = strtolower((string)$evRow['category'] . ' ' . $evRow['title'] . ' ' . $evRow['summary']);
+            if ($isAdmissionsCat && preg_match('/(admission|cap|cet|merit|scholarship|intake|dte|tfws|prospectus)/', $hay)) {
+                $hubEvents[] = $evRow;
+            } elseif ($isIqacNaacCat && preg_match('/(iqac|naac|aqar|audit|survey|quality|sss|feedback)/', $hay)) {
+                $hubEvents[] = $evRow;
+            }
+        }
+        $allPubDocs = $pdo->query("SELECT * FROM documents ORDER BY uploaded_at DESC, id DESC")->fetchAll();
+        foreach ($allPubDocs as $docRow) {
+            $dHay = strtolower((string)$docRow['category'] . ' ' . $docRow['title']);
+            if ($isAdmissionsCat && preg_match('/(admission|fee|prospectus|scholarship|tfws|cutoff)/', $dHay)) {
+                $hubDocs[] = $docRow;
+            } elseif ($isIqacNaacCat && preg_match('/(naac|iqac|aqar|nirf|nba|audit|annual report)/', $dHay)) {
+                $hubDocs[] = $docRow;
+            }
+        }
+    } catch (Throwable $ignoredHub) {
     }
 }
 
@@ -407,6 +435,96 @@ require_once __DIR__ . '/includes/header.php';
             </div>
           <?php endforeach; ?>
         </div>
+      </section>
+    <?php endif; ?>
+
+    <?php if ($isAdmissionsCat): ?>
+      <section style="margin-top:1.75rem;padding-top:1.25rem;border-top:1px solid var(--border-color);">
+        <div class="card" style="background:#FFFBEB;border-color:#FDE68A;margin-bottom:1.1rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;">
+          <div>
+            <small style="text-transform:uppercase;font-weight:700;color:#92400E;">Student Admissions Hub · DTE Code <?= e((string)($settings['dte_code'] ?? '06220')) ?></small>
+            <p style="margin:0.2rem 0 0;font-size:0.84rem;color:var(--text-main);">Explore sanctioned courses, CAP cut-off trends, scholarships, and live notices controlled by Admin Portal.</p>
+          </div>
+          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+            <a href="<?= e(baseUrl('page.php?slug=courses-offered-intake-codes')) ?>" class="btn-primary" style="font-size:0.78rem;padding:0.4rem 0.7rem;">Courses &amp; DTE Codes</a>
+            <a href="<?= e(baseUrl('page.php?slug=admission-history-trends')) ?>" class="btn-secondary" style="font-size:0.78rem;padding:0.4rem 0.7rem;">Cut-Off History</a>
+            <a href="<?= e(baseUrl('page.php?slug=scholarships-financial-aid')) ?>" class="btn-secondary" style="font-size:0.78rem;padding:0.4rem 0.7rem;">Scholarships &amp; TFWS</a>
+          </div>
+        </div>
+        <?php if (!empty($hubEvents)): ?>
+          <h2 style="font-family:var(--font-display);font-size:1.15rem;margin-bottom:0.65rem;">Latest Admission News, CAP Rounds &amp; Merit Notices</h2>
+          <div class="grid-2" style="margin-bottom:1.15rem;">
+            <?php foreach ($hubEvents as $hev): ?>
+              <div class="card" style="background:var(--surface-bg);">
+                <small style="color:var(--secondary-color);font-weight:700;"><?= e((string)$hev['category']) ?> · <?= e((string)$hev['event_date']) ?></small>
+                <h3 style="margin:0.25rem 0;font-size:0.98rem;"><?= e((string)$hev['title']) ?></h3>
+                <p style="margin:0;font-size:0.83rem;color:var(--text-muted);"><?= e((string)$hev['summary']) ?></p>
+                <?php if (!isset($hev['is_shareable']) || !empty($hev['is_shareable'])): ?>
+                  <?= renderPhpSocialShareBar($pdo, (string)$hev['title'], (string)($hev['summary'] ?? ''), baseUrl('page.php?slug=' . urlencode((string)$page['slug'])), 'portal', true, true) ?>
+                <?php endif; ?>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+        <?php if (!empty($hubDocs)): ?>
+          <h2 style="font-family:var(--font-display);font-size:1.15rem;margin-bottom:0.65rem;">Downloadable Admission Brochures, Fee Orders &amp; Forms</h2>
+          <div class="grid-2">
+            <?php foreach ($hubDocs as $hdoc): ?>
+              <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;">
+                <div style="min-width:0;">
+                  <small style="color:var(--secondary-color);font-weight:700;"><?= e((string)$hdoc['category']) ?> · <?= e((string)$hdoc['uploaded_at']) ?></small>
+                  <div style="font-weight:700;font-size:0.86rem;"><?= e((string)$hdoc['title']) ?></div>
+                </div>
+                <a href="<?= e(preg_match('#^https?://#i', (string)$hdoc['file_url']) ? (string)$hdoc['file_url'] : baseUrl((string)$hdoc['file_url'])) ?>" target="_blank" rel="noopener noreferrer" class="btn-primary" style="font-size:0.78rem;padding:0.35rem 0.65rem;flex-shrink:0;">Open</a>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+      </section>
+    <?php endif; ?>
+
+    <?php if ($isIqacNaacCat): ?>
+      <section style="margin-top:1.75rem;padding-top:1.25rem;border-top:1px solid var(--border-color);">
+        <div class="card" style="background:var(--surface-bg);margin-bottom:1.1rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;">
+          <div>
+            <small style="text-transform:uppercase;font-weight:700;color:var(--secondary-color);">NAAC A+ (CGPA 3.46) · Internal Quality Assurance Cell</small>
+            <p style="margin:0.2rem 0 0;font-size:0.84rem;color:var(--text-muted);">Direct access to IIQA, SSR, Criteria I–VII Supporting Files, AQAR Reports, Minutes/ATRs &amp; Audits.</p>
+          </div>
+          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+            <a href="<?= e(baseUrl('page.php?slug=naac-criteria-documents')) ?>" class="btn-primary" style="font-size:0.78rem;padding:0.4rem 0.7rem;">Criteria I–VII</a>
+            <a href="<?= e(baseUrl('page.php?slug=aqar-reports')) ?>" class="btn-secondary" style="font-size:0.78rem;padding:0.4rem 0.7rem;">AQAR Reports</a>
+            <a href="<?= e(baseUrl('page.php?slug=iqac-minutes-atr')) ?>" class="btn-secondary" style="font-size:0.78rem;padding:0.4rem 0.7rem;">Minutes &amp; ATR</a>
+          </div>
+        </div>
+        <?php if (!empty($hubDocs)): ?>
+          <h2 style="font-family:var(--font-display);font-size:1.15rem;margin-bottom:0.65rem;">NAAC, SSR, AQAR &amp; Quality Audit Documents</h2>
+          <div class="grid-2" style="margin-bottom:1.15rem;">
+            <?php foreach ($hubDocs as $hdoc): ?>
+              <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;">
+                <div style="min-width:0;">
+                  <small style="color:var(--secondary-color);font-weight:700;"><?= e((string)$hdoc['category']) ?> · <?= e((string)$hdoc['uploaded_at']) ?></small>
+                  <div style="font-weight:700;font-size:0.86rem;"><?= e((string)$hdoc['title']) ?></div>
+                </div>
+                <a href="<?= e(preg_match('#^https?://#i', (string)$hdoc['file_url']) ? (string)$hdoc['file_url'] : baseUrl((string)$hdoc['file_url'])) ?>" target="_blank" rel="noopener noreferrer" class="btn-primary" style="font-size:0.78rem;padding:0.35rem 0.65rem;flex-shrink:0;">View PDF</a>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+        <?php if (!empty($hubEvents)): ?>
+          <h2 style="font-family:var(--font-display);font-size:1.15rem;margin-bottom:0.65rem;">Recent IQAC / NAAC Quality Notifications &amp; SSS Updates</h2>
+          <div class="grid-2">
+            <?php foreach ($hubEvents as $hev): ?>
+              <div class="card" style="background:var(--surface-bg);">
+                <small style="color:var(--secondary-color);font-weight:700;"><?= e((string)$hev['category']) ?> · <?= e((string)$hev['event_date']) ?></small>
+                <h3 style="margin:0.25rem 0;font-size:0.98rem;"><?= e((string)$hev['title']) ?></h3>
+                <p style="margin:0;font-size:0.83rem;color:var(--text-muted);"><?= e((string)$hev['summary']) ?></p>
+                <?php if (!isset($hev['is_shareable']) || !empty($hev['is_shareable'])): ?>
+                  <?= renderPhpSocialShareBar($pdo, (string)$hev['title'], (string)($hev['summary'] ?? ''), baseUrl('page.php?slug=' . urlencode((string)$page['slug'])), 'portal', true, true) ?>
+                <?php endif; ?>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
       </section>
     <?php endif; ?>
 

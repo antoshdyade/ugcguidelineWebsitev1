@@ -365,4 +365,60 @@ test('Schema v13 upgrades legacy DBs with all 8 UG/PG/Ph.D./MBA/MCA departments 
   assert.equal(hiddenHits.some((h) => h.url.includes(`/department/${mbaDept.slug}`)), false);
 });
 
+test('Schema v14 backfills iqac-naac menu category, expanded Admissions micro-pages, and NAAC/IQAC portal pages with full visibility & moderation control', async () => {
+  const { canUserAccessCategory } = await import('./cmsLogic');
+  const seed = createSeedDatabase();
+
+  // Simulate pre-v14 database without iqac-naac category or new Admissions/NAAC pages
+  const legacyDb = {
+    ...seed,
+    schemaVersion: 13,
+    categories: seed.categories.filter((c) => c.slug !== 'iqac-naac'),
+    pages: seed.pages.filter((p) => p.categorySlug !== 'iqac-naac' && p.id < 404),
+    events: seed.events.filter((e) => e.category !== 'Admission Notice' && e.category !== 'IQAC / NAAC'),
+    documents: seed.documents.filter((d) => d.category !== 'Admissions & Prospectus' && d.category !== 'NAAC / AQAR / IQAC'),
+  };
+
+  const { db, upgraded } = migrateDatabaseInPlace(legacyDb, seed);
+  assert.equal(upgraded, true);
+  assert.equal(db.schemaVersion, CURRENT_SCHEMA_VERSION);
+  assert.ok(db.categories.some((c) => c.slug === 'iqac-naac' && c.menuLocation === 'main'));
+  assert.ok(db.pages.some((p) => p.slug === 'courses-offered-intake-codes'));
+  assert.ok(db.pages.some((p) => p.slug === 'admission-news-notices'));
+  assert.ok(db.pages.some((p) => p.slug === 'admission-history-trends'));
+  assert.ok(db.pages.some((p) => p.slug === 'scholarships-financial-aid'));
+  assert.ok(db.pages.some((p) => p.slug === 'naac-criteria-documents'));
+  assert.ok(db.pages.some((p) => p.slug === 'aqar-reports'));
+  assert.ok(db.pages.some((p) => p.slug === 'iqac-minutes-atr'));
+  assert.ok(db.events.some((e) => e.category === 'Admission Notice'));
+  assert.ok(db.events.some((e) => e.category === 'IQAC / NAAC'));
+  assert.ok(db.documents.some((d) => d.category === 'Admissions & Prospectus'));
+  assert.ok(db.documents.some((d) => d.category === 'NAAC / AQAR / IQAC'));
+
+  // Hidden / pending pages must be excluded from sitemap and public search
+  const moderatedDb = {
+    ...db,
+    pages: db.pages.map((p) =>
+      p.slug === 'aqar-reports'
+        ? { ...p, isPublished: false }
+        : p.slug === 'admission-history-trends'
+          ? { ...p, status: 'pending_approval' as const }
+          : p,
+    ),
+  };
+  const xml = buildSitemapXml('https://portal.example.edu.in', moderatedDb);
+  assert.equal(xml.includes('/page/courses-offered-intake-codes'), true);
+  assert.equal(xml.includes('/page/naac-criteria-documents'), true);
+  assert.equal(xml.includes('/page/aqar-reports'), false);
+  assert.equal(xml.includes('/page/admission-history-trends'), false);
+
+  const hits = searchCmsContent('DTE Choice Codes', moderatedDb);
+  assert.equal(hits.some((h) => h.url === '/page/courses-offered-intake-codes'), true);
+
+  assert.equal(canUserAccessCategory({ role: 'iqac_officer', isActive: true, allowedCategories: [] }, 'iqac-naac'), true);
+  assert.equal(canUserAccessCategory({ role: 'iqac_officer', isActive: true, allowedCategories: ['about-hei', 'iqac-naac'] }, 'iqac-naac'), true);
+  assert.equal(canUserAccessCategory({ role: 'exam_controller', isActive: true }, 'iqac-naac'), false);
+});
+
+
 

@@ -257,6 +257,7 @@ export default function App() {
           pages={data.pages}
           leadership={data.leadership}
           events={data.events}
+          documents={data.documents}
           conferences={data.conferences || []}
           researchSliderSlides={data.settings.researchSliderSlides || []}
           researchPortfolio={data.researchPortfolio}
@@ -289,6 +290,7 @@ export default function App() {
           pages={data.pages}
           leadership={data.leadership}
           events={data.events}
+          documents={data.documents}
           conferences={data.conferences || []}
           researchSliderSlides={data.settings.researchSliderSlides || []}
           researchPortfolio={data.researchPortfolio}

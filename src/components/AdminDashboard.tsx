@@ -2560,6 +2560,94 @@ export function AdminDashboard({
                 </div>
               </div>
 
+              {!editingPageId && (activeCreateCategory === 'admissions-fee' || activeCreateCategory === 'iqac-naac') && (
+                <div className="p-3 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20 space-y-2">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                      1-Click Standard Micro-Page Templates ({activeCreateCategory === 'admissions-fee' ? 'Admissions & Courses' : 'IQAC / NAAC Compliance'})
+                    </span>
+                    <span className="text-[11px] text-stone-500 dark:text-slate-400">
+                      Loads structured layout into the editor below for immediate editing
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(activeCreateCategory === 'admissions-fee'
+                      ? [
+                          {
+                            label: '+ CAP Merit Cut-Offs',
+                            title: 'CAP Round Cut-Off List & Merit Ranks',
+                            subtitle: 'Branch-Wise Opening & Closing Percentiles / Ranks',
+                            html: '<h2>CAP Round-I to Round-III Cut-Off Matrix</h2><table class="cms-table cms-table-navy"><thead><tr><th>Programme</th><th>DTE Choice Code</th><th>Open %ile</th><th>OBC %ile</th><th>TFWS %ile</th></tr></thead><tbody><tr><td>B.Tech Computer Science &amp; Engg</td><td>0622024510</td><td>91.42</td><td>89.65</td><td>94.10</td></tr></tbody></table>',
+                          },
+                          {
+                            label: '+ Lateral Entry (DSE)',
+                            title: 'Direct Second Year (DSE) Engineering Admissions',
+                            subtitle: 'Diploma / B.Sc. Lateral Entry Eligibility & Choice Codes',
+                            html: '<h2>Direct Second Year (DSE) Admission Details</h2><p>Diploma holders in Engineering/Technology with minimum 45% (40% reserved) are eligible for Direct Second Year B.Tech admissions through Maharashtra CAP.</p>',
+                          },
+                          {
+                            label: '+ Hostel & Transport',
+                            title: 'Hostel, Mess & Campus Transport Admissions',
+                            subtitle: 'Residential Allotment Rules, Fee Structure & Amenities',
+                            html: '<h2>On-Campus Hostel &amp; Bus Facility</h2><ul><li><strong>Boys &amp; Girls Hostels:</strong> 1,130+ Beds with 24x7 Wi-Fi, RO water, solar hot water &amp; study halls.</li><li><strong>Bus Routes:</strong> Dedicated fleet covering Solapur, Sangola, Mangalwedha, Barshi &amp; Akluj.</li></ul>',
+                          },
+                          {
+                            label: '+ Admission News Notice',
+                            title: 'Admission Counseling & Spot Round Notice',
+                            subtitle: 'Important Schedule for Prospective Candidates',
+                            html: '<h2>Official Admission Notification</h2><p>Reporting dates, scrutiny timings, and against-CAP spot vacancy rounds published transparently for aspirants.</p>',
+                          },
+                        ]
+                      : [
+                          {
+                            label: '+ NAAC Criterion File',
+                            title: 'NAAC Criterion Supporting Documents',
+                            subtitle: 'Metric-Wise SSR & DVV Supporting Data Matrix',
+                            html: '<h2>NAAC Criterion Metric &amp; DVV Matrix</h2><table class="cms-table cms-table-navy"><thead><tr><th>Metric ID</th><th>Metric Title</th><th>Academic Cycle</th><th>Verification Status</th></tr></thead><tbody><tr><td>1.1.1</td><td>Curricular Planning &amp; Implementation</td><td>2021–26</td><td>DVV Verified</td></tr></tbody></table>',
+                          },
+                          {
+                            label: '+ AQAR Report Year',
+                            title: 'Annual Quality Assurance Report (AQAR)',
+                            subtitle: 'NAAC Accredited Yearly Quality Submission',
+                            html: '<h2>AQAR Submission Overview</h2><p>Annual data report covering curriculum enrichment, R&amp;D grants, student progression, and institutional values audited by IQAC.</p>',
+                          },
+                          {
+                            label: '+ IQAC Minutes & ATR',
+                            title: 'IQAC Statutory Meeting Minutes & ATR',
+                            subtitle: 'Agenda Resolutions & Action Taken Matrix',
+                            html: '<h2>IQAC Quarterly Review Resolutions</h2><table class="cms-table cms-table-navy"><thead><tr><th>Agenda Item</th><th>IQAC Resolution</th><th>Action Taken Report (ATR)</th></tr></thead><tbody><tr><td>OBE Assessment Audit</td><td>Quarterly CO-PO review across all branches</td><td>Completed &amp; verified by AAA peer team</td></tr></tbody></table>',
+                          },
+                          {
+                            label: '+ NIRF / NBA / Green Audit',
+                            title: 'NIRF / NBA / Green & Energy Audit',
+                            subtitle: 'External Quality Benchmark & Environmental Audit Disclosure',
+                            html: '<h2>Audit Findings &amp; Certifications</h2><ul><li><strong>Audit Agency:</strong> Accredited External Auditors</li><li><strong>Scope:</strong> Academic, Energy, Water, Waste &amp; ISO 9001:2015 Compliance</li></ul>',
+                          },
+                        ]
+                    ).map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          const slugVal = preset.title
+                            .toLowerCase()
+                            .replace(/&/g, '-and-')
+                            .replace(/[^a-z0-9]+/g, '-')
+                            .replace(/^-|-$/g, '');
+                          setPageTitle(preset.title);
+                          setPageSlug(`${slugVal}-${Date.now().toString().slice(-4)}`);
+                          setPageSubtitle(preset.subtitle);
+                          setPageHtml(preset.html);
+                        }}
+                        className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 hover:bg-amber-100"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <RichTextEditor
                 label="Page Content (Visual Word-style Editor with Optional HTML View)"
                 value={pageHtml}
