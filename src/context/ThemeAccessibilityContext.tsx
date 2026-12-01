@@ -1,110 +1,17 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { THEME_PALETTES } from '../lib/cmsLogic';
+import {
+  SPEECH_LANG_MAP,
+  UI_TRANSLATION_KEYS,
+  chunkTextsForTranslation,
+  lookupStaticTranslation,
+  normalizeSupportedLang,
+  shouldTranslateText,
+  splitLeadingTrailingWs,
+  type SupportedLang,
+} from '../lib/translatorLogic';
 
-export type SupportedLang = 'en' | 'hi' | 'mr' | 'kn' | 'ta';
-
-const TRANSLATIONS: Record<SupportedLang, Record<string, string>> = {
-  en: {
-    home: 'Home',
-    about: 'About HEI',
-    administration: 'Administration',
-    academics: 'Academics',
-    admissions: 'Admissions & Fee',
-    research: 'Research',
-    studentLife: 'Student Life',
-    infoAlumni: 'Info & Alumni',
-    quickLinks: 'Quick Links',
-    gallery: 'Gallery',
-    contact: 'Contact Us',
-    searchPlaceholder: 'Search UGC disclosures, faculty, notices, fee structure...',
-    listenPage: 'Listen',
-    stopListening: 'Stop Audio',
-    skipToContent: 'Skip to main content',
-    latestUpdates: 'Latest Notices',
-    exploreDepts: 'Academic Departments',
-    ugcDisclosure: 'UGC NEP 2020 Public Self-Disclosure',
-  },
-  hi: {
-    home: 'मुख्य पृष्ठ',
-    about: 'संस्थान परिचय',
-    administration: 'प्रशासन',
-    academics: 'शैक्षणिक',
-    admissions: 'प्रवेश एवं शुल्क',
-    research: 'अनुसंधान',
-    studentLife: 'छात्र जीवन',
-    infoAlumni: 'सूचना व पूर्व छात्र',
-    quickLinks: 'त्वरित लिंक',
-    gallery: 'चित्र दीर्घा',
-    contact: 'संपर्क करें',
-    searchPlaceholder: 'यूजीसी प्रकटीकरण, संकाय, सूचनाएं, शुल्क खोजें...',
-    listenPage: 'सुनें',
-    stopListening: 'रोकें',
-    skipToContent: 'मुख्य सामग्री पर जाएं',
-    latestUpdates: 'ताज़ा सूचनाएं',
-    exploreDepts: 'शैक्षणिक विभाग',
-    ugcDisclosure: 'यूजीसी एनईपी 2020 सार्वजनिक स्व-प्रकटीकरण',
-  },
-  mr: {
-    home: 'मुख्यपृष्ठ',
-    about: 'संस्थेविषयी',
-    administration: 'प्रशासन',
-    academics: 'शैक्षणिक',
-    admissions: 'प्रवेश व शुल्क',
-    research: 'संशोधन',
-    studentLife: 'विद्यार्थी जीवन',
-    infoAlumni: 'माहिती व माजी विद्यार्थी',
-    quickLinks: 'त्वरित दुवे',
-    gallery: 'छायाचित्र दालन',
-    contact: 'संपर्क',
-    searchPlaceholder: 'UGC माहिती, प्राध्यापक, परिपत्रके, शुल्क शोधा...',
-    listenPage: 'ऐका',
-    stopListening: 'थांबवा',
-    skipToContent: 'मुख्य मजकुरावर जा',
-    latestUpdates: 'ताज्या सूचना',
-    exploreDepts: 'शैक्षणिक विभाग',
-    ugcDisclosure: 'UGC NEP 2020 सार्वजनिक स्वयं-प्रकटीकरण',
-  },
-  kn: {
-    home: 'ಮುಖಪುಟ',
-    about: 'ಸಂಸ್ಥೆಯ ಬಗ್ಗೆ',
-    administration: 'ಆಡಳಿತ',
-    academics: 'ಶೈಕ್ಷಣಿಕ',
-    admissions: 'ಪ್ರವೇಶ ಮತ್ತು ಶುಲ್ಕ',
-    research: 'ಸಂಶೋಧನೆ',
-    studentLife: 'ವಿದ್ಯಾರ್ಥಿ ಜೀವನ',
-    infoAlumni: 'ಮಾಹಿತಿ ಮತ್ತು ಹಳೆಯ ವಿದ್ಯಾರ್ಥಿಗಳು',
-    quickLinks: 'ತ್ವರಿತ ಕೊಂಡಿಗಳು',
-    gallery: 'ಚಿತ್ರ ಗ್ಯಾಲರಿ',
-    contact: 'ಸಂಪರ್ಕಿಸಿ',
-    searchPlaceholder: 'UGC ಮಾಹಿತಿ, ಅಧ್ಯಾಪಕರು, ಶುಲ್ಕ ಹುಡುಕಿ...',
-    listenPage: 'ಆಲಿಸಿ',
-    stopListening: 'ನಿಲ್ಲಿಸಿ',
-    skipToContent: 'ಮುಖ್ಯ ವಿಷಯಕ್ಕೆ ಹೋಗಿ',
-    latestUpdates: 'ಇತ್ತೀಚಿನ ಪ್ರಕಟಣೆಗಳು',
-    exploreDepts: 'ಶೈಕ್ಷಣಿಕ ವಿಭಾಗಗಳು',
-    ugcDisclosure: 'UGC NEP 2020 ಸಾರ್ವಜನಿಕ ಸ್ವಯಂ-ಪ್ರಕಟಣೆ',
-  },
-  ta: {
-    home: 'முகப்பு',
-    about: 'நிறுவனம் பற்றி',
-    administration: 'நிர்வாகம்',
-    academics: 'கல்வி',
-    admissions: 'சேர்க்கை & கட்டணம்',
-    research: 'ஆராய்ச்சி',
-    studentLife: 'மாணவர் நலம்',
-    infoAlumni: 'தகவல் & முன்னாள் மாணவர்',
-    quickLinks: 'விரைவு இணைப்புகள்',
-    gallery: 'படத்தொகுப்பு',
-    contact: 'தொடர்பு கொள்ள',
-    searchPlaceholder: 'UGC தகவல்கள், ஆசிரியர்கள், கட்டணம் தேடுங்கள்...',
-    listenPage: 'கேட்கவும்',
-    stopListening: 'நிறுத்து',
-    skipToContent: 'முதன்மை உள்ளடக்கத்திற்குச் செல்லவும்',
-    latestUpdates: 'சமீபத்திய அறிவிப்புகள்',
-    exploreDepts: 'கல்வித் துறைகள்',
-    ugcDisclosure: 'UGC NEP 2020 பொது சுய-வெளிப்பாடு',
-  },
-};
+export type { SupportedLang };
 
 interface ThemeAccessibilityContextValue {
   paletteId: string;
@@ -116,6 +23,7 @@ interface ThemeAccessibilityContextValue {
   dyslexiaFont: boolean;
   highlightLinks: boolean;
   isSpeaking: boolean;
+  isTranslating: boolean;
   language: SupportedLang;
   t: (key: string) => string;
   setPalette: (id: string) => void;
@@ -133,15 +41,70 @@ interface ThemeAccessibilityContextValue {
 const ThemeAccessibilityContext = createContext<ThemeAccessibilityContextValue | null>(null);
 
 const STORAGE_KEY = 'svcoer_a11y_prefs_v1';
+const TRANSLATION_CACHE_KEY = 'svcoer_i18n_cache_v1';
+const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE', 'SVG', 'SELECT', 'OPTION']);
+const TRANSLATABLE_ATTRS = ['placeholder', 'title', 'aria-label'] as const;
+
+type CachedLangMap = Record<Exclude<SupportedLang, 'en'>, Record<string, string>>;
+
+function emptyTranslationCache(): CachedLangMap {
+  return { hi: {}, mr: {}, kn: {}, ta: {} };
+}
+
+function loadClientTranslationCache(): CachedLangMap {
+  const base = emptyTranslationCache();
+  try {
+    const raw = localStorage.getItem(TRANSLATION_CACHE_KEY);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw) as Partial<CachedLangMap>;
+    (['hi', 'mr', 'kn', 'ta'] as const).forEach((code) => {
+      if (parsed && parsed[code] && typeof parsed[code] === 'object') {
+        base[code] = { ...parsed[code] };
+      }
+    });
+  } catch {
+    // Ignore storage errors
+  }
+  return base;
+}
+
+function saveClientTranslationCache(cache: CachedLangMap) {
+  try {
+    const pruned = emptyTranslationCache();
+    (['hi', 'mr', 'kn', 'ta'] as const).forEach((code) => {
+      const entries = Object.entries(cache[code] || {});
+      const sliced = entries.length > 900 ? entries.slice(entries.length - 900) : entries;
+      pruned[code] = Object.fromEntries(sliced);
+    });
+    localStorage.setItem(TRANSLATION_CACHE_KEY, JSON.stringify(pruned));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function isSkippedElement(el: Element | null): boolean {
+  if (!el) return true;
+  if (SKIP_TAGS.has(el.tagName)) return true;
+  if (
+    el.closest(
+      'script, style, noscript, textarea, code, pre, svg, select, option, [data-no-translate], .notranslate, [contenteditable="true"], .admin-shell',
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
 
 export function ThemeAccessibilityProvider({
   children,
   defaultPrimary = '#0F294A',
   defaultSecondary = '#B45309',
+  suspendTranslation = false,
 }: {
   children: React.ReactNode;
   defaultPrimary?: string;
   defaultSecondary?: string;
+  suspendTranslation?: boolean;
 }) {
   const [paletteId, setPaletteId] = useState<string>('royal-navy');
   const [primaryColor, setPrimaryColor] = useState<string>(defaultPrimary);
@@ -152,7 +115,21 @@ export function ThemeAccessibilityProvider({
   const [dyslexiaFont, setDyslexiaFont] = useState<boolean>(false);
   const [highlightLinks, setHighlightLinks] = useState<boolean>(false);
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
-  const [language, setLanguage] = useState<SupportedLang>('en');
+  const [isTranslating, setIsTranslating] = useState<boolean>(false);
+  const [language, setLanguageState] = useState<SupportedLang>('en');
+
+  const originalTextMapRef = useRef<WeakMap<Text, string>>(new WeakMap());
+  const appliedTextMapRef = useRef<WeakMap<Text, string>>(new WeakMap());
+  const originalAttrMapRef = useRef<WeakMap<Element, Record<string, string>>>(new WeakMap());
+  const appliedAttrMapRef = useRef<WeakMap<Element, Record<string, string>>>(new WeakMap());
+  const clientCacheRef = useRef<CachedLangMap>(loadClientTranslationCache());
+  const observerRef = useRef<MutationObserver | null>(null);
+  const debounceTimerRef = useRef<number | null>(null);
+  const translationGenRef = useRef<number>(0);
+
+  const setLanguage = useCallback((lang: SupportedLang) => {
+    setLanguageState(normalizeSupportedLang(lang));
+  }, []);
 
   useEffect(() => {
     try {
@@ -167,7 +144,7 @@ export function ThemeAccessibilityProvider({
         if (typeof parsed.highContrast === 'boolean') setHighContrast(parsed.highContrast);
         if (typeof parsed.dyslexiaFont === 'boolean') setDyslexiaFont(parsed.dyslexiaFont);
         if (typeof parsed.highlightLinks === 'boolean') setHighlightLinks(parsed.highlightLinks);
-        if (parsed.language) setLanguage(parsed.language);
+        if (parsed.language) setLanguageState(normalizeSupportedLang(parsed.language));
       }
     } catch {
       // Ignore invalid localStorage
@@ -183,7 +160,7 @@ export function ThemeAccessibilityProvider({
     root.classList.toggle('high-contrast', highContrast);
     root.classList.toggle('dyslexia-font', dyslexiaFont);
     root.classList.toggle('highlight-links', highlightLinks);
-    root.lang = language;
+    root.lang = suspendTranslation ? 'en' : language;
 
     try {
       localStorage.setItem(
@@ -213,7 +190,238 @@ export function ThemeAccessibilityProvider({
     dyslexiaFont,
     highlightLinks,
     language,
+    suspendTranslation,
   ]);
+
+  const restoreOriginalDom = useCallback(() => {
+    const root = document.body;
+    if (!root) return;
+
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node: Node | null;
+    while ((node = walker.nextNode())) {
+      const textNode = node as Text;
+      const orig = originalTextMapRef.current.get(textNode);
+      const applied = appliedTextMapRef.current.get(textNode);
+      if (orig !== undefined && applied !== undefined && textNode.nodeValue === applied) {
+        textNode.nodeValue = orig;
+      }
+      appliedTextMapRef.current.delete(textNode);
+    }
+
+    const elements = root.querySelectorAll('[placeholder], [title], [aria-label]');
+    elements.forEach((el) => {
+      const origAttrs = originalAttrMapRef.current.get(el);
+      const appliedAttrs = appliedAttrMapRef.current.get(el);
+      if (!origAttrs || !appliedAttrs) return;
+      for (const attr of TRANSLATABLE_ATTRS) {
+        if (origAttrs[attr] !== undefined && appliedAttrs[attr] !== undefined) {
+          if (el.getAttribute(attr) === appliedAttrs[attr]) {
+            el.setAttribute(attr, origAttrs[attr]);
+          }
+        }
+      }
+      appliedAttrMapRef.current.delete(el);
+    });
+
+    observerRef.current?.takeRecords();
+  }, []);
+
+  const translateCurrentDom = useCallback(
+    async (targetLang: Exclude<SupportedLang, 'en'>, gen: number) => {
+      const root = document.body;
+      if (!root) return;
+
+      const lookupTranslation = (core: string): string | null => {
+        const staticHit = lookupStaticTranslation(targetLang, core);
+        if (staticHit) return staticHit;
+        return clientCacheRef.current[targetLang]?.[core] ?? null;
+      };
+
+      const missingSet = new Set<string>();
+
+      const applyPass = () => {
+        if (translationGenRef.current !== gen) return;
+        const textNodesToProcess: Text[] = [];
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let n: Node | null;
+        while ((n = walker.nextNode())) {
+          const textNode = n as Text;
+          if (!isSkippedElement(textNode.parentElement)) {
+            textNodesToProcess.push(textNode);
+          }
+        }
+
+        for (const textNode of textNodesToProcess) {
+          const current = textNode.nodeValue ?? '';
+          const prevOrig = originalTextMapRef.current.get(textNode);
+          const prevApplied = appliedTextMapRef.current.get(textNode);
+
+          if (prevOrig === undefined || (prevApplied !== undefined && current !== prevApplied)) {
+            originalTextMapRef.current.set(textNode, current);
+            appliedTextMapRef.current.delete(textNode);
+          }
+
+          const orig = originalTextMapRef.current.get(textNode) ?? current;
+          const { lead, core, trail } = splitLeadingTrailingWs(orig);
+          if (!shouldTranslateText(core)) continue;
+
+          const translated = lookupTranslation(core);
+          if (translated) {
+            const nextVal = `${lead}${translated}${trail}`;
+            if (textNode.nodeValue !== nextVal) {
+              textNode.nodeValue = nextVal;
+            }
+            appliedTextMapRef.current.set(textNode, nextVal);
+          } else {
+            missingSet.add(core);
+          }
+        }
+
+        const attrEls = root.querySelectorAll('[placeholder], [title], [aria-label]');
+        attrEls.forEach((el) => {
+          if (isSkippedElement(el)) return;
+          const origAttrs = originalAttrMapRef.current.get(el) || {};
+          const appliedAttrs = appliedAttrMapRef.current.get(el) || {};
+          let origChanged = false;
+          let appliedChanged = false;
+
+          for (const attr of TRANSLATABLE_ATTRS) {
+            const currentAttr = el.getAttribute(attr);
+            if (!currentAttr) continue;
+            if (
+              origAttrs[attr] === undefined ||
+              (appliedAttrs[attr] !== undefined && currentAttr !== appliedAttrs[attr])
+            ) {
+              origAttrs[attr] = currentAttr;
+              delete appliedAttrs[attr];
+              origChanged = true;
+            }
+            const sourceVal = origAttrs[attr];
+            const { lead, core, trail } = splitLeadingTrailingWs(sourceVal);
+            if (!shouldTranslateText(core)) continue;
+            const translated = lookupTranslation(core);
+            if (translated) {
+              const nextVal = `${lead}${translated}${trail}`;
+              if (currentAttr !== nextVal) {
+                el.setAttribute(attr, nextVal);
+              }
+              appliedAttrs[attr] = nextVal;
+              appliedChanged = true;
+            } else {
+              missingSet.add(core);
+            }
+          }
+
+          if (origChanged) originalAttrMapRef.current.set(el, origAttrs);
+          if (appliedChanged) appliedAttrMapRef.current.set(el, appliedAttrs);
+        });
+
+        observerRef.current?.takeRecords();
+      };
+
+      applyPass();
+
+      if (missingSet.size === 0 || translationGenRef.current !== gen) {
+        setIsTranslating(false);
+        return;
+      }
+
+      setIsTranslating(true);
+      try {
+        const chunks = chunkTextsForTranslation(Array.from(missingSet), 40, 2200);
+        for (const batch of chunks) {
+          if (translationGenRef.current !== gen) return;
+          try {
+            const resp = await fetch('/api/public/translate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ targetLang, texts: batch }),
+            });
+            if (!resp.ok) continue;
+            const json = (await resp.json()) as { translations?: Record<string, string> };
+            if (translationGenRef.current !== gen) return;
+            if (json.translations) {
+              const bucket = clientCacheRef.current[targetLang] || {};
+              let cacheUpdated = false;
+              for (const [src, dst] of Object.entries(json.translations)) {
+                if (dst && dst !== src) {
+                  bucket[src] = dst;
+                  cacheUpdated = true;
+                }
+              }
+              clientCacheRef.current[targetLang] = bucket;
+              if (cacheUpdated) {
+                saveClientTranslationCache(clientCacheRef.current);
+              }
+            }
+          } catch {
+            // Non-blocking fallback if network unavailable
+          }
+        }
+        if (translationGenRef.current === gen) {
+          missingSet.clear();
+          applyPass();
+        }
+      } finally {
+        if (translationGenRef.current === gen) {
+          setIsTranslating(false);
+        }
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    translationGenRef.current += 1;
+    const gen = translationGenRef.current;
+
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (observerRef.current) {
+      observerRef.current.disconnect();
+      observerRef.current = null;
+    }
+
+    if (suspendTranslation || language === 'en') {
+      restoreOriginalDom();
+      setIsTranslating(false);
+      return;
+    }
+
+    const activeLang = language;
+    const observer = new MutationObserver(() => {
+      if (translationGenRef.current !== gen) return;
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+      }
+      debounceTimerRef.current = window.setTimeout(() => {
+        void translateCurrentDom(activeLang, gen);
+      }, 120);
+    });
+
+    observerRef.current = observer;
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+
+    void translateCurrentDom(activeLang, gen);
+
+    return () => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      observer.disconnect();
+      if (observerRef.current === observer) {
+        observerRef.current = null;
+      }
+    };
+  }, [language, suspendTranslation, restoreOriginalDom, translateCurrentDom]);
 
   const setPalette = (id: string) => {
     const found = THEME_PALETTES.find((p) => p.id === id);
@@ -255,6 +463,7 @@ export function ThemeAccessibilityProvider({
     if (!textToRead) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(textToRead);
+    utterance.lang = SPEECH_LANG_MAP[language] || 'en-IN';
     utterance.rate = 0.98;
     utterance.onend = () => setIsSpeaking(false);
     utterance.onerror = () => setIsSpeaking(false);
@@ -269,9 +478,10 @@ export function ThemeAccessibilityProvider({
     setDyslexiaFont(false);
     setHighlightLinks(false);
     setPalette('royal-navy');
+    setLanguage('en');
   };
 
-  const t = (key: string) => TRANSLATIONS[language]?.[key] || TRANSLATIONS.en[key] || key;
+  const t = (key: string) => UI_TRANSLATION_KEYS[language]?.[key] || UI_TRANSLATION_KEYS.en[key] || key;
 
   return (
     <ThemeAccessibilityContext.Provider
@@ -285,6 +495,7 @@ export function ThemeAccessibilityProvider({
         dyslexiaFont,
         highlightLinks,
         isSpeaking,
+        isTranslating,
         language,
         t,
         setPalette,

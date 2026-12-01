@@ -159,7 +159,7 @@ $resolvedSeo = resolvePhpRouteSeo(
         <input id="picker-primary" class="color-swatch-input" type="color" title="Primary Theme Color" aria-label="Custom Primary Color" value="<?= e($settings['primary_color']) ?>" onchange="svcoerPalette(this.value, document.getElementById('picker-secondary').value)">
         <input id="picker-secondary" class="color-swatch-input" type="color" title="Secondary Theme Color" aria-label="Custom Secondary Color" value="<?= e($settings['secondary_color']) ?>" onchange="svcoerPalette(document.getElementById('picker-primary').value, this.value)">
 
-        <select id="lang-switcher" class="a11y-select" aria-label="Language selector" onchange="svcoerLanguage(this.value)">
+        <select id="lang-switcher" class="a11y-select" data-no-translate="1" aria-label="Language selector" onchange="svcoerLanguage(this.value)">
           <option value="en">English</option>
           <option value="hi">हिन्दी</option>
           <option value="mr">मराठी</option>

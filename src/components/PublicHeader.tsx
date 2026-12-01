@@ -48,6 +48,7 @@ export function PublicHeader({
     dyslexiaFont,
     highlightLinks,
     isSpeaking,
+    isTranslating,
     language,
     t,
     setPalette,
@@ -325,8 +326,13 @@ export function PublicHeader({
             </div>
 
             {/* Multi-Language Translator */}
-            <label className="inline-flex items-center gap-1 border border-white/25 rounded px-2 py-0.5 bg-white/10">
-              <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+            <label
+              data-no-translate="1"
+              aria-busy={isTranslating}
+              title={isTranslating ? 'Translating page...' : 'Language Translator'}
+              className="inline-flex items-center gap-1 border border-white/25 rounded px-2 py-0.5 bg-white/10"
+            >
+              <Globe className={`w-3.5 h-3.5 ${isTranslating ? 'animate-spin' : ''}`} aria-hidden="true" />
               <select
                 aria-label="Language selector"
                 value={language}

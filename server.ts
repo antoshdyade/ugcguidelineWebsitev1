@@ -92,6 +92,10 @@ import {
   resolveVisitorGeo,
 } from './src/lib/securityAndSeoLogic';
 import { buildZipBuffer, parseZipBuffer, type ZipInputEntry } from './src/lib/zipArchive';
+import {
+  normalizeSupportedLang,
+  translateBatchViaUpstream,
+} from './src/lib/translatorLogic';
 import type {
   AdminModuleKey,
   AlumniAchiever,
@@ -799,6 +803,53 @@ async function startServer() {
   // Server-generated single-use SVG CAPTCHA challenge
   app.get('/api/captcha', (_req, res) => {
     res.json(createCaptchaChallenge());
+  });
+
+  // Public cached batch translation endpoint for multi-language switcher
+  const serverTranslationCache = new Map<string, string>();
+  app.post('/api/public/translate', async (req, res) => {
+    const body = req.body as { targetLang?: unknown; texts?: unknown };
+    const targetLang = normalizeSupportedLang(body?.targetLang);
+    const rawTexts = Array.isArray(body?.texts) ? body.texts : [];
+
+    if (targetLang === 'en' || rawTexts.length === 0) {
+      res.json({ targetLang, translations: {} });
+      return;
+    }
+
+    const bounded = rawTexts
+      .slice(0, 60)
+      .map((item) => String(item ?? '').trim().slice(0, 1200))
+      .filter(Boolean);
+
+    const translations: Record<string, string> = {};
+    const uncached: string[] = [];
+
+    for (const item of bounded) {
+      const cacheKey = `${targetLang}|${item}`;
+      const hit = serverTranslationCache.get(cacheKey);
+      if (hit) {
+        translations[item] = hit;
+      } else {
+        uncached.push(item);
+      }
+    }
+
+    if (uncached.length > 0) {
+      const result = await translateBatchViaUpstream(targetLang, uncached);
+      for (const [src, dst] of Object.entries(result.translations)) {
+        translations[src] = dst;
+        if (dst && dst !== src) {
+          if (serverTranslationCache.size > 6000) {
+            const firstKey = serverTranslationCache.keys().next().value;
+            if (firstKey !== undefined) serverTranslationCache.delete(firstKey);
+          }
+          serverTranslationCache.set(`${targetLang}|${src}`, dst);
+        }
+      }
+    }
+
+    res.json({ targetLang, translations });
   });
 
   // Public bootstrap endpoint (unrestricted access per UGC Rule 4; strips credentials & unpublished/pending items)

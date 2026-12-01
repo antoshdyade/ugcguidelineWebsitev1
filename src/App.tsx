@@ -520,6 +520,7 @@ export default function App() {
     <ThemeAccessibilityProvider
       defaultPrimary={data.settings.primaryColor}
       defaultSecondary={data.settings.secondaryColor}
+      suspendTranslation={isAdminRoute}
     >
       <div
         className={`min-h-screen flex flex-col ${cardRadiusClass}`}
