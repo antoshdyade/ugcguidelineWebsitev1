@@ -1968,6 +1968,239 @@ function saveCreditsPageConfig(PDO $pdo, array $cfg): array
     return $clean;
 }
 
+function defaultSiteLanguages(): array
+{
+    return [
+        ['code' => 'en', 'label' => 'English', 'englishName' => 'English', 'speechLang' => 'en-IN', 'isActive' => true, 'sortOrder' => 1],
+        ['code' => 'hi', 'label' => 'हिन्दी', 'englishName' => 'Hindi', 'speechLang' => 'hi-IN', 'isActive' => true, 'sortOrder' => 2],
+        ['code' => 'mr', 'label' => 'मराठी', 'englishName' => 'Marathi', 'speechLang' => 'mr-IN', 'isActive' => true, 'sortOrder' => 3],
+        ['code' => 'kn', 'label' => 'ಕನ್ನಡ', 'englishName' => 'Kannada', 'speechLang' => 'kn-IN', 'isActive' => true, 'sortOrder' => 4],
+        ['code' => 'ta', 'label' => 'தமிழ்', 'englishName' => 'Tamil', 'speechLang' => 'ta-IN', 'isActive' => true, 'sortOrder' => 5],
+    ];
+}
+
+function siteLanguagePresetCatalog(): array
+{
+    return [
+        ['code' => 'gu', 'label' => 'ગુજરાતી', 'englishName' => 'Gujarati', 'speechLang' => 'gu-IN'],
+        ['code' => 'te', 'label' => 'తెలుగు', 'englishName' => 'Telugu', 'speechLang' => 'te-IN'],
+        ['code' => 'bn', 'label' => 'বাংলা', 'englishName' => 'Bengali', 'speechLang' => 'bn-IN'],
+        ['code' => 'pa', 'label' => 'ਪੰਜਾਬੀ', 'englishName' => 'Punjabi', 'speechLang' => 'pa-IN'],
+        ['code' => 'ml', 'label' => 'മലയാളം', 'englishName' => 'Malayalam', 'speechLang' => 'ml-IN'],
+        ['code' => 'or', 'label' => 'ଓଡ଼ିଆ', 'englishName' => 'Odia', 'speechLang' => 'or-IN'],
+        ['code' => 'as', 'label' => 'অসমীয়া', 'englishName' => 'Assamese', 'speechLang' => 'as-IN'],
+        ['code' => 'sa', 'label' => 'संस्कृतम्', 'englishName' => 'Sanskrit', 'speechLang' => 'sa-IN'],
+        ['code' => 'ur', 'label' => 'اردو', 'englishName' => 'Urdu', 'speechLang' => 'ur-IN'],
+        ['code' => 'hi', 'label' => 'हिन्दी', 'englishName' => 'Hindi', 'speechLang' => 'hi-IN'],
+        ['code' => 'mr', 'label' => 'मराठी', 'englishName' => 'Marathi', 'speechLang' => 'mr-IN'],
+        ['code' => 'kn', 'label' => 'ಕನ್ನಡ', 'englishName' => 'Kannada', 'speechLang' => 'kn-IN'],
+        ['code' => 'ta', 'label' => 'தமிழ்', 'englishName' => 'Tamil', 'speechLang' => 'ta-IN'],
+        ['code' => 'fr', 'label' => 'Français', 'englishName' => 'French', 'speechLang' => 'fr-FR'],
+        ['code' => 'de', 'label' => 'Deutsch', 'englishName' => 'German', 'speechLang' => 'de-DE'],
+        ['code' => 'es', 'label' => 'Español', 'englishName' => 'Spanish', 'speechLang' => 'es-ES'],
+        ['code' => 'ja', 'label' => '日本語', 'englishName' => 'Japanese', 'speechLang' => 'ja-JP'],
+        ['code' => 'ar', 'label' => 'العربية', 'englishName' => 'Arabic', 'speechLang' => 'ar-SA'],
+        ['code' => 'zh-cn', 'label' => '中文 (简体)', 'englishName' => 'Chinese (Simplified)', 'speechLang' => 'zh-CN'],
+    ];
+}
+
+function normalizeSiteLanguagesList(array $rows): array
+{
+    $seen = [];
+    $out = [];
+    foreach ($rows as $idx => $r) {
+        if (!is_array($r)) continue;
+        $code = strtolower(trim((string)($r['code'] ?? '')));
+        if (!preg_match('/^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/', $code) || isset($seen[$code])) continue;
+        $seen[$code] = true;
+        $label = trim((string)($r['label'] ?? ''));
+        $english = trim((string)($r['englishName'] ?? ''));
+        $speech = trim((string)($r['speechLang'] ?? ''));
+        $out[] = [
+            'code'        => $code,
+            'label'       => $label !== '' ? $label : strtoupper($code),
+            'englishName' => $english,
+            'speechLang'  => $speech !== '' ? $speech : ($code === 'en' ? 'en-IN' : $code . '-IN'),
+            'isActive'    => ($code === 'en') ? true : (!isset($r['isActive']) || !empty($r['isActive'])),
+            'sortOrder'   => (int)($r['sortOrder'] ?? ($idx + 1)),
+        ];
+    }
+    if (!isset($seen['en'])) {
+        array_unshift($out, defaultSiteLanguages()[0]);
+    }
+    usort($out, static function (array $a, array $b): int {
+        if ($a['code'] === 'en') return -1;
+        if ($b['code'] === 'en') return 1;
+        return ($a['sortOrder'] <=> $b['sortOrder']);
+    });
+    foreach ($out as $i => &$item) {
+        $item['sortOrder'] = $i + 1;
+    }
+    unset($item);
+    return $out;
+}
+
+function getSiteLanguages(PDO $pdo, bool $activeOnly = false): array
+{
+    $langs = defaultSiteLanguages();
+    try {
+        $raw = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'site_languages' LIMIT 1")->fetchColumn();
+        if (is_string($raw) && $raw !== '') {
+            $dec = json_decode($raw, true);
+            if (is_array($dec) && count($dec) > 0) {
+                $langs = normalizeSiteLanguagesList($dec);
+            }
+        }
+    } catch (Throwable $ignored) {
+    }
+    if ($activeOnly) {
+        return array_values(array_filter($langs, static fn(array $l): bool => !empty($l['isActive'])));
+    }
+    return $langs;
+}
+
+function saveSiteLanguages(PDO $pdo, array $langs): array
+{
+    $clean = normalizeSiteLanguagesList($langs);
+    try {
+        $pdo->prepare("REPLACE INTO cms_kv_store (key_name, val_json) VALUES ('site_languages', ?)")
+            ->execute([json_encode($clean, JSON_UNESCAPED_UNICODE)]);
+    } catch (Throwable $ignored) {
+    }
+    return $clean;
+}
+
+function defaultDocumentCategories(): array
+{
+    return [
+        ['id' => 1, 'name' => 'Fee Structure', 'section' => 'quick_links', 'isActive' => true, 'sortOrder' => 1],
+        ['id' => 2, 'name' => 'Academic Calendar', 'section' => 'quick_links', 'isActive' => true, 'sortOrder' => 2],
+        ['id' => 3, 'name' => 'Syllabus', 'section' => 'quick_links', 'isActive' => true, 'sortOrder' => 3],
+        ['id' => 4, 'name' => 'UGC & AICTE Approvals', 'section' => 'quick_links', 'isActive' => true, 'sortOrder' => 4],
+        ['id' => 5, 'name' => 'NAAC / NBA / NIRF', 'section' => 'quick_links', 'isActive' => true, 'sortOrder' => 5],
+        ['id' => 6, 'name' => 'Annual Reports & Audits', 'section' => 'quick_links', 'isActive' => true, 'sortOrder' => 6],
+        ['id' => 7, 'name' => 'Circulars & Forms', 'section' => 'quick_links', 'isActive' => true, 'sortOrder' => 7],
+        ['id' => 8, 'name' => 'Conference Proceedings', 'section' => 'quick_links', 'isActive' => true, 'sortOrder' => 8],
+        ['id' => 9, 'name' => 'Placement Brochures', 'section' => 'quick_links', 'isActive' => true, 'sortOrder' => 9],
+        ['id' => 10, 'name' => 'Admissions & Prospectus', 'section' => 'quick_links', 'isActive' => true, 'sortOrder' => 10],
+        ['id' => 11, 'name' => 'NAAC / AQAR / IQAC', 'section' => 'quick_links', 'isActive' => true, 'sortOrder' => 11],
+        ['id' => 12, 'name' => 'B.Tech Autonomous Question Papers', 'section' => 'question_papers', 'isActive' => true, 'sortOrder' => 12],
+        ['id' => 13, 'name' => 'M.Tech Question Papers', 'section' => 'question_papers', 'isActive' => true, 'sortOrder' => 13],
+        ['id' => 14, 'name' => 'MBA & MCA Question Papers', 'section' => 'question_papers', 'isActive' => true, 'sortOrder' => 14],
+        ['id' => 15, 'name' => 'Supplementary / Backlog Question Papers', 'section' => 'question_papers', 'isActive' => true, 'sortOrder' => 15],
+        ['id' => 16, 'name' => 'Model & Sample Question Banks', 'section' => 'question_papers', 'isActive' => true, 'sortOrder' => 16],
+        ['id' => 17, 'name' => 'B.Tech End-Semester Results', 'section' => 'results', 'isActive' => true, 'sortOrder' => 17],
+        ['id' => 18, 'name' => 'M.Tech Examination Results', 'section' => 'results', 'isActive' => true, 'sortOrder' => 18],
+        ['id' => 19, 'name' => 'MBA & MCA Results', 'section' => 'results', 'isActive' => true, 'sortOrder' => 19],
+        ['id' => 20, 'name' => 'Supplementary & Revaluation Results', 'section' => 'results', 'isActive' => true, 'sortOrder' => 20],
+        ['id' => 21, 'name' => 'Grade Cards, Toppers & Merit Lists', 'section' => 'results', 'isActive' => true, 'sortOrder' => 21],
+    ];
+}
+
+function normalizeDocumentCategoriesList(array $rows): array
+{
+    $seen = [];
+    $out = [];
+    $maxId = 0;
+    foreach ($rows as $idx => $r) {
+        if (!is_array($r)) continue;
+        $name = trim((string)($r['name'] ?? ''));
+        if ($name === '') continue;
+        $sec = in_array(($r['section'] ?? ''), ['quick_links', 'question_papers', 'results'], true)
+            ? (string)$r['section']
+            : 'quick_links';
+        $key = $sec . '::' . strtolower($name);
+        if (isset($seen[$key])) continue;
+        $seen[$key] = true;
+        $id = (int)($r['id'] ?? 0);
+        if ($id <= 0) {
+            $id = ++$maxId;
+        } else {
+            $maxId = max($maxId, $id);
+        }
+        $out[] = [
+            'id'        => $id,
+            'name'      => $name,
+            'section'   => $sec,
+            'isActive'  => !isset($r['isActive']) || !empty($r['isActive']),
+            'sortOrder' => (int)($r['sortOrder'] ?? ($idx + 1)),
+        ];
+    }
+    usort($out, static fn(array $a, array $b): int => ($a['sortOrder'] <=> $b['sortOrder']) ?: ($a['id'] <=> $b['id']));
+    foreach ($out as $i => &$item) {
+        $item['sortOrder'] = $i + 1;
+    }
+    unset($item);
+    return $out;
+}
+
+function getDocumentCategoryConfigs(PDO $pdo, ?string $section = null, bool $activeOnly = false): array
+{
+    $cats = defaultDocumentCategories();
+    try {
+        $raw = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'document_categories' LIMIT 1")->fetchColumn();
+        if (is_string($raw) && $raw !== '') {
+            $dec = json_decode($raw, true);
+            if (is_array($dec) && count($dec) > 0) {
+                $cats = normalizeDocumentCategoriesList($dec);
+            }
+        }
+    } catch (Throwable $ignored) {
+    }
+    return array_values(array_filter($cats, static function (array $c) use ($section, $activeOnly): bool {
+        if ($section !== null && $c['section'] !== $section) return false;
+        if ($activeOnly && empty($c['isActive'])) return false;
+        return true;
+    }));
+}
+
+function saveDocumentCategoryConfigs(PDO $pdo, array $cats): array
+{
+    $clean = normalizeDocumentCategoriesList($cats);
+    try {
+        $pdo->prepare("REPLACE INTO cms_kv_store (key_name, val_json) VALUES ('document_categories', ?)")
+            ->execute([json_encode($clean, JSON_UNESCAPED_UNICODE)]);
+    } catch (Throwable $ignored) {
+    }
+    return $clean;
+}
+
+function resolveDocumentSectionByCategory(string $categoryName, array $cats): string
+{
+    $clean = strtolower(trim($categoryName));
+    foreach ($cats as $c) {
+        if (strtolower(trim((string)($c['name'] ?? ''))) === $clean) {
+            return (string)($c['section'] ?? 'quick_links');
+        }
+    }
+    if (preg_match('/question\s*paper|question\s*bank|model\s*paper|pyq|previous\s*year/i', $clean)) {
+        return 'question_papers';
+    }
+    if (preg_match('/result|merit\s*list|grade\s*card|revaluation\s*result|gazette/i', $clean)) {
+        return 'results';
+    }
+    return 'quick_links';
+}
+
+function isExamRestrictedDocUser(array $user): bool
+{
+    if (($user['role'] ?? '') === 'super_admin') return false;
+    if (($user['role'] ?? '') !== 'exam_controller') return false;
+    $mods = is_array($user['allowed_modules'] ?? null) ? $user['allowed_modules'] : [];
+    if (in_array('settings', $mods, true) || in_array('categories', $mods, true)) return false;
+    return true;
+}
+
+function canUserManageDocCategoryOrSection(array $user, string $catOrSection, array $cats): bool
+{
+    if (($user['role'] ?? '') === 'super_admin') return true;
+    if (!isExamRestrictedDocUser($user)) return true;
+    if ($catOrSection === 'question_papers' || $catOrSection === 'results') return true;
+    if ($catOrSection === 'quick_links') return false;
+    $sec = resolveDocumentSectionByCategory($catOrSection, $cats);
+    return $sec === 'question_papers' || $sec === 'results';
+}
+
 function researchPatentTypePresets(): array
 {
     return [
@@ -3710,6 +3943,65 @@ function ensureCmsSchemaUpgraded(PDO $pdo): void
                 $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('admissions_iqac_v14_seeded', '1') ON DUPLICATE KEY UPDATE val_json = '1'")->execute();
             }
         } catch (Throwable $ignoredV14) {
+        }
+
+        // Idempotent v15 migration: Dynamic Languages + Document Repository Categories + Exam Question Papers & Results Pages
+        try {
+            $v15Done = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'exam_qp_results_lang_v15_seeded' LIMIT 1")->fetchColumn();
+            if ($v15Done !== '1') {
+                $existingLangsRaw = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'site_languages' LIMIT 1")->fetchColumn();
+                if (!is_string($existingLangsRaw) || trim($existingLangsRaw) === '') {
+                    saveSiteLanguages($pdo, defaultSiteLanguages());
+                }
+
+                $existingDocCatsRaw = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'document_categories' LIMIT 1")->fetchColumn();
+                if (!is_string($existingDocCatsRaw) || trim($existingDocCatsRaw) === '') {
+                    saveDocumentCategoryConfigs($pdo, defaultDocumentCategories());
+                } else {
+                    $curDocCats = json_decode($existingDocCatsRaw, true);
+                    if (is_array($curDocCats)) {
+                        $mergedDocCats = normalizeDocumentCategoriesList(array_merge($curDocCats, array_filter(defaultDocumentCategories(), static fn($d) => $d['section'] !== 'quick_links')));
+                        saveDocumentCategoryConfigs($pdo, $mergedDocCats);
+                    }
+                }
+
+                $examCatId = (int)($pdo->query("SELECT id FROM categories WHERE slug = 'examination' LIMIT 1")->fetchColumn() ?: 0);
+                if ($examCatId > 0) {
+                    $chkSlugV15 = $pdo->prepare('SELECT id FROM pages WHERE slug = ? LIMIT 1');
+                    $insPgV15 = $pdo->prepare("INSERT INTO pages (category_id, slug, title, subtitle, content_html, is_published, is_shareable, show_share_bar, sort_order, updated_at, updated_by, status) VALUES (?, ?, ?, ?, ?, 1, 1, 1, ?, CURDATE(), 'Controller of Examinations', 'published')");
+                    $v15Pages = [
+                        ['question-papers-download', 'Question Papers Download (Previous Year & Model Papers)', 'Autonomous ESE Archive · B.Tech, M.Tech, MBA, MCA & Backlog Sets', '<h2>Autonomous Examination Question Papers Repository</h2><p>Download End-Semester Examination (ESE) question papers, Supplementary / Backlog sets, and Model Question Banks across B.Tech, M.Tech, MBA, and MCA programmes. Managed directly by the Examination Coordinator via file uploads or verified Google Drive links.</p>', 4],
+                        ['examination-results', 'Examination Results & Merit Lists', 'Official Gazette Declarations · Semester, Supplementary, Revaluation & Toppers', '<h2>Official Autonomous Examination Results Portal</h2><p>Access declared semester result gazettes, provisional grade notifications, revaluation outcome sheets, and merit lists published by the Examination Coordinator (CoE).</p>', 5],
+                    ];
+                    foreach ($v15Pages as $vp) {
+                        $chkSlugV15->execute([$vp[0]]);
+                        if (!$chkSlugV15->fetch()) {
+                            $insPgV15->execute([$examCatId, $vp[0], $vp[1], $vp[2], $vp[3], $vp[4]]);
+                        }
+                    }
+                }
+
+                $chkDocV15 = $pdo->prepare('SELECT id FROM documents WHERE title = ? LIMIT 1');
+                $insDocV15 = $pdo->prepare("INSERT INTO documents (title, category, source_type, file_url, file_name, file_size_bytes, mime_type, uploaded_at, uploaded_by, is_quick_link, status) VALUES (?, ?, ?, ?, ?, ?, ?, CURDATE(), 'Dr. M. S. Kumbhar (CoE)', 0, 'published')");
+                $v15Docs = [
+                    ['B.Tech CSE Autonomous End-Semester Question Papers Compendium (Google Drive)', 'B.Tech Autonomous Question Papers', 'external', 'https://drive.google.com/drive/folders/1SVCOER-BTech-CSE-QP-Archive', 'Google Drive Archive', 0, 'text/uri-list'],
+                    ['B.Tech First Year (FY) Engineering ESE Question Paper Set (R-24)', 'B.Tech Autonomous Question Papers', 'upload', 'uploads/UGC-Public-Self-Disclosure-Guidelines.pdf', 'FY-BTech-Autonomous-Question-Papers-R24.pdf', 940000, 'application/pdf'],
+                    ['M.Tech All Specializations Question Bank Archive (Google Drive)', 'M.Tech Question Papers', 'external', 'https://drive.google.com/drive/folders/1SVCOER-MTech-QP-Archive', 'Google Drive Archive', 0, 'text/uri-list'],
+                    ['MBA & MCA Semester I-IV Autonomous Question Paper Archive', 'MBA & MCA Question Papers', 'upload', 'uploads/UGC-Public-Self-Disclosure-Guidelines.pdf', 'MBA-MCA-Autonomous-Question-Bank-2026.pdf', 785000, 'application/pdf'],
+                    ['Winter 2026 B.Tech Autonomous End-Semester Results Gazette (Sem I-VII)', 'B.Tech End-Semester Results', 'upload', 'uploads/UGC-Public-Self-Disclosure-Guidelines.pdf', 'Winter-2026-BTech-Result-Gazette.pdf', 1120000, 'application/pdf'],
+                    ['M.Tech, MBA & MCA Declared Semester Results Portal (Google Drive)', 'M.Tech Examination Results', 'external', 'https://drive.google.com/drive/folders/1SVCOER-PG-Results-Gazette', 'Google Drive Archive', 0, 'text/uri-list'],
+                    ['Supplementary & Revaluation Revised Result Declaration Sheet (Summer 2026)', 'Supplementary & Revaluation Results', 'upload', 'uploads/UGC-Public-Self-Disclosure-Guidelines.pdf', 'Revaluation-Revised-Results-2026.pdf', 510000, 'application/pdf'],
+                ];
+                foreach ($v15Docs as $vd) {
+                    $chkDocV15->execute([$vd[0]]);
+                    if (!$chkDocV15->fetch()) {
+                        $insDocV15->execute($vd);
+                    }
+                }
+
+                $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('exam_qp_results_lang_v15_seeded', '1') ON DUPLICATE KEY UPDATE val_json = '1'")->execute();
+            }
+        } catch (Throwable $ignoredV15) {
         }
 
         // Analytics, SEO, Hit Counter & Security WAF tables + firewall execution

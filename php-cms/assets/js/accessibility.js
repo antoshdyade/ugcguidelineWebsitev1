@@ -29,19 +29,51 @@
   }
   var fontScale = typeof prefs.fontScale === 'number' ? prefs.fontScale : 1;
 
-  function normalizeLang(val) {
-    var s = String(val || '').trim().toLowerCase();
-    return (s === 'hi' || s === 'mr' || s === 'kn' || s === 'ta') ? s : 'en';
-  }
-  var activeLang = normalizeLang(prefs.language);
-
   var SPEECH_LANG_MAP = {
     en: 'en-IN',
     hi: 'hi-IN',
     mr: 'mr-IN',
     kn: 'kn-IN',
     ta: 'ta-IN',
+    gu: 'gu-IN',
+    te: 'te-IN',
+    bn: 'bn-IN',
+    pa: 'pa-IN',
+    ml: 'ml-IN',
+    or: 'or-IN',
+    as: 'as-IN',
+    sa: 'sa-IN',
+    ur: 'ur-IN',
+    fr: 'fr-FR',
+    de: 'de-DE',
+    es: 'es-ES',
+    ja: 'ja-JP',
+    ar: 'ar-SA',
+    'zh-cn': 'zh-CN',
   };
+
+  var ALLOWED_LANGS = { en: true };
+  if (Array.isArray(window.SVCOER_LANGUAGES) && window.SVCOER_LANGUAGES.length > 0) {
+    window.SVCOER_LANGUAGES.forEach(function (item) {
+      if (!item || !item.code) return;
+      var code = String(item.code).trim().toLowerCase();
+      if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/.test(code)) return;
+      if (item.isActive === false && code !== 'en') return;
+      ALLOWED_LANGS[code] = true;
+      if (item.speechLang) SPEECH_LANG_MAP[code] = String(item.speechLang);
+    });
+  } else {
+    ALLOWED_LANGS = { en: true, hi: true, mr: true, kn: true, ta: true };
+  }
+
+  function normalizeLang(val) {
+    var s = String(val || '').trim().toLowerCase();
+    return ALLOWED_LANGS[s] ? s : 'en';
+  }
+  var activeLang = normalizeLang(prefs.language);
+  if (prefs.language && activeLang !== prefs.language) {
+    prefs.language = activeLang;
+  }
 
   var LISTEN_LABELS = {
     en: { listen: 'Listen', stop: 'Stop Audio' },
@@ -299,23 +331,31 @@
   var originalAttrMap = typeof WeakMap === 'function' ? new WeakMap() : null;
   var appliedAttrMap = typeof WeakMap === 'function' ? new WeakMap() : null;
   var TRANSLATABLE_ATTRS = ['placeholder', 'title', 'aria-label'];
-  var i18nCache = { hi: {}, mr: {}, kn: {}, ta: {} };
+  var i18nCache = {};
   try {
     var savedCache = JSON.parse(localStorage.getItem(I18N_CACHE_KEY) || '{}');
-    ['hi', 'mr', 'kn', 'ta'].forEach(function (code) {
-      if (savedCache && savedCache[code] && typeof savedCache[code] === 'object') {
-        i18nCache[code] = savedCache[code];
-      }
-    });
+    if (savedCache && typeof savedCache === 'object') {
+      Object.keys(savedCache).forEach(function (code) {
+        var cleanCode = String(code || '').trim().toLowerCase();
+        if (!cleanCode || cleanCode === 'en') return;
+        if (savedCache[code] && typeof savedCache[code] === 'object') {
+          i18nCache[cleanCode] = savedCache[code];
+        }
+      });
+    }
   } catch (e) {}
 
   function persistI18nCache() {
     try {
-      var trimmed = { hi: {}, mr: {}, kn: {}, ta: {} };
-      ['hi', 'mr', 'kn', 'ta'].forEach(function (code) {
-        var keys = Object.keys(i18nCache[code] || {});
+      var trimmed = {};
+      Object.keys(i18nCache).forEach(function (code) {
+        if (!code || code === 'en') return;
+        var bucket = i18nCache[code] || {};
+        var keys = Object.keys(bucket);
+        if (!keys.length) return;
         if (keys.length > 900) keys = keys.slice(keys.length - 900);
-        keys.forEach(function (k) { trimmed[code][k] = i18nCache[code][k]; });
+        trimmed[code] = {};
+        keys.forEach(function (k) { trimmed[code][k] = bucket[k]; });
       });
       localStorage.setItem(I18N_CACHE_KEY, JSON.stringify(trimmed));
     } catch (e) {}
@@ -490,6 +530,7 @@
           .then(function (resp) { return resp.ok ? resp.json() : null; })
           .then(function (data) {
             if (i18nGen !== gen || !data || !data.translations) return;
+            if (!i18nCache[lang]) i18nCache[lang] = {};
             var changed = false;
             Object.keys(data.translations).forEach(function (src) {
               var dst = data.translations[src];

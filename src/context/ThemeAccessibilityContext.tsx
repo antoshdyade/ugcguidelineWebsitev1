@@ -1,15 +1,18 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { THEME_PALETTES } from '../lib/cmsLogic';
 import {
-  SPEECH_LANG_MAP,
   UI_TRANSLATION_KEYS,
   chunkTextsForTranslation,
+  getSpeechLangForCode,
+  isValidLanguageCode,
   lookupStaticTranslation,
+  normalizeLanguages,
   normalizeSupportedLang,
   shouldTranslateText,
   splitLeadingTrailingWs,
   type SupportedLang,
 } from '../lib/translatorLogic';
+import type { LanguageOption } from '../types/cms';
 
 export type { SupportedLang };
 
@@ -45,23 +48,24 @@ const TRANSLATION_CACHE_KEY = 'svcoer_i18n_cache_v1';
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE', 'SVG', 'SELECT', 'OPTION']);
 const TRANSLATABLE_ATTRS = ['placeholder', 'title', 'aria-label'] as const;
 
-type CachedLangMap = Record<Exclude<SupportedLang, 'en'>, Record<string, string>>;
-
-function emptyTranslationCache(): CachedLangMap {
-  return { hi: {}, mr: {}, kn: {}, ta: {} };
-}
+type CachedLangMap = Record<string, Record<string, string>>;
 
 function loadClientTranslationCache(): CachedLangMap {
-  const base = emptyTranslationCache();
+  const base: CachedLangMap = {};
   try {
     const raw = localStorage.getItem(TRANSLATION_CACHE_KEY);
     if (!raw) return base;
-    const parsed = JSON.parse(raw) as Partial<CachedLangMap>;
-    (['hi', 'mr', 'kn', 'ta'] as const).forEach((code) => {
-      if (parsed && parsed[code] && typeof parsed[code] === 'object') {
-        base[code] = { ...parsed[code] };
-      }
-    });
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (parsed && typeof parsed === 'object') {
+      Object.keys(parsed).forEach((code) => {
+        const cleanCode = code.trim().toLowerCase();
+        if (!isValidLanguageCode(cleanCode) || cleanCode === 'en') return;
+        const bucket = parsed[code];
+        if (bucket && typeof bucket === 'object' && !Array.isArray(bucket)) {
+          base[cleanCode] = { ...(bucket as Record<string, string>) };
+        }
+      });
+    }
   } catch {
     // Ignore storage errors
   }
@@ -70,9 +74,11 @@ function loadClientTranslationCache(): CachedLangMap {
 
 function saveClientTranslationCache(cache: CachedLangMap) {
   try {
-    const pruned = emptyTranslationCache();
-    (['hi', 'mr', 'kn', 'ta'] as const).forEach((code) => {
+    const pruned: CachedLangMap = {};
+    Object.keys(cache).forEach((code) => {
+      if (!isValidLanguageCode(code) || code === 'en') return;
       const entries = Object.entries(cache[code] || {});
+      if (entries.length === 0) return;
       const sliced = entries.length > 900 ? entries.slice(entries.length - 900) : entries;
       pruned[code] = Object.fromEntries(sliced);
     });
@@ -100,12 +106,15 @@ export function ThemeAccessibilityProvider({
   defaultPrimary = '#0F294A',
   defaultSecondary = '#B45309',
   suspendTranslation = false,
+  availableLanguages,
 }: {
   children: React.ReactNode;
   defaultPrimary?: string;
   defaultSecondary?: string;
   suspendTranslation?: boolean;
+  availableLanguages?: LanguageOption[];
 }) {
+  const configuredLanguages = useMemo(() => normalizeLanguages(availableLanguages), [availableLanguages]);
   const [paletteId, setPaletteId] = useState<string>('royal-navy');
   const [primaryColor, setPrimaryColor] = useState<string>(defaultPrimary);
   const [secondaryColor, setSecondaryColor] = useState<string>(defaultSecondary);
@@ -127,9 +136,12 @@ export function ThemeAccessibilityProvider({
   const debounceTimerRef = useRef<number | null>(null);
   const translationGenRef = useRef<number>(0);
 
-  const setLanguage = useCallback((lang: SupportedLang) => {
-    setLanguageState(normalizeSupportedLang(lang));
-  }, []);
+  const setLanguage = useCallback(
+    (lang: SupportedLang) => {
+      setLanguageState(normalizeSupportedLang(lang, configuredLanguages));
+    },
+    [configuredLanguages],
+  );
 
   useEffect(() => {
     try {
@@ -144,12 +156,16 @@ export function ThemeAccessibilityProvider({
         if (typeof parsed.highContrast === 'boolean') setHighContrast(parsed.highContrast);
         if (typeof parsed.dyslexiaFont === 'boolean') setDyslexiaFont(parsed.dyslexiaFont);
         if (typeof parsed.highlightLinks === 'boolean') setHighlightLinks(parsed.highlightLinks);
-        if (parsed.language) setLanguageState(normalizeSupportedLang(parsed.language));
+        if (parsed.language) setLanguageState(normalizeSupportedLang(parsed.language, configuredLanguages));
       }
     } catch {
       // Ignore invalid localStorage
     }
-  }, []);
+  }, [configuredLanguages]);
+
+  useEffect(() => {
+    setLanguageState((prev) => normalizeSupportedLang(prev, configuredLanguages));
+  }, [configuredLanguages]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -463,7 +479,7 @@ export function ThemeAccessibilityProvider({
     if (!textToRead) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(textToRead);
-    utterance.lang = SPEECH_LANG_MAP[language] || 'en-IN';
+    utterance.lang = getSpeechLangForCode(language, configuredLanguages);
     utterance.rate = 0.98;
     utterance.onend = () => setIsSpeaking(false);
     utterance.onerror = () => setIsSpeaking(false);

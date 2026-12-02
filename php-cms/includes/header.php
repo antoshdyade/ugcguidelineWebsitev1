@@ -22,6 +22,7 @@ foreach ($navPagesStmt->fetchAll() as $pg) {
     $pagesByCat[$pg['category_id']][] = $pg;
 }
 $dteDisplay = preg_replace('/^EN-/i', '', (string)($settings['dte_code'] ?? '06220'));
+$siteLanguages = getSiteLanguages($pdo, true);
 $currentScript = basename($_SERVER['PHP_SELF'] ?? 'index.php');
 $resolvedSeo = resolvePhpRouteSeo(
     $seoSettings,
@@ -70,6 +71,7 @@ $resolvedSeo = resolvePhpRouteSeo(
   <link id="svcoer-public-css" rel="stylesheet" href="<?= e(assetUrl('assets/css/style.css')) ?>">
   <script>
     window.SVCOER_BASE_URL = <?= json_encode(getBaseUrl(), JSON_UNESCAPED_SLASHES) ?>;
+    window.SVCOER_LANGUAGES = <?= json_encode($siteLanguages, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
     (function () {
       var fallbackHref = <?= json_encode(baseUrl('admin/asset_proxy.php?f=css'), JSON_UNESCAPED_SLASHES) ?>;
       var proxyImgBase = <?= json_encode(baseUrl('admin/asset_proxy.php?img='), JSON_UNESCAPED_SLASHES) ?>;
@@ -160,11 +162,9 @@ $resolvedSeo = resolvePhpRouteSeo(
         <input id="picker-secondary" class="color-swatch-input" type="color" title="Secondary Theme Color" aria-label="Custom Secondary Color" value="<?= e($settings['secondary_color']) ?>" onchange="svcoerPalette(document.getElementById('picker-primary').value, this.value)">
 
         <select id="lang-switcher" class="a11y-select" data-no-translate="1" aria-label="Language selector" onchange="svcoerLanguage(this.value)">
-          <option value="en">English</option>
-          <option value="hi">हिन्दी</option>
-          <option value="mr">मराठी</option>
-          <option value="kn">ಕನ್ನಡ</option>
-          <option value="ta">தமிழ்</option>
+          <?php foreach ($siteLanguages as $langOpt): ?>
+            <option value="<?= e((string)$langOpt['code']) ?>"><?= e((string)$langOpt['label']) ?></option>
+          <?php endforeach; ?>
         </select>
 
         <?= renderPhpSocialIcons($pdo, 'header') ?>

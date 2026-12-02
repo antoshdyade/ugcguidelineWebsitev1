@@ -19,10 +19,30 @@ if (!is_array($payload)) {
 }
 
 $allowedLangs = ['hi', 'mr', 'kn', 'ta'];
+try {
+    require_once __DIR__ . '/config/db.php';
+    require_once __DIR__ . '/includes/auth.php';
+    if (function_exists('getDB') && function_exists('getSiteLanguages')) {
+        $pdoLang = getDB();
+        $configured = getSiteLanguages($pdoLang, true);
+        $dynamicCodes = [];
+        foreach ($configured as $c) {
+            $code = strtolower(trim((string)($c['code'] ?? '')));
+            if ($code !== '' && $code !== 'en' && preg_match('/^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/', $code)) {
+                $dynamicCodes[] = $code;
+            }
+        }
+        if (!empty($dynamicCodes)) {
+            $allowedLangs = $dynamicCodes;
+        }
+    }
+} catch (Throwable $ignoredDbLang) {
+}
+
 $targetLang = strtolower(trim((string)($payload['targetLang'] ?? 'en')));
 $rawTexts = isset($payload['texts']) && is_array($payload['texts']) ? $payload['texts'] : [];
 
-if (!in_array($targetLang, $allowedLangs, true) || empty($rawTexts)) {
+if ($targetLang === 'en' || !in_array($targetLang, $allowedLangs, true) || empty($rawTexts)) {
     echo json_encode(['targetLang' => $targetLang, 'translations' => new stdClass()]);
     exit;
 }

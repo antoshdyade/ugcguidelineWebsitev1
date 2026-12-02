@@ -9,6 +9,7 @@ import {
 } from '../lib/collegeFeaturesLogic';
 import { useThemeAccessibility } from '../context/ThemeAccessibilityContext';
 import { CmsHtmlContent } from './CmsHtmlContent';
+import { SectionDocumentRepository } from './QuickLinksRepository';
 import { SocialShareBar } from './SocialMediaWidgets';
 import type {
   CampusEvent,
@@ -1136,6 +1137,86 @@ export function PageViewer({
               </div>
             );
           })()}
+
+          {/* Examination Portal Quick Navigation + Question Papers & Results Repositories */}
+          {page.categorySlug === 'examination' && (
+            <div className="mt-8 pt-6 border-t border-stone-200 dark:border-slate-800 space-y-5">
+              <div className="p-4 rounded-xl border border-stone-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--secondary-color)' }}>
+                    Controller of Examinations · Autonomous Examination Cell
+                  </p>
+                  <p className="text-xs text-stone-600 dark:text-slate-300">
+                    Access previous-year question papers, end-semester results, grade cards, and examination schedules published by the Examination Coordinator.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/page/question-papers-download')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                      page.slug === 'question-papers-download'
+                        ? 'text-white'
+                        : 'border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900'
+                    }`}
+                    style={page.slug === 'question-papers-download' ? { backgroundColor: 'var(--primary-color)' } : undefined}
+                  >
+                    Question Papers Download
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/page/examination-results')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                      page.slug === 'examination-results'
+                        ? 'text-white'
+                        : 'border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900'
+                    }`}
+                    style={page.slug === 'examination-results' ? { backgroundColor: 'var(--primary-color)' } : undefined}
+                  >
+                    Examination Results
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/page/results-revaluation')}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  >
+                    Results &amp; Revaluation Rules
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/page/exam-schedules')}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  >
+                    Exam Timetables
+                  </button>
+                </div>
+              </div>
+
+              {(page.slug === 'question-papers-download' || page.slug === 'examination-results') && (
+                <SectionDocumentRepository
+                  embedded
+                  section={page.slug === 'question-papers-download' ? 'question_papers' : 'results'}
+                  eyebrow={
+                    page.slug === 'question-papers-download'
+                      ? 'Examination Cell · Previous Year & Model Question Papers'
+                      : 'Examination Cell · End-Semester Results, Toppers & Merit Lists'
+                  }
+                  heading={
+                    page.slug === 'question-papers-download'
+                      ? 'Question Papers Download Repository'
+                      : 'Published Examination Results & Gazette Repository'
+                  }
+                  description={
+                    page.slug === 'question-papers-download'
+                      ? 'Filter by programme or search by subject code to preview PDFs or open Examination Coordinator Google Drive paper banks.'
+                      : 'Filter by programme or search by semester/branch to preview official result gazettes or open published Google Drive result links.'
+                  }
+                  documents={documents}
+                  documentCategories={settings?.documentCategories}
+                />
+              )}
+            </div>
+          )}
 
           {/* Live Circulars & Events Feed (for Section 5(h)) */}
           {page.slug === 'circulars-notices' && (

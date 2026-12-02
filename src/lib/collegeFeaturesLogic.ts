@@ -3,7 +3,9 @@ import type {
   BlockedIpEntry,
   CmsCategory,
   CmsDatabase,
+  CmsDocument,
   CmsPage,
+  CmsUser,
   Conference,
   ConferenceRegistration,
   ConferenceSubmission,
@@ -11,6 +13,8 @@ import type {
   CreditsPageConfig,
   Department,
   DepartmentSubPage,
+  DocumentCategoryItem,
+  DocumentSectionType,
   EmailDispatchLogEntry,
   EmailPushConfig,
   FeedbackEntry,
@@ -49,8 +53,9 @@ import {
   createSeedHitCounter,
   createSeedVisitorLogs,
 } from './securityAndSeoLogic';
+import { normalizeLanguages } from './translatorLogic';
 
-export const CURRENT_SCHEMA_VERSION = 14;
+export const CURRENT_SCHEMA_VERSION = 15;
 
 export const CONTRIBUTOR_ROLE_PRESETS = [
   'Creator',
@@ -600,7 +605,149 @@ export const DOCUMENT_CATEGORY_PRESETS = [
   'Circulars & Forms',
   'Conference Proceedings',
   'Placement Brochures',
+  'Admissions & Prospectus',
+  'NAAC / AQAR / IQAC',
 ] as const;
+
+export const DEFAULT_DOCUMENT_CATEGORIES: DocumentCategoryItem[] = [
+  { id: 1, name: 'Fee Structure', section: 'quick_links', isActive: true, sortOrder: 1 },
+  { id: 2, name: 'Academic Calendar', section: 'quick_links', isActive: true, sortOrder: 2 },
+  { id: 3, name: 'Syllabus', section: 'quick_links', isActive: true, sortOrder: 3 },
+  { id: 4, name: 'UGC & AICTE Approvals', section: 'quick_links', isActive: true, sortOrder: 4 },
+  { id: 5, name: 'NAAC / NBA / NIRF', section: 'quick_links', isActive: true, sortOrder: 5 },
+  { id: 6, name: 'Annual Reports & Audits', section: 'quick_links', isActive: true, sortOrder: 6 },
+  { id: 7, name: 'Circulars & Forms', section: 'quick_links', isActive: true, sortOrder: 7 },
+  { id: 8, name: 'Conference Proceedings', section: 'quick_links', isActive: true, sortOrder: 8 },
+  { id: 9, name: 'Placement Brochures', section: 'quick_links', isActive: true, sortOrder: 9 },
+  { id: 10, name: 'Admissions & Prospectus', section: 'quick_links', isActive: true, sortOrder: 10 },
+  { id: 11, name: 'NAAC / AQAR / IQAC', section: 'quick_links', isActive: true, sortOrder: 11 },
+  { id: 12, name: 'B.Tech Autonomous Question Papers', section: 'question_papers', isActive: true, sortOrder: 12 },
+  { id: 13, name: 'M.Tech Question Papers', section: 'question_papers', isActive: true, sortOrder: 13 },
+  { id: 14, name: 'MBA & MCA Question Papers', section: 'question_papers', isActive: true, sortOrder: 14 },
+  { id: 15, name: 'Supplementary / Backlog Question Papers', section: 'question_papers', isActive: true, sortOrder: 15 },
+  { id: 16, name: 'Model & Sample Question Banks', section: 'question_papers', isActive: true, sortOrder: 16 },
+  { id: 17, name: 'B.Tech End-Semester Results', section: 'results', isActive: true, sortOrder: 17 },
+  { id: 18, name: 'M.Tech Examination Results', section: 'results', isActive: true, sortOrder: 18 },
+  { id: 19, name: 'MBA & MCA Results', section: 'results', isActive: true, sortOrder: 19 },
+  { id: 20, name: 'Supplementary & Revaluation Results', section: 'results', isActive: true, sortOrder: 20 },
+  { id: 21, name: 'Grade Cards, Toppers & Merit Lists', section: 'results', isActive: true, sortOrder: 21 },
+];
+
+export function normalizeDocumentCategories(input?: DocumentCategoryItem[] | null): DocumentCategoryItem[] {
+  const source = Array.isArray(input) && input.length > 0 ? input : DEFAULT_DOCUMENT_CATEGORIES;
+  const seen = new Set<string>();
+  const out: DocumentCategoryItem[] = [];
+  let maxId = 0;
+
+  for (let i = 0; i < source.length; i++) {
+    const raw = source[i];
+    if (!raw) continue;
+    const name = String(raw.name || '').trim();
+    if (!name) continue;
+    const section: DocumentSectionType =
+      raw.section === 'question_papers' || raw.section === 'results' ? raw.section : 'quick_links';
+    const key = `${section}::${name.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const id = Number.isFinite(Number(raw.id)) && Number(raw.id) > 0 ? Number(raw.id) : ++maxId;
+    if (id > maxId) maxId = id;
+    out.push({
+      id,
+      name,
+      section,
+      isActive: raw.isActive !== false,
+      sortOrder: Number.isFinite(Number(raw.sortOrder)) ? Number(raw.sortOrder) : i + 1,
+    });
+  }
+
+  return out
+    .sort((a, b) => (a.sortOrder ?? a.id) - (b.sortOrder ?? b.id))
+    .map((item, idx) => ({ ...item, sortOrder: idx + 1 }));
+}
+
+export function getDocumentCategoriesForSection(
+  categories: DocumentCategoryItem[] | undefined,
+  section: DocumentSectionType,
+  activeOnly = true,
+): DocumentCategoryItem[] {
+  const list = normalizeDocumentCategories(categories);
+  return list.filter((c) => c.section === section && (!activeOnly || c.isActive));
+}
+
+export function resolveDocumentSection(
+  categoryName: string,
+  categories?: DocumentCategoryItem[],
+): DocumentSectionType {
+  const clean = String(categoryName || '').trim().toLowerCase();
+  const list = normalizeDocumentCategories(categories);
+  const exact = list.find((c) => c.name.trim().toLowerCase() === clean);
+  if (exact) return exact.section;
+  if (/question\s*paper|question\s*bank|model\s*paper|pyq|previous\s*year/i.test(clean)) {
+    return 'question_papers';
+  }
+  if (/result|merit\s*list|grade\s*card|revaluation\s*result|gazette/i.test(clean)) {
+    return 'results';
+  }
+  return 'quick_links';
+}
+
+export function isExamRestrictedDocUser(
+  user?: Pick<CmsUser, 'role' | 'allowedModules'> | null,
+): boolean {
+  if (!user) return false;
+  if (user.role === 'super_admin') return false;
+  if (user.role !== 'exam_controller') return false;
+  const mods = Array.isArray(user.allowedModules) ? user.allowedModules : [];
+  if (mods.includes('settings') || mods.includes('categories')) return false;
+  return true;
+}
+
+export function canUserManageDocumentCategory(
+  user: Pick<CmsUser, 'role' | 'allowedModules' | 'isActive'> | null | undefined,
+  categoryOrSection: string,
+  categories?: DocumentCategoryItem[],
+): boolean {
+  if (!user || !user.isActive) return false;
+  if (user.role === 'super_admin') return true;
+  if (!isExamRestrictedDocUser(user)) return true;
+  if (categoryOrSection === 'question_papers' || categoryOrSection === 'results') return true;
+  if (categoryOrSection === 'quick_links') return false;
+  const sec = resolveDocumentSection(categoryOrSection, categories);
+  return sec === 'question_papers' || sec === 'results';
+}
+
+export function filterSectionDocuments(
+  docs: CmsDocument[],
+  section: DocumentSectionType,
+  categories: DocumentCategoryItem[] | undefined,
+  selectedCategory = 'All',
+  query = '',
+): CmsDocument[] {
+  const q = query.trim().toLowerCase();
+  const activeCatNames = new Set(
+    getDocumentCategoriesForSection(categories, section, true).map((c) => c.name.toLowerCase()),
+  );
+  const inactiveCatNames = new Set(
+    normalizeDocumentCategories(categories)
+      .filter((c) => c.section === section && !c.isActive)
+      .map((c) => c.name.toLowerCase()),
+  );
+
+  return (docs || []).filter((doc) => {
+    const docSection = resolveDocumentSection(doc.category, categories);
+    if (docSection !== section) return false;
+    const catLower = (doc.category || '').trim().toLowerCase();
+    // If an admin explicitly hid this category, respect visibility when browsing section
+    if (inactiveCatNames.has(catLower) && !activeCatNames.has(catLower)) return false;
+    if (selectedCategory && selectedCategory !== 'All' && doc.category !== selectedCategory) return false;
+    if (!q) return true;
+    return (
+      doc.title.toLowerCase().includes(q) ||
+      doc.category.toLowerCase().includes(q) ||
+      doc.fileName.toLowerCase().includes(q)
+    );
+  });
+}
 
 export const EVENT_CATEGORY_PRESETS = [
   'Event',
@@ -1263,13 +1410,36 @@ export function migrateDatabaseInPlace(
     headerConfig: normalizeHeaderConfig(existing.settings?.headerConfig || seed.settings.headerConfig),
     footerConfig: normalizeFooterConfig(existing.settings?.footerConfig || seed.settings.footerConfig),
     creditsPage: normalizeCreditsPageConfig(existing.settings?.creditsPage || seed.settings.creditsPage),
+    languages: normalizeLanguages(existing.settings?.languages || seed.settings.languages),
+    documentCategories: (() => {
+      const base = normalizeDocumentCategories(
+        existing.settings?.documentCategories || seed.settings.documentCategories,
+      );
+      if (currentVersion < 15) {
+        const keys = new Set(base.map((c) => `${c.section}::${c.name.toLowerCase()}`));
+        let nextId = Math.max(0, ...base.map((c) => c.id)) + 1;
+        for (const def of DEFAULT_DOCUMENT_CATEGORIES) {
+          if (def.section === 'question_papers' || def.section === 'results') {
+            const k = `${def.section}::${def.name.toLowerCase()}`;
+            if (!keys.has(k)) {
+              base.push({ ...def, id: nextId++, sortOrder: base.length + 1 });
+              keys.add(k);
+              upgraded = true;
+            }
+          }
+        }
+      }
+      return base;
+    })(),
   };
   if (
     !existing.settings?.socialMediaLinks ||
     !existing.settings?.socialSharing ||
     !existing.settings?.headerConfig ||
     !existing.settings?.footerConfig ||
-    !existing.settings?.creditsPage
+    !existing.settings?.creditsPage ||
+    !existing.settings?.languages ||
+    !existing.settings?.documentCategories
   ) {
     upgraded = true;
   }
@@ -1442,6 +1612,27 @@ export function migrateDatabaseInPlace(
     }
   }
 
+  if (currentVersion < 15) {
+    const existingSlugsV15 = new Set(normalizedPages.map((p) => p.slug));
+    let nextPageIdV15 = Math.max(1000, ...normalizedPages.map((p) => p.id)) + 1;
+    for (const seedPg of seed.pages.filter(
+      (p) => p.slug === 'question-papers-download' || p.slug === 'examination-results',
+    )) {
+      if (!existingSlugsV15.has(seedPg.slug)) {
+        const pgShareable = seedPg.isShareable ?? seedPg.showShareBar ?? true;
+        normalizedPages.push({
+          ...structuredClone(seedPg),
+          id: normalizedPages.some((p) => p.id === seedPg.id) ? nextPageIdV15++ : seedPg.id,
+          showShareBar: seedPg.showShareBar ?? pgShareable,
+          isShareable: pgShareable,
+          status: seedPg.status || 'published',
+        });
+        existingSlugsV15.add(seedPg.slug);
+        upgraded = true;
+      }
+    }
+  }
+
   let normalizedDepts: Department[] = (Array.isArray(existing.departments) ? existing.departments : seed.departments).map((d, idx) => ({
     ...d,
     isPublished: d.isPublished ?? true,
@@ -1566,6 +1757,22 @@ export function migrateDatabaseInPlace(
     for (const sd of seed.documents.filter((d) => d.category === 'Admissions & Prospectus' || d.category === 'NAAC / AQAR / IQAC')) {
       if (!existingDocNames.has(sd.fileName.toLowerCase())) {
         mergedDocuments.push({ ...structuredClone(sd), id: nextDocId++ });
+        upgraded = true;
+      }
+    }
+  }
+
+  if (currentVersion < 15) {
+    const existingDocNames = new Set(mergedDocuments.map((d) => `${d.title.toLowerCase()}::${d.fileName.toLowerCase()}`));
+    let nextDocId = Math.max(1, ...mergedDocuments.map((d) => d.id), 0) + 1;
+    for (const sd of seed.documents.filter((d) => {
+      const sec = resolveDocumentSection(d.category, mergedSettings.documentCategories);
+      return sec === 'question_papers' || sec === 'results';
+    })) {
+      const k = `${sd.title.toLowerCase()}::${sd.fileName.toLowerCase()}`;
+      if (!existingDocNames.has(k)) {
+        mergedDocuments.push({ ...structuredClone(sd), id: nextDocId++ });
+        existingDocNames.add(k);
         upgraded = true;
       }
     }

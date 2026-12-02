@@ -481,6 +481,27 @@ export interface SiteSettings {
   portalMenuItems?: HeaderPortalMenuItem[];
   grievancePortal?: GrievancePortalConfig;
   intakePrograms?: SanctionedIntakeProgram[];
+  languages?: LanguageOption[];
+  documentCategories?: DocumentCategoryItem[];
+}
+
+export interface LanguageOption {
+  code: string;
+  label: string;
+  englishName?: string;
+  speechLang: string;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export type DocumentSectionType = 'quick_links' | 'question_papers' | 'results';
+
+export interface DocumentCategoryItem {
+  id: number;
+  name: string;
+  section: DocumentSectionType;
+  isActive: boolean;
+  sortOrder: number;
 }
 
 export type SocialPlatformKey =

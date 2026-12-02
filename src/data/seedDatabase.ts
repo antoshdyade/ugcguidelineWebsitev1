@@ -3,6 +3,7 @@ import type { CmsDatabase } from '../types/cms';
 import {
   CURRENT_SCHEMA_VERSION,
   DEFAULT_CREDITS_PAGE_CONFIG,
+  DEFAULT_DOCUMENT_CATEGORIES,
   DEFAULT_EMAIL_PUSH_CONFIG,
   DEFAULT_FEEDBACK_SECTIONS,
   DEFAULT_FOOTER_CONFIG,
@@ -14,6 +15,7 @@ import {
   DEFAULT_SOCIAL_SHARING_CONFIG,
   DEFAULT_TENDER_PORTAL_CONFIG,
 } from '../lib/collegeFeaturesLogic';
+import { DEFAULT_LANGUAGES } from '../lib/translatorLogic';
 import { buildCustomSliderHtml, buildPhotoProfileCardHtml, buildSinglePhotoProfileCardInnerHtml } from '../lib/editorBlocks';
 import {
   DEFAULT_SECURITY_CONFIG,
@@ -1037,6 +1039,44 @@ export function createSeedDatabase(): CmsDatabase {
         updatedBy: 'Content Editor',
       },
       {
+        id: 907,
+        categorySlug: 'examination',
+        slug: 'question-papers-download',
+        title: 'Question Papers Download (Previous Year & Model Papers)',
+        subtitle: 'Autonomous ESE Archive · B.Tech, M.Tech, MBA, MCA & Backlog Question Bank',
+        contentHtml: `
+          <h2>Autonomous Examination Question Papers Repository</h2>
+          <p>Download End-Semester Examination (ESE) question papers, Supplementary / Backlog sets, and Model Question Banks across B.Tech, M.Tech, MBA, and MCA programmes. Managed directly by the Examination Coordinator via file uploads or verified Google Drive archives.</p>
+          <ul>
+            <li><strong>Course Coverage:</strong> R-24 NEP 2020 &amp; R-20 Autonomous Syllabi across CSE, E&amp;TC, Mechanical, Civil, Electrical, ECS, MBA, and MCA.</li>
+            <li><strong>Direct PDF Preview &amp; Drive Links:</strong> Filter by degree category or search by subject title/code in the repository below.</li>
+          </ul>
+        `,
+        isPublished: true,
+        sortOrder: 4,
+        updatedAt: '2026-11-18',
+        updatedBy: 'Controller of Examinations',
+      },
+      {
+        id: 908,
+        categorySlug: 'examination',
+        slug: 'examination-results',
+        title: 'Examination Results & Merit Lists',
+        subtitle: 'Official Gazette Declarations · End-Semester, Supplementary, Revaluation & Toppers',
+        contentHtml: `
+          <h2>Official Autonomous Examination Results Portal</h2>
+          <p>Access declared semester result gazettes, provisional grade notifications, revaluation outcome sheets, and university/autonomous merit lists. Results are published within 15 working days of examination conclusion by the Examination Coordinator (CoE).</p>
+          <ul>
+            <li><strong>Verification Note:</strong> Digital marksheets are synchronized concurrently with DigiLocker NAD &amp; Academic Bank of Credits (ABC).</li>
+            <li><strong>Photocopy &amp; Revaluation:</strong> For answer-script inspection rules, visit <a href="/page/results-revaluation">Results, Photocopy &amp; Revaluation Grievances</a>.</li>
+          </ul>
+        `,
+        isPublished: true,
+        sortOrder: 5,
+        updatedAt: '2026-11-18',
+        updatedBy: 'Controller of Examinations',
+      },
+      {
         id: 904,
         categorySlug: 'examination',
         slug: 'results-revaluation',
@@ -1052,7 +1092,7 @@ export function createSeedDatabase(): CmsDatabase {
           </ul>
         `,
         isPublished: true,
-        sortOrder: 4,
+        sortOrder: 6,
         updatedAt: '2026-10-28',
         updatedBy: 'IQAC Officer',
       },
@@ -1068,7 +1108,7 @@ export function createSeedDatabase(): CmsDatabase {
           <p><strong>Employer / Background Verification:</strong> External agencies and universities seeking authenticity verification of SVCOER transcripts or provisional degrees may email <strong>coe@svcoer.edu.in</strong> with scanned certificate copies.</p>
         `,
         isPublished: true,
-        sortOrder: 5,
+        sortOrder: 7,
         updatedAt: '2026-10-12',
         updatedBy: 'IQAC Officer',
       },
@@ -1083,7 +1123,7 @@ export function createSeedDatabase(): CmsDatabase {
           <p>Official sealed transcripts for higher studies (MS/MBA/Ph.D.), migration certificates, CGPA-to-Percentage conversion certificates (formula: <code>Percentage = (CGPA - 0.75) × 10</code> or as per University ordinance), and duplicate grade cards are processed within 5 working days through the Examination Cell window.</p>
         `,
         isPublished: true,
-        sortOrder: 6,
+        sortOrder: 8,
         updatedAt: '2026-10-08',
         updatedBy: 'Content Editor',
       },
@@ -3378,6 +3418,97 @@ export function createSeedDatabase(): CmsDatabase {
         uploadedBy: 'IQAC Officer',
         isQuickLink: true,
       },
+      {
+        id: 14,
+        title: 'B.Tech CSE Autonomous End-Semester Question Papers Compendium (Summer & Winter)',
+        category: 'B.Tech Autonomous Question Papers',
+        fileUrl: 'https://drive.google.com/drive/folders/1SVCOER-BTech-CSE-QP-Archive',
+        fileName: 'drive.google.com/folders/1SVCOER-BTech-CSE-QP-Archive',
+        fileSizeBytes: 0,
+        mimeType: 'text/uri-list',
+        sourceType: 'external',
+        uploadedAt: '2026-11-15',
+        uploadedBy: 'Dr. M. S. Kumbhar (CoE)',
+        isQuickLink: false,
+      },
+      {
+        id: 15,
+        title: 'B.Tech First Year (FY) Engineering Physics, Calculus & C Programming ESE Question Paper Set',
+        category: 'B.Tech Autonomous Question Papers',
+        fileUrl: UGC_PDF_URL,
+        fileName: 'FY-BTech-Autonomous-Question-Papers-R24.pdf',
+        fileSizeBytes: 940000,
+        mimeType: 'application/pdf',
+        sourceType: 'upload',
+        uploadedAt: '2026-11-12',
+        uploadedBy: 'Dr. M. S. Kumbhar (CoE)',
+        isQuickLink: false,
+      },
+      {
+        id: 16,
+        title: 'M.Tech All Specializations (CSE, Design, E&TC, Structural, Electrical) Question Bank',
+        category: 'M.Tech Question Papers',
+        fileUrl: 'https://drive.google.com/drive/folders/1SVCOER-MTech-QP-Archive',
+        fileName: 'drive.google.com/folders/1SVCOER-MTech-QP-Archive',
+        fileSizeBytes: 0,
+        mimeType: 'text/uri-list',
+        sourceType: 'external',
+        uploadedAt: '2026-11-10',
+        uploadedBy: 'Dr. M. S. Kumbhar (CoE)',
+        isQuickLink: false,
+      },
+      {
+        id: 17,
+        title: 'MBA & MCA Semester I–IV Autonomous Question Paper & Case Study Archive',
+        category: 'MBA & MCA Question Papers',
+        fileUrl: UGC_PDF_URL,
+        fileName: 'MBA-MCA-Autonomous-Question-Bank-2026.pdf',
+        fileSizeBytes: 785000,
+        mimeType: 'application/pdf',
+        sourceType: 'upload',
+        uploadedAt: '2026-11-08',
+        uploadedBy: 'Dr. M. S. Kumbhar (CoE)',
+        isQuickLink: false,
+      },
+      {
+        id: 18,
+        title: 'Winter 2026 B.Tech Autonomous End-Semester Results Gazette (Sem I–VII)',
+        category: 'B.Tech End-Semester Results',
+        fileUrl: UGC_PDF_URL,
+        fileName: 'Winter-2026-BTech-Result-Gazette.pdf',
+        fileSizeBytes: 1120000,
+        mimeType: 'application/pdf',
+        sourceType: 'upload',
+        uploadedAt: '2026-11-18',
+        uploadedBy: 'Dr. M. S. Kumbhar (CoE)',
+        isQuickLink: false,
+      },
+      {
+        id: 19,
+        title: 'M.Tech, MBA & MCA Declared Semester Results & Grade Verification Portal (Google Drive)',
+        category: 'M.Tech Examination Results',
+        fileUrl: 'https://drive.google.com/drive/folders/1SVCOER-PG-Results-Gazette',
+        fileName: 'drive.google.com/folders/1SVCOER-PG-Results-Gazette',
+        fileSizeBytes: 0,
+        mimeType: 'text/uri-list',
+        sourceType: 'external',
+        uploadedAt: '2026-11-16',
+        uploadedBy: 'Dr. M. S. Kumbhar (CoE)',
+        isQuickLink: false,
+      },
+      {
+        id: 20,
+        title: 'Supplementary & Revaluation Revised Result Declaration Sheet (Summer 2026)',
+        category: 'Supplementary & Revaluation Results',
+        fileUrl: UGC_PDF_URL,
+        fileName: 'Revaluation-Revised-Results-2026.pdf',
+        fileSizeBytes: 510000,
+        mimeType: 'application/pdf',
+        sourceType: 'upload',
+        uploadedAt: '2026-11-14',
+        uploadedBy: 'Dr. M. S. Kumbhar (CoE)',
+        isQuickLink: false,
+      },
     ],
 
     gallery: [
@@ -3760,6 +3891,8 @@ export function createSeedDatabase(): CmsDatabase {
       portalMenuItems: structuredClone(DEFAULT_PORTAL_MENU_ITEMS),
       grievancePortal: structuredClone(DEFAULT_GRIEVANCE_PORTAL_CONFIG),
       intakePrograms: structuredClone(DEFAULT_INTAKE_PROGRAMS),
+      languages: structuredClone(DEFAULT_LANGUAGES),
+      documentCategories: structuredClone(DEFAULT_DOCUMENT_CATEGORIES),
     },
     alumni: createSeedAlumniData(),
     conferences: [

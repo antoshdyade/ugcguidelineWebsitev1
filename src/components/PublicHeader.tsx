@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { sortByOrder, THEME_PALETTES } from '../lib/cmsLogic';
 import { isRecordPublished, normalizeHeaderConfig, partitionHeaderMenus } from '../lib/collegeFeaturesLogic';
+import { normalizeLanguages } from '../lib/translatorLogic';
 import { useThemeAccessibility, type SupportedLang } from '../context/ThemeAccessibilityContext';
 import { SocialIconLinks } from './SocialMediaWidgets';
 import type { CmsCategory, CmsPage, Department, SearchResultItem, SiteSettings } from '../types/cms';
@@ -339,11 +340,13 @@ export function PublicHeader({
                 onChange={(e) => setLanguage(e.target.value as SupportedLang)}
                 className="bg-transparent text-white text-xs focus:outline-none cursor-pointer"
               >
-                <option value="en" className="text-slate-900">English</option>
-                <option value="hi" className="text-slate-900">हिन्दी</option>
-                <option value="mr" className="text-slate-900">मराठी</option>
-                <option value="kn" className="text-slate-900">ಕನ್ನಡ</option>
-                <option value="ta" className="text-slate-900">தமிழ்</option>
+                {normalizeLanguages(settings.languages)
+                  .filter((item) => item.isActive)
+                  .map((item) => (
+                    <option key={item.code} value={item.code} className="text-slate-900">
+                      {item.label}
+                    </option>
+                  ))}
               </select>
             </label>
 

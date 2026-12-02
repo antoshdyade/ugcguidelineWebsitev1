@@ -59,14 +59,23 @@ import {
   DESIGN_PRESETS,
   DOCUMENT_CATEGORY_PRESETS,
   EVENT_CATEGORY_PRESETS,
+  getDocumentCategoriesForSection,
+  isExamRestrictedDocUser,
   normalizeCreditsPageConfig,
+  normalizeDocumentCategories,
   normalizeFooterConfig,
   normalizeHeaderConfig,
   normalizeSocialSharingConfig,
   partitionHeaderMenus,
+  resolveDocumentSection,
   SOCIAL_PLATFORM_PRESETS,
   TELEPHONE_SECTION_PRESETS,
 } from '../lib/collegeFeaturesLogic';
+import {
+  isValidLanguageCode,
+  LANGUAGE_PRESET_CATALOG,
+  normalizeLanguages,
+} from '../lib/translatorLogic';
 import { SocialPlatformSvg } from './SocialMediaWidgets';
 import {
   getUploadSizeLimitBytes,
@@ -108,6 +117,8 @@ import type {
   DepartmentSubPagePhoto,
   DepartmentSubPageType,
   DocumentCategory,
+  DocumentCategoryItem,
+  DocumentSectionType,
   EmailDispatchLogEntry,
   EmailPushConfig,
   FacilitiesData,
@@ -121,6 +132,7 @@ import type {
   HeroSlide,
   HitCounterStats,
   HomeComponentPlacement,
+  LanguageOption,
   LeadershipProfile,
   MenuPlacementLocation,
   PendingContentRevision,
@@ -389,7 +401,12 @@ export function AdminDashboard({
   const [pageShowShareBar, setPageShowShareBar] = useState(true);
   const [pageMetaDescription, setPageMetaDescription] = useState('');
   const [homepageMode, setHomepageMode] = useState<'sliders' | 'sections' | 'components'>('sliders');
-  const [settingsSection, setSettingsSection] = useState<'identity' | 'sections' | 'header_footer' | 'credits' | 'metrics' | 'design' | 'social'>('identity');
+  const [settingsSection, setSettingsSection] = useState<'identity' | 'sections' | 'header_footer' | 'credits' | 'languages' | 'metrics' | 'design' | 'social'>('identity');
+  const [newLangPreset, setNewLangPreset] = useState('gu');
+  const [newLangCode, setNewLangCode] = useState('gu');
+  const [newLangLabel, setNewLangLabel] = useState('ગુજરાતી');
+  const [newLangEnglish, setNewLangEnglish] = useState('Gujarati');
+  const [newLangSpeech, setNewLangSpeech] = useState('gu-IN');
 
   // Social Media Icon Addition & Direct Broadcast Composer state
   const [newSocialPlatform, setNewSocialPlatform] = useState<string>('instagram');
@@ -528,13 +545,19 @@ export function AdminDashboard({
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoCaption, setPhotoCaption] = useState('');
 
-  // Document Upload & External URL state
+  // Document Upload, External Link & Section Category Manager state
   const [docTitle, setDocTitle] = useState('');
   const [docCategory, setDocCategory] = useState<DocumentCategory>('Circulars & Forms');
   const [docSourceType, setDocSourceType] = useState<'upload' | 'external'>('upload');
   const [docFile, setDocFile] = useState<File | null>(null);
   const [docExternalUrl, setDocExternalUrl] = useState('');
   const [docQuickLink, setDocQuickLink] = useState(true);
+  const [docSectionFilter, setDocSectionFilter] = useState<'all' | DocumentSectionType>('all');
+  const [showDocCatManager, setShowDocCatManager] = useState(false);
+  const [newDocCatName, setNewDocCatName] = useState('');
+  const [newDocCatSection, setNewDocCatSection] = useState<DocumentSectionType>('question_papers');
+  const [editingDocCatId, setEditingDocCatId] = useState<number | null>(null);
+  const [editingDocCatName, setEditingDocCatName] = useState('');
 
   // Telephone Directory state
   const [dirSection, setDirSection] = useState('');
@@ -1029,7 +1052,12 @@ export function AdminDashboard({
     { id: 'grievances', label: 'Grievance, Feedback & Mail', icon: <ShieldAlert className="w-4 h-4" />, allowed: canGrievances },
     { id: 'alumni', label: 'Alumni Network & Jobs', icon: <GraduationCap className="w-4 h-4" />, allowed: canAlumni },
     { id: 'gallery', label: 'Picture Gallery', icon: <ImageIcon className="w-4 h-4" />, allowed: canGallery },
-    { id: 'documents', label: 'Document Repository', icon: <FolderOpen className="w-4 h-4" />, allowed: canDocs },
+    {
+      id: 'documents',
+      label: isExamRestrictedDocUser(user) ? 'Exam Papers & Results' : 'Docs, Exam Papers & Results',
+      icon: <FolderOpen className="w-4 h-4" />,
+      allowed: canDocs,
+    },
     { id: 'directory', label: 'Telephone Directory', icon: <Phone className="w-4 h-4" />, allowed: canDirectory },
     { id: 'seo', label: 'SEO Studio & Hit Counter', icon: <Search className="w-4 h-4" />, allowed: canSeo },
     { id: 'analytics', label: 'Log Analyzer & Security Shield', icon: <Activity className="w-4 h-4" />, allowed: canAnalytics },
@@ -6007,253 +6035,642 @@ export function AdminDashboard({
           </div>
         )}
 
-        {/* 7. DOCUMENTS & MEDIA UPLOAD OR EXTERNAL LINK MANAGER */}
-        {activeTab === 'documents' && canDocs && state && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                try {
-                  if (docSourceType === 'external') {
-                    const urlCheck = validateExternalDocumentUrl(docExternalUrl);
-                    if (!urlCheck.valid) {
-                      notify('err', urlCheck.reason || 'Provide a valid Google Drive or https:// document URL.');
-                      return;
-                    }
-                    const res = await adminFetch<AdminMutateResult>('/api/admin/documents', 'POST', {
-                      title: docTitle,
-                      category: docCategory,
-                      sourceType: 'external',
-                      externalUrl: docExternalUrl.trim(),
-                      isQuickLink: docQuickLink,
-                    });
-                    setDocTitle('');
-                    setDocExternalUrl('');
-                    notify(
-                      'ok',
-                      res?.queuedForApproval && res?.message
-                        ? res.message
-                        : 'External document link published to Repository.',
-                    );
-                    return;
-                  }
+        {/* 7. DOCUMENTS, EXAM QUESTION PAPERS, RESULTS & REPOSITORY CATEGORIES */}
+        {activeTab === 'documents' && canDocs && state && (() => {
+          const examRestricted = isExamRestrictedDocUser(user);
+          const allDocCats = normalizeDocumentCategories(activeSettings?.documentCategories);
+          const allowedSections: DocumentSectionType[] = examRestricted
+            ? ['question_papers', 'results']
+            : ['quick_links', 'question_papers', 'results'];
+          const effectiveSectionFilter: 'all' | DocumentSectionType =
+            examRestricted && (docSectionFilter === 'all' || docSectionFilter === 'quick_links')
+              ? 'question_papers'
+              : docSectionFilter;
+          const permittedCats = allDocCats.filter((c) => allowedSections.includes(c.section));
+          const sectionCats =
+            effectiveSectionFilter === 'all'
+              ? permittedCats
+              : permittedCats.filter((c) => c.section === effectiveSectionFilter);
+          const activePermittedCatNames = (
+            effectiveSectionFilter !== 'all'
+              ? getDocumentCategoriesForSection(allDocCats, effectiveSectionFilter, true)
+              : permittedCats.filter((c) => c.isActive)
+          ).map((c) => c.name);
+          const fallbackCategory =
+            activePermittedCatNames[0] ||
+            (examRestricted ? 'B.Tech Autonomous Question Papers' : DOCUMENT_CATEGORY_PRESETS[0]);
+          const currentSecOfDocCat = resolveDocumentSection(docCategory, allDocCats);
+          const effectiveDocCategory =
+            !allowedSections.includes(currentSecOfDocCat) ||
+            (effectiveSectionFilter !== 'all' &&
+              currentSecOfDocCat !== effectiveSectionFilter &&
+              !activePermittedCatNames.includes(docCategory))
+              ? fallbackCategory
+              : docCategory;
 
-                  const fileName = docFile ? docFile.name : `${docTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`;
-                  const mimeType = docFile ? docFile.type || 'application/pdf' : 'application/pdf';
-                  const fileSizeBytes = docFile ? docFile.size : 245760;
+          const orderedDocs = sortByOrder(state.documents);
+          const visibleDocs = orderedDocs.filter((d) => {
+            const sec = resolveDocumentSection(d.category, allDocCats);
+            if (!allowedSections.includes(sec)) return false;
+            if (effectiveSectionFilter !== 'all' && sec !== effectiveSectionFilter) return false;
+            return true;
+          });
 
-                  const docLimitBytes = getUploadSizeLimitBytes(
-                    activeSettings,
-                    isImageFileMeta(fileName, mimeType) ? 'photo' : 'document',
-                  );
-                  const check = validateUploadMeta(fileName, mimeType, fileSizeBytes, docLimitBytes);
-                  if (!check.valid) {
-                    notify('err', check.reason || 'File blocked by security policy.');
-                    return;
-                  }
+          const sectionLabel = (sec: DocumentSectionType) =>
+            sec === 'question_papers'
+              ? 'Question Papers'
+              : sec === 'results'
+                ? 'Examination Results'
+                : 'Quick Links';
 
-                  let base64Content: string | undefined;
-                  if (docFile) {
-                    base64Content = await new Promise<string>((resolve) => {
-                      const reader = new FileReader();
-                      reader.onload = () => resolve(String(reader.result || ''));
-                      reader.readAsDataURL(docFile);
-                    });
-                  }
+          const swapVisibleDocs = async (docId: number, direction: -1 | 1) => {
+            const visIdx = visibleDocs.findIndex((d) => d.id === docId);
+            const targetVisIdx = visIdx + direction;
+            if (visIdx < 0 || targetVisIdx < 0 || targetVisIdx >= visibleDocs.length) return;
+            const otherDocId = visibleDocs[targetVisIdx].id;
+            const fullIds = orderedDocs.map((d) => d.id);
+            const aIdx = fullIds.indexOf(docId);
+            const bIdx = fullIds.indexOf(otherDocId);
+            if (aIdx < 0 || bIdx < 0) return;
+            [fullIds[aIdx], fullIds[bIdx]] = [fullIds[bIdx], fullIds[aIdx]];
+            try {
+              await adminFetch('/api/admin/documents/reorder', 'PUT', { orderedIds: fullIds });
+              notify('ok', 'Reordered documents.');
+            } catch (err) {
+              notify('err', (err as Error).message);
+            }
+          };
 
-                  const res = await adminFetch<AdminMutateResult>('/api/admin/documents', 'POST', {
-                    title: docTitle,
-                    category: docCategory,
-                    sourceType: 'upload',
-                    fileName,
-                    mimeType,
-                    fileSizeBytes,
-                    base64Content,
-                    isQuickLink: docQuickLink,
-                  });
-                  setDocTitle('');
-                  setDocFile(null);
-                  notify(
-                    'ok',
-                    res?.queuedForApproval && res?.message
-                      ? res.message
-                      : 'Document uploaded and published to Repository.',
-                  );
-                } catch (err) {
-                  notify('err', (err as Error).message);
-                }
-              }}
-              className="lg:col-span-5 rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4"
-            >
-              <h2 className="text-base font-bold">Publish Statutory Document / Circular</h2>
-              <div className="inline-flex rounded-lg border border-stone-300 dark:border-slate-700 overflow-hidden bg-stone-50 dark:bg-slate-800 w-full">
-                <button
-                  type="button"
-                  onClick={() => setDocSourceType('upload')}
-                  className={`flex-1 py-1.5 text-xs font-semibold ${
-                    docSourceType === 'upload' ? 'text-white' : 'text-stone-700 dark:text-slate-300'
-                  }`}
-                  style={docSourceType === 'upload' ? { backgroundColor: 'var(--primary-color)' } : undefined}
-                >
-                  Upload Local File
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDocSourceType('external')}
-                  className={`flex-1 py-1.5 text-xs font-semibold ${
-                    docSourceType === 'external' ? 'text-white' : 'text-stone-700 dark:text-slate-300'
-                  }`}
-                  style={docSourceType === 'external' ? { backgroundColor: 'var(--primary-color)' } : undefined}
-                >
-                  External Link (Google Drive / URL)
-                </button>
-              </div>
-              <p className="text-xs text-stone-500 dark:text-slate-400">
-                {docSourceType === 'upload'
-                  ? 'Strict MIME verification active: PDF, JPG, PNG, DOCX, XLSX only. Executables (.php, .exe, .sh) are rejected.'
-                  : 'Link directly to a Google Drive, OneDrive, University portal, or Institutional CDN PDF (https://).'}
-              </p>
-              <div>
-                <label className="block text-xs font-semibold mb-1">Document Title</label>
-                <input
-                  type="text"
-                  required
-                  value={docTitle}
-                  onChange={(e) => setDocTitle(e.target.value)}
-                  placeholder="e.g. NIRF Engineering Data 2026"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
-                />
-              </div>
-              <CustomSelectInput
-                label="Repository Category"
-                required
-                value={docCategory}
-                onChange={(val) => setDocCategory(val as DocumentCategory)}
-                options={[...DOCUMENT_CATEGORY_PRESETS]}
-                customPlaceholder="Enter custom repository category..."
-              />
-              {docSourceType === 'upload' ? (
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="block text-xs font-semibold">Select PDF / Document File</label>
-                    <span className="text-[10px] font-semibold text-stone-500 dark:text-slate-400">
-                      Max Document: {maxDocumentMb} MB · Max Photo: {maxPhotoMb} MB
-                    </span>
+          const swapDocCategory = async (catItem: DocumentCategoryItem, direction: -1 | 1) => {
+            const targetIdx = sectionCats.findIndex((c) => c.id === catItem.id);
+            const otherIdx = targetIdx + direction;
+            if (targetIdx < 0 || otherIdx < 0 || otherIdx >= sectionCats.length) return;
+            const otherCat = sectionCats[otherIdx];
+            const fullIds = allDocCats.map((c) => c.id);
+            const aIdx = fullIds.indexOf(catItem.id);
+            const bIdx = fullIds.indexOf(otherCat.id);
+            if (aIdx < 0 || bIdx < 0) return;
+            [fullIds[aIdx], fullIds[bIdx]] = [fullIds[bIdx], fullIds[aIdx]];
+            try {
+              await adminFetch('/api/admin/document-categories/reorder', 'PUT', { orderedIds: fullIds });
+              notify('ok', 'Category order updated.');
+            } catch (err) {
+              notify('err', (err as Error).message);
+            }
+          };
+
+          return (
+            <div className="space-y-5">
+              {examRestricted && (
+                <div className="p-3.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 text-xs text-amber-950 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <strong className="block text-sm">Examination Coordinator Scope Active</strong>
+                    You have dedicated Role-Based Access to manage <strong>Question Papers Download</strong> and{' '}
+                    <strong>Examination Results</strong> (file uploads, Google Drive links, and programme categories).
                   </div>
-                  <input
-                    type="file"
-                    accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0] || null;
-                      if (f) {
-                        const isImg = isImageFileMeta(f.name, f.type);
-                        const limBytes = getUploadSizeLimitBytes(activeSettings, isImg ? 'photo' : 'document');
-                        const limMb = isImg ? maxPhotoMb : maxDocumentMb;
-                        if (f.size > limBytes) {
-                          notify(
-                            'err',
-                            `${f.name} (${formatBytes(f.size)}) exceeds the configured Max ${isImg ? 'Photo' : 'Document'} limit of ${limMb} MB.`,
-                          );
-                          e.target.value = '';
-                          setDocFile(null);
-                          return;
-                        }
-                      }
-                      setDocFile(f);
-                    }}
-                    className="w-full text-xs text-stone-600 dark:text-slate-300"
-                  />
-                </div>
-              ) : (
-                <div>
-                  <label className="block text-xs font-semibold mb-1">External Download URL (Google Drive / Portal)</label>
-                  <input
-                    type="url"
-                    required
-                    value={docExternalUrl}
-                    onChange={(e) => setDocExternalUrl(e.target.value)}
-                    placeholder="https://drive.google.com/file/d/..."
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  />
                 </div>
               )}
-              <label className="inline-flex items-center gap-2 text-xs">
-                <input
-                  type="checkbox"
-                  checked={docQuickLink}
-                  onChange={(e) => setDocQuickLink(e.target.checked)}
-                />
-                <span>Feature in Quick Links Repository</span>
-              </label>
-              <button
-                type="submit"
-                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-sm font-semibold text-white"
-                style={{ backgroundColor: 'var(--primary-color)' }}
-              >
-                <Upload className="w-4 h-4" />
-                <span>{docSourceType === 'external' ? 'Publish External Link' : 'Upload & Publish'}</span>
-              </button>
-            </form>
 
-            <div className="lg:col-span-7 rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-stone-200 dark:border-slate-800 font-bold text-sm">
-                Published Documents ({state.documents.length})
+              {/* Section Tabs + Category Manager Toggle */}
+              <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {!examRestricted && (
+                    <button
+                      type="button"
+                      onClick={() => setDocSectionFilter('all')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                        effectiveSectionFilter === 'all'
+                          ? 'text-white'
+                          : 'bg-stone-100 dark:bg-slate-800 text-stone-700 dark:text-slate-300'
+                      }`}
+                      style={effectiveSectionFilter === 'all' ? { backgroundColor: 'var(--primary-color)' } : undefined}
+                    >
+                      All Sections ({orderedDocs.length})
+                    </button>
+                  )}
+                  {allowedSections.map((sec) => {
+                    const count = orderedDocs.filter((d) => resolveDocumentSection(d.category, allDocCats) === sec).length;
+                    const active = effectiveSectionFilter === sec;
+                    return (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => {
+                          setDocSectionFilter(sec);
+                          setNewDocCatSection(sec);
+                          const firstCat = getDocumentCategoriesForSection(allDocCats, sec, true)[0];
+                          if (firstCat) setDocCategory(firstCat.name);
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                          active
+                            ? 'text-white'
+                            : 'bg-stone-100 dark:bg-slate-800 text-stone-700 dark:text-slate-300'
+                        }`}
+                        style={active ? { backgroundColor: 'var(--primary-color)' } : undefined}
+                      >
+                        {sectionLabel(sec)} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowDocCatManager((v) => !v)}
+                  className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-slate-700 text-xs font-semibold hover:bg-stone-100 dark:hover:bg-slate-800"
+                >
+                  {showDocCatManager ? 'Hide Category Manager' : `Manage Repository Categories (${sectionCats.length})`}
+                </button>
               </div>
-              <ul className="divide-y divide-stone-100 dark:divide-slate-800 max-h-[500px] overflow-y-auto">
-                {sortByOrder(state.documents).map((doc, idx, arr) => (
-                  <li key={doc.id} className="p-3.5 flex items-center justify-between gap-3 text-sm">
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <FileText className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="font-semibold truncate">{doc.title}</p>
-                          {renderModerationBadge(doc.status)}
+
+              {/* Repository Categories CRUD Panel */}
+              {showDocCatManager && (
+                <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold">Manage Section Categories (Question Papers, Results{!examRestricted ? ' & Quick Links' : ''})</h3>
+                      <p className="text-xs text-stone-500 dark:text-slate-400">
+                        Categories configured here automatically appear as filter buttons on the public Quick Links, Question Papers Download, and Examination Results pages.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+                    <div className="md:col-span-6">
+                      <label className="block text-xs font-semibold mb-1">New Category Name</label>
+                      <input
+                        type="text"
+                        value={newDocCatName}
+                        onChange={(e) => setNewDocCatName(e.target.value)}
+                        placeholder="e.g. First Year Common Engineering Question Papers"
+                        className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                      />
+                    </div>
+                    <div className="md:col-span-4">
+                      <label className="block text-xs font-semibold mb-1">Target Section</label>
+                      <select
+                        value={allowedSections.includes(newDocCatSection) ? newDocCatSection : allowedSections[0]}
+                        onChange={(e) => setNewDocCatSection(e.target.value as DocumentSectionType)}
+                        className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                      >
+                        {allowedSections.map((sec) => (
+                          <option key={sec} value={sec}>
+                            {sectionLabel(sec)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="md:col-span-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const clean = newDocCatName.trim();
+                          if (!clean) {
+                            notify('err', 'Please enter a category name.');
+                            return;
+                          }
+                          const targetSec = allowedSections.includes(newDocCatSection)
+                            ? newDocCatSection
+                            : allowedSections[0];
+                          try {
+                            await adminFetch('/api/admin/document-categories', 'POST', {
+                              name: clean,
+                              section: targetSec,
+                            });
+                            setNewDocCatName('');
+                            setDocCategory(clean);
+                            notify('ok', `Added category "${clean}" under ${sectionLabel(targetSec)}.`);
+                          } catch (err) {
+                            notify('err', (err as Error).message);
+                          }
+                        }}
+                        className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-white inline-flex items-center justify-center gap-1"
+                        style={{ backgroundColor: 'var(--primary-color)' }}
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="divide-y divide-stone-100 dark:divide-slate-800 border border-stone-200 dark:border-slate-700 rounded-lg overflow-hidden">
+                    {sectionCats.map((catItem, cIdx) => (
+                      <div key={catItem.id} className="p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs bg-stone-50/50 dark:bg-slate-800/30">
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <span className="px-2 py-0.5 rounded bg-stone-200 dark:bg-slate-700 text-[10px] font-bold uppercase shrink-0">
+                            {sectionLabel(catItem.section)}
+                          </span>
+                          {editingDocCatId === catItem.id ? (
+                            <input
+                              type="text"
+                              value={editingDocCatName}
+                              onChange={(e) => setEditingDocCatName(e.target.value)}
+                              className="px-2 py-1 text-xs rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900 flex-1 min-w-[180px]"
+                            />
+                          ) : (
+                            <span className={`font-semibold truncate ${!catItem.isActive ? 'line-through text-stone-400' : ''}`}>
+                              {catItem.name}
+                            </span>
+                          )}
                         </div>
-                        <p className="text-xs text-stone-500 font-mono-tabular truncate">
-                          #{doc.sortOrder ?? idx + 1} · {doc.category} ·{' '}
-                          {doc.sourceType === 'external' ? 'External URL' : formatBytes(doc.fileSizeBytes)} · {doc.uploadedAt}
-                        </p>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {editingDocCatId === catItem.id ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!editingDocCatName.trim()) return;
+                                  try {
+                                    await adminFetch(`/api/admin/document-categories/${catItem.id}`, 'PUT', {
+                                      name: editingDocCatName.trim(),
+                                    });
+                                    setEditingDocCatId(null);
+                                    notify('ok', 'Category renamed.');
+                                  } catch (err) {
+                                    notify('err', (err as Error).message);
+                                  }
+                                }}
+                                className="px-2 py-1 rounded bg-emerald-600 text-white font-semibold"
+                              >
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingDocCatId(null)}
+                                className="px-2 py-1 rounded border border-stone-300 dark:border-slate-600"
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingDocCatId(catItem.id);
+                                  setEditingDocCatName(catItem.name);
+                                }}
+                                className="px-2 py-1 rounded border border-stone-200 dark:border-slate-700 hover:bg-stone-100 dark:hover:bg-slate-800"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await adminFetch(`/api/admin/document-categories/${catItem.id}`, 'PUT', {
+                                      isActive: !catItem.isActive,
+                                    });
+                                    notify('ok', `Category "${catItem.name}" ${catItem.isActive ? 'hidden' : 'shown'}.`);
+                                  } catch (err) {
+                                    notify('err', (err as Error).message);
+                                  }
+                                }}
+                                className="px-2 py-1 rounded border border-stone-200 dark:border-slate-700 hover:bg-stone-100 dark:hover:bg-slate-800"
+                              >
+                                {catItem.isActive ? 'Hide' : 'Show'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={cIdx === 0}
+                                onClick={() => swapDocCategory(catItem, -1)}
+                                className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                                title="Move Up"
+                              >
+                                <ArrowUp className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={cIdx === sectionCats.length - 1}
+                                onClick={() => swapDocCategory(catItem, 1)}
+                                className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                                title="Move Down"
+                              >
+                                <ArrowDown className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await adminFetch(`/api/admin/document-categories/${catItem.id}`, 'DELETE');
+                                    notify('ok', `Removed category "${catItem.name}".`);
+                                  } catch (err) {
+                                    notify('err', (err as Error).message);
+                                  }
+                                }}
+                                className="p-1 text-rose-600 hover:bg-rose-50 rounded"
+                                title="Delete Category"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => reorderCollection(state.documents, idx, -1, '/api/admin/documents/reorder', 'documents')}
-                        aria-label={`Move ${doc.title} up`}
-                        title="Move Up"
-                        className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
-                      >
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === arr.length - 1}
-                        onClick={() => reorderCollection(state.documents, idx, 1, '/api/admin/documents/reorder', 'documents')}
-                        aria-label={`Move ${doc.title} down`}
-                        title="Move Down"
-                        className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
-                      >
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          adminFetch<AdminMutateResult>(`/api/admin/documents/${doc.id}`, 'DELETE').then((res) =>
-                            notify('ok', res?.queuedForApproval && res?.message ? res.message : 'Document deleted'),
-                          )
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    try {
+                      if (docSourceType === 'external') {
+                        const urlCheck = validateExternalDocumentUrl(docExternalUrl);
+                        if (!urlCheck.valid) {
+                          notify('err', urlCheck.reason || 'Provide a valid Google Drive or https:// document URL.');
+                          return;
                         }
-                        className="p-1.5 text-rose-600 hover:bg-rose-50 rounded shrink-0"
+                        const res = await adminFetch<AdminMutateResult>('/api/admin/documents', 'POST', {
+                          title: docTitle,
+                          category: effectiveDocCategory,
+                          sourceType: 'external',
+                          externalUrl: docExternalUrl.trim(),
+                          isQuickLink: docQuickLink,
+                        });
+                        setDocTitle('');
+                        setDocExternalUrl('');
+                        notify(
+                          'ok',
+                          res?.queuedForApproval && res?.message
+                            ? res.message
+                            : 'External / Google Drive link published to Repository.',
+                        );
+                        return;
+                      }
+
+                      const fileName = docFile ? docFile.name : `${docTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`;
+                      const mimeType = docFile ? docFile.type || 'application/pdf' : 'application/pdf';
+                      const fileSizeBytes = docFile ? docFile.size : 245760;
+
+                      const docLimitBytes = getUploadSizeLimitBytes(
+                        activeSettings,
+                        isImageFileMeta(fileName, mimeType) ? 'photo' : 'document',
+                      );
+                      const check = validateUploadMeta(fileName, mimeType, fileSizeBytes, docLimitBytes);
+                      if (!check.valid) {
+                        notify('err', check.reason || 'File blocked by security policy.');
+                        return;
+                      }
+
+                      let base64Content: string | undefined;
+                      if (docFile) {
+                        base64Content = await new Promise<string>((resolve) => {
+                          const reader = new FileReader();
+                          reader.onload = () => resolve(String(reader.result || ''));
+                          reader.readAsDataURL(docFile);
+                        });
+                      }
+
+                      const res = await adminFetch<AdminMutateResult>('/api/admin/documents', 'POST', {
+                        title: docTitle,
+                        category: effectiveDocCategory,
+                        sourceType: 'upload',
+                        fileName,
+                        mimeType,
+                        fileSizeBytes,
+                        base64Content,
+                        isQuickLink: docQuickLink,
+                      });
+                      setDocTitle('');
+                      setDocFile(null);
+                      notify(
+                        'ok',
+                        res?.queuedForApproval && res?.message
+                          ? res.message
+                          : 'Document uploaded and published to Repository.',
+                      );
+                    } catch (err) {
+                      notify('err', (err as Error).message);
+                    }
+                  }}
+                  className="lg:col-span-5 rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4"
+                >
+                  <h2 className="text-base font-bold">
+                    {examRestricted
+                      ? 'Publish Question Paper / Examination Result'
+                      : 'Publish Document, Question Paper or Result'}
+                  </h2>
+                  <div className="inline-flex rounded-lg border border-stone-300 dark:border-slate-700 overflow-hidden bg-stone-50 dark:bg-slate-800 w-full">
+                    <button
+                      type="button"
+                      onClick={() => setDocSourceType('upload')}
+                      className={`flex-1 py-1.5 text-xs font-semibold ${
+                        docSourceType === 'upload' ? 'text-white' : 'text-stone-700 dark:text-slate-300'
+                      }`}
+                      style={docSourceType === 'upload' ? { backgroundColor: 'var(--primary-color)' } : undefined}
+                    >
+                      Upload File (PDF / Doc)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDocSourceType('external')}
+                      className={`flex-1 py-1.5 text-xs font-semibold ${
+                        docSourceType === 'external' ? 'text-white' : 'text-stone-700 dark:text-slate-300'
+                      }`}
+                      style={docSourceType === 'external' ? { backgroundColor: 'var(--primary-color)' } : undefined}
+                    >
+                      Paste Google Drive / Link
+                    </button>
+                  </div>
+                  <p className="text-xs text-stone-500 dark:text-slate-400">
+                    {docSourceType === 'upload'
+                      ? 'Strict MIME verification active: PDF, JPG, PNG, DOCX, XLSX only. Executables (.php, .exe, .sh) are rejected.'
+                      : 'Paste a shareable Google Drive file/folder link, OneDrive URL, or University result link (https://).'}
+                  </p>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Document / Paper / Result Title</label>
+                    <input
+                      type="text"
+                      required
+                      value={docTitle}
+                      onChange={(e) => setDocTitle(e.target.value)}
+                      placeholder={
+                        effectiveSectionFilter === 'question_papers'
+                          ? 'e.g. CSE Sem-V Machine Learning End-Sem Question Paper (Nov 2026)'
+                          : effectiveSectionFilter === 'results'
+                            ? 'e.g. Winter 2026 B.Tech Sem-VII Result Gazette'
+                            : 'e.g. NIRF Engineering Data 2026'
+                      }
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    />
+                  </div>
+                  {examRestricted ? (
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-700 dark:text-slate-300 mb-1">
+                        Repository Category (Exam Section Scoped)
+                        <span className="text-rose-600 ml-0.5">*</span>
+                      </label>
+                      <select
+                        required
+                        value={effectiveDocCategory}
+                        onChange={(e) => setDocCategory(e.target.value as DocumentCategory)}
+                        className="w-full px-3 py-2 text-xs sm:text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-stone-900 dark:text-slate-100"
                       >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                        {(activePermittedCatNames.length > 0
+                          ? activePermittedCatNames
+                          : ['B.Tech Autonomous Question Papers', 'B.Tech End-Semester Results']
+                        ).map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                  </li>
-                ))}
-              </ul>
+                  ) : (
+                    <CustomSelectInput
+                      label="Repository Category (Section Scoped)"
+                      required
+                      value={effectiveDocCategory}
+                      onChange={(val) => setDocCategory(val as DocumentCategory)}
+                      options={
+                        activePermittedCatNames.length > 0
+                          ? activePermittedCatNames
+                          : [...DOCUMENT_CATEGORY_PRESETS]
+                      }
+                      customPlaceholder="Enter custom repository category..."
+                    />
+                  )}
+                  {docSourceType === 'upload' ? (
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-xs font-semibold">Select PDF / Document File</label>
+                        <span className="text-[10px] font-semibold text-stone-500 dark:text-slate-400">
+                          Max Document: {maxDocumentMb} MB · Max Photo: {maxPhotoMb} MB
+                        </span>
+                      </div>
+                      <input
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0] || null;
+                          if (f) {
+                            const isImg = isImageFileMeta(f.name, f.type);
+                            const limBytes = getUploadSizeLimitBytes(activeSettings, isImg ? 'photo' : 'document');
+                            const limMb = isImg ? maxPhotoMb : maxDocumentMb;
+                            if (f.size > limBytes) {
+                              notify(
+                                'err',
+                                `${f.name} (${formatBytes(f.size)}) exceeds the configured Max ${isImg ? 'Photo' : 'Document'} limit of ${limMb} MB.`,
+                              );
+                              e.target.value = '';
+                              setDocFile(null);
+                              return;
+                            }
+                          }
+                          setDocFile(f);
+                        }}
+                        className="w-full text-xs text-stone-600 dark:text-slate-300"
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">Google Drive / External Download URL</label>
+                      <input
+                        type="url"
+                        required
+                        value={docExternalUrl}
+                        onChange={(e) => setDocExternalUrl(e.target.value)}
+                        placeholder="https://drive.google.com/drive/folders/... or https://drive.google.com/file/d/..."
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                      />
+                    </div>
+                  )}
+                  <label className="inline-flex items-center gap-2 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={docQuickLink}
+                      onChange={(e) => setDocQuickLink(e.target.checked)}
+                    />
+                    <span>Show in Repository &amp; Highlighted Downloads</span>
+                  </label>
+                  <button
+                    type="submit"
+                    className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-sm font-semibold text-white"
+                    style={{ backgroundColor: 'var(--primary-color)' }}
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>{docSourceType === 'external' ? 'Publish Drive / External Link' : 'Upload & Publish'}</span>
+                  </button>
+                </form>
+
+                <div className="lg:col-span-7 rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-stone-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                    <span className="font-bold text-sm">
+                      {effectiveSectionFilter === 'all'
+                        ? `All Repository Documents (${visibleDocs.length})`
+                        : `${sectionLabel(effectiveSectionFilter)} (${visibleDocs.length})`}
+                    </span>
+                  </div>
+                  <ul className="divide-y divide-stone-100 dark:divide-slate-800 max-h-[540px] overflow-y-auto">
+                    {visibleDocs.length === 0 ? (
+                      <li className="p-8 text-center text-xs text-stone-500">
+                        No documents published under this section yet. Use the form to upload a PDF or paste a Google Drive link.
+                      </li>
+                    ) : (
+                      visibleDocs.map((doc, idx, arr) => {
+                        const sec = resolveDocumentSection(doc.category, allDocCats);
+                        return (
+                          <li key={doc.id} className="p-3.5 flex items-center justify-between gap-3 text-sm">
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              <FileText className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <p className="font-semibold truncate">{doc.title}</p>
+                                  {renderModerationBadge(doc.status)}
+                                  <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-slate-800 text-[10px] font-semibold text-stone-600 dark:text-slate-300">
+                                    {sectionLabel(sec)}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-stone-500 font-mono-tabular truncate">
+                                  #{doc.sortOrder ?? idx + 1} · {doc.category} ·{' '}
+                                  {doc.sourceType === 'external' ? 'Google Drive / External URL' : formatBytes(doc.fileSizeBytes)} · {doc.uploadedAt}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => swapVisibleDocs(doc.id, -1)}
+                                aria-label={`Move ${doc.title} up`}
+                                title="Move Up"
+                                className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === arr.length - 1}
+                                onClick={() => swapVisibleDocs(doc.id, 1)}
+                                aria-label={`Move ${doc.title} down`}
+                                title="Move Down"
+                                className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  adminFetch<AdminMutateResult>(`/api/admin/documents/${doc.id}`, 'DELETE').then((res) =>
+                                    notify('ok', res?.queuedForApproval && res?.message ? res.message : 'Document deleted'),
+                                  )
+                                }
+                                className="p-1.5 text-rose-600 hover:bg-rose-50 rounded shrink-0"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })
+                    )}
+                  </ul>
+                </div>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* 8. TELEPHONE DIRECTORY MANAGER */}
         {activeTab === 'directory' && canDirectory && state && (
@@ -6426,6 +6843,7 @@ export function AdminDashboard({
                       ['sections', 'Homepage Sections'],
                       ['header_footer', 'Header & Footer'],
                       ['credits', 'Creators & Dev Page'],
+                      ['languages', 'Languages & Translator'],
                       ['design', 'Design & Theme'],
                       ['metrics', 'Recognitions & Recruiters'],
                       ['social', 'Social Media & Sharing'],
@@ -8268,6 +8686,269 @@ export function AdminDashboard({
                           </div>
                         ))}
                       </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {settingsSection === 'languages' && (() => {
+                const langs = normalizeLanguages(settingsDraft.languages);
+                const setLangs = (nextList: LanguageOption[]) =>
+                  setSettingsDraft({
+                    ...settingsDraft,
+                    languages: normalizeLanguages(nextList),
+                  });
+
+                const moveLang = (code: string, dir: -1 | 1) => {
+                  const idx = langs.findIndex((l) => l.code === code);
+                  const target = idx + dir;
+                  if (idx <= 0 || target <= 0 || target >= langs.length) return;
+                  const next = [...langs];
+                  [next[idx], next[target]] = [next[target], next[idx]];
+                  setLangs(next.map((l, i) => ({ ...l, sortOrder: i + 1 })));
+                };
+
+                return (
+                  <div className="space-y-4 text-xs">
+                    <div className="p-4 rounded-xl border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-800/50 space-y-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-stone-900 dark:text-white">
+                          Multi-Language Translator Catalog (Public Top Bar Selector)
+                        </h3>
+                        <p className="text-stone-600 dark:text-slate-300 mt-0.5">
+                          Add regional Indian or international languages, customize display labels &amp; Web Speech locales, toggle visibility, reorder, or remove languages. English (<code>en</code>) remains the immutable source language.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end pt-2 border-t border-stone-200 dark:border-slate-700">
+                        <div className="sm:col-span-3">
+                          <label className="block font-semibold mb-1">Quick Preset</label>
+                          <select
+                            value={newLangPreset}
+                            onChange={(e) => {
+                              const code = e.target.value;
+                              setNewLangPreset(code);
+                              const preset = LANGUAGE_PRESET_CATALOG.find((p) => p.code === code);
+                              if (preset) {
+                                setNewLangCode(preset.code);
+                                setNewLangLabel(preset.label);
+                                setNewLangEnglish(preset.englishName || '');
+                                setNewLangSpeech(preset.speechLang || `${preset.code}-IN`);
+                              }
+                            }}
+                            className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900"
+                          >
+                            {LANGUAGE_PRESET_CATALOG.map((p) => (
+                              <option key={p.code} value={p.code}>
+                                {p.englishName} ({p.label})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block font-semibold mb-1">ISO Code *</label>
+                          <input
+                            type="text"
+                            value={newLangCode}
+                            onChange={(e) => setNewLangCode(e.target.value.toLowerCase())}
+                            placeholder="gu / fr / zh-cn"
+                            className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block font-semibold mb-1">Display Label *</label>
+                          <input
+                            type="text"
+                            value={newLangLabel}
+                            onChange={(e) => setNewLangLabel(e.target.value)}
+                            placeholder="ગુજરાતી"
+                            className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block font-semibold mb-1">English Name</label>
+                          <input
+                            type="text"
+                            value={newLangEnglish}
+                            onChange={(e) => setNewLangEnglish(e.target.value)}
+                            placeholder="Gujarati"
+                            className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block font-semibold mb-1">Speech Locale</label>
+                          <input
+                            type="text"
+                            value={newLangSpeech}
+                            onChange={(e) => setNewLangSpeech(e.target.value)}
+                            placeholder="gu-IN"
+                            className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono"
+                          />
+                        </div>
+                        <div className="sm:col-span-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const code = newLangCode.trim().toLowerCase();
+                              const label = newLangLabel.trim();
+                              if (!isValidLanguageCode(code)) {
+                                notify('err', 'Enter a valid ISO language code (e.g. gu, te, bn, fr, zh-cn).');
+                                return;
+                              }
+                              if (!label) {
+                                notify('err', 'Display label is required.');
+                                return;
+                              }
+                              if (langs.some((l) => l.code === code)) {
+                                notify('err', `Language "${code}" is already configured.`);
+                                return;
+                              }
+                              setLangs([
+                                ...langs,
+                                {
+                                  code,
+                                  label,
+                                  englishName: newLangEnglish.trim() || undefined,
+                                  speechLang: newLangSpeech.trim() || `${code}-IN`,
+                                  isActive: true,
+                                  sortOrder: langs.length + 1,
+                                },
+                              ]);
+                              notify('ok', `Added "${label}" (${code}). Click Save All Website Settings to apply.`);
+                            }}
+                            className="w-full px-2.5 py-1.5 rounded text-white font-semibold inline-flex items-center justify-center gap-1"
+                            style={{ backgroundColor: 'var(--primary-color)' }}
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Add</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-stone-200 dark:border-slate-700 overflow-hidden">
+                      <table className="w-full text-xs border-collapse">
+                        <thead>
+                          <tr className="bg-stone-50 dark:bg-slate-800/70 border-b border-stone-200 dark:border-slate-700 text-left">
+                            <th className="py-2.5 px-3">Order</th>
+                            <th className="py-2.5 px-3">Code</th>
+                            <th className="py-2.5 px-3">Selector Display Label</th>
+                            <th className="py-2.5 px-3">English Name</th>
+                            <th className="py-2.5 px-3">Speech API Locale</th>
+                            <th className="py-2.5 px-3">Status</th>
+                            <th className="py-2.5 px-3 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-stone-100 dark:divide-slate-800">
+                          {langs.map((item, idx) => {
+                            const isBase = item.code === 'en';
+                            return (
+                              <tr key={item.code}>
+                                <td className="py-2 px-3 whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={isBase || idx <= 1}
+                                      onClick={() => moveLang(item.code, -1)}
+                                      className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                                      title="Move Up"
+                                    >
+                                      <ArrowUp className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isBase || idx === langs.length - 1}
+                                      onClick={() => moveLang(item.code, 1)}
+                                      className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                                      title="Move Down"
+                                    >
+                                      <ArrowDown className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                </td>
+                                <td className="py-2 px-3 font-mono font-semibold">{item.code}</td>
+                                <td className="py-2 px-3">
+                                  <input
+                                    type="text"
+                                    value={item.label}
+                                    onChange={(e) => {
+                                      const next = langs.map((l) =>
+                                        l.code === item.code ? { ...l, label: e.target.value } : l,
+                                      );
+                                      setLangs(next);
+                                    }}
+                                    className="w-full px-2 py-1 rounded border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                                  />
+                                </td>
+                                <td className="py-2 px-3">
+                                  <input
+                                    type="text"
+                                    value={item.englishName || ''}
+                                    onChange={(e) => {
+                                      const next = langs.map((l) =>
+                                        l.code === item.code ? { ...l, englishName: e.target.value } : l,
+                                      );
+                                      setLangs(next);
+                                    }}
+                                    className="w-full px-2 py-1 rounded border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                                  />
+                                </td>
+                                <td className="py-2 px-3">
+                                  <input
+                                    type="text"
+                                    value={item.speechLang || ''}
+                                    onChange={(e) => {
+                                      const next = langs.map((l) =>
+                                        l.code === item.code ? { ...l, speechLang: e.target.value } : l,
+                                      );
+                                      setLangs(next);
+                                    }}
+                                    className="w-24 px-2 py-1 rounded border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                                  />
+                                </td>
+                                <td className="py-2 px-3">
+                                  {isBase ? (
+                                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">
+                                      Base Language
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const next = langs.map((l) =>
+                                          l.code === item.code ? { ...l, isActive: !l.isActive } : l,
+                                        );
+                                        setLangs(next);
+                                      }}
+                                      className={`px-2 py-0.5 rounded font-semibold ${
+                                        item.isActive
+                                          ? 'bg-emerald-100 text-emerald-800'
+                                          : 'bg-stone-200 text-stone-600'
+                                      }`}
+                                    >
+                                      {item.isActive ? 'Active' : 'Hidden'}
+                                    </button>
+                                  )}
+                                </td>
+                                <td className="py-2 px-3 text-right">
+                                  {isBase ? (
+                                    <span className="text-stone-400">Locked</span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setLangs(langs.filter((l) => l.code !== item.code))}
+                                      className="p-1 text-rose-600 hover:bg-rose-50 rounded"
+                                      title={`Delete ${item.label}`}
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
                 );

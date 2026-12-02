@@ -9,13 +9,15 @@ ensureCmsSchemaUpgraded($pdo);
 $msg = '';
 $err = '';
 $s = getSiteSettings($pdo);
-$allowedTabs = ['general', 'header_footer', 'credits', 'social'];
+$allowedTabs = ['general', 'header_footer', 'credits', 'social', 'languages'];
 $rawTab = (string)($_GET['tab'] ?? 'general');
 $tab = in_array($rawTab, $allowedTabs, true) ? $rawTab : 'general';
 if (isset($_GET['edit_social'])) {
     $tab = 'social';
 } elseif (isset($_GET['edit_contrib'])) {
     $tab = 'credits';
+} elseif (isset($_GET['lang'])) {
+    $tab = 'languages';
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -280,6 +282,118 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         saveCreditsPageConfig($pdo, $currCredits);
         logAudit($pdo, $user, 'DELETE_CONTRIBUTOR', 'Creators & Credits Page', 'Contributor ID #' . $cid);
         $msg = 'Contributor removed from Credits page.';
+    } elseif ($action === 'add_language') {
+        $tab = 'languages';
+        $code = strtolower(trim((string)($_POST['lang_code'] ?? '')));
+        $label = trim((string)($_POST['lang_label'] ?? ''));
+        $english = trim((string)($_POST['lang_english'] ?? ''));
+        $speech = trim((string)($_POST['lang_speech'] ?? ''));
+        if (!preg_match('/^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/', $code)) {
+            $err = 'Please provide a valid ISO language code (e.g. gu, te, bn, fr, zh-cn).';
+        } elseif ($label === '') {
+            $err = 'Display label is required.';
+        } else {
+            $currLangs = getSiteLanguages($pdo, false);
+            $exists = false;
+            foreach ($currLangs as $cl) {
+                if ($cl['code'] === $code) {
+                    $exists = true;
+                    break;
+                }
+            }
+            if ($exists) {
+                $err = 'Language code "' . $code . '" is already configured.';
+            } else {
+                $currLangs[] = [
+                    'code'        => $code,
+                    'label'       => $label,
+                    'englishName' => $english,
+                    'speechLang'  => $speech !== '' ? $speech : ($code . '-IN'),
+                    'isActive'    => true,
+                    'sortOrder'   => count($currLangs) + 1,
+                ];
+                saveSiteLanguages($pdo, $currLangs);
+                logAudit($pdo, $user, 'ADD_LANGUAGE', 'Translator Languages', $label . ' (' . $code . ')');
+                $msg = 'Language "' . $label . '" added to public translator selector.';
+            }
+        }
+    } elseif ($action === 'update_languages') {
+        $tab = 'languages';
+        $currLangs = getSiteLanguages($pdo, false);
+        $postedLabels = $_POST['lang_labels'] ?? [];
+        $postedEnglish = $_POST['lang_english_names'] ?? [];
+        $postedSpeech = $_POST['lang_speeches'] ?? [];
+        foreach ($currLangs as &$cl) {
+            $c = $cl['code'];
+            if (isset($postedLabels[$c]) && trim((string)$postedLabels[$c]) !== '') {
+                $cl['label'] = trim((string)$postedLabels[$c]);
+            }
+            if (isset($postedEnglish[$c])) {
+                $cl['englishName'] = trim((string)$postedEnglish[$c]);
+            }
+            if (isset($postedSpeech[$c]) && trim((string)$postedSpeech[$c]) !== '') {
+                $cl['speechLang'] = trim((string)$postedSpeech[$c]);
+            }
+        }
+        unset($cl);
+        saveSiteLanguages($pdo, $currLangs);
+        logAudit($pdo, $user, 'UPDATE_LANGUAGES', 'Translator Languages', 'Updated language labels & speech locales');
+        $msg = 'Language labels and speech locales updated.';
+    } elseif ($action === 'move_language' && !empty($_POST['lang_code'])) {
+        $tab = 'languages';
+        $code = strtolower(trim((string)$_POST['lang_code']));
+        $dir = ($_POST['dir'] ?? 'up') === 'down' ? 1 : -1;
+        $currLangs = getSiteLanguages($pdo, false);
+        foreach ($currLangs as $idx => $cl) {
+            if ($cl['code'] === $code && $code !== 'en') {
+                $targetIdx = $idx + $dir;
+                if ($targetIdx > 0 && $targetIdx < count($currLangs)) {
+                    $tmp = $currLangs[$targetIdx];
+                    $currLangs[$targetIdx] = $currLangs[$idx];
+                    $currLangs[$idx] = $tmp;
+                    foreach ($currLangs as $ord => &$row) {
+                        $row['sortOrder'] = $ord + 1;
+                    }
+                    unset($row);
+                    saveSiteLanguages($pdo, $currLangs);
+                    $msg = 'Translator language order updated.';
+                }
+                break;
+            }
+        }
+    } elseif ($action === 'toggle_language' && !empty($_POST['lang_code'])) {
+        $tab = 'languages';
+        $code = strtolower(trim((string)$_POST['lang_code']));
+        if ($code === 'en') {
+            $err = 'Default English (en) base language cannot be hidden.';
+        } else {
+            $currLangs = getSiteLanguages($pdo, false);
+            foreach ($currLangs as &$cl) {
+                if ($cl['code'] === $code) {
+                    $cl['isActive'] = empty($cl['isActive']);
+                    break;
+                }
+            }
+            unset($cl);
+            saveSiteLanguages($pdo, $currLangs);
+            logAudit($pdo, $user, 'TOGGLE_LANGUAGE', 'Translator Languages', $code);
+            $msg = 'Language visibility updated.';
+        }
+    } elseif ($action === 'delete_language' && !empty($_POST['lang_code'])) {
+        $tab = 'languages';
+        $code = strtolower(trim((string)$_POST['lang_code']));
+        if ($code === 'en') {
+            $err = 'Default English (en) base language cannot be deleted.';
+        } else {
+            $currLangs = getSiteLanguages($pdo, false);
+            $nextLangs = array_values(array_filter(
+                $currLangs,
+                static fn(array $l): bool => $l['code'] !== $code
+            ));
+            saveSiteLanguages($pdo, $nextLangs);
+            logAudit($pdo, $user, 'DELETE_LANGUAGE', 'Translator Languages', $code);
+            $msg = 'Language "' . $code . '" removed from translator selector.';
+        }
     } else {
         $tab = 'general';
         $logoUrl = $s['logo_url'] ?? '';
@@ -454,6 +568,8 @@ if (!empty($_GET['edit_contrib'])) {
 }
 $socialLinks = getSocialMediaLinks($pdo, false);
 $socialShareCfg = getSocialSharingConfig($pdo);
+$siteLanguagesList = getSiteLanguages($pdo, false);
+$languagePresets = siteLanguagePresetCatalog();
 $editingSocial = null;
 if (!empty($_GET['edit_social'])) {
     foreach ($socialLinks as $slRow) {
@@ -472,6 +588,7 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
   <a href="?tab=header_footer" class="admin-subtab <?= $tab === 'header_footer' ? 'is-active' : '' ?>">2. Header &amp; Footer Manager</a>
   <a href="?tab=credits" class="admin-subtab <?= $tab === 'credits' ? 'is-active' : '' ?>">3. Creators &amp; Developers Page (<?= count($creditsCfg['contributors'] ?? []) ?>)</a>
   <a href="?tab=social" class="admin-subtab <?= $tab === 'social' ? 'is-active' : '' ?>">4. Social Icons &amp; Sharing (<?= count($socialLinks) ?>)</a>
+  <a href="?tab=languages" class="admin-subtab <?= $tab === 'languages' ? 'is-active' : '' ?>">5. Languages &amp; Translator (<?= count($siteLanguagesList) ?>)</a>
 </div>
 
 <?php if ($tab === 'general'): ?>
@@ -1126,6 +1243,118 @@ function addApprovedBodyRow() {
       + '<input type="text" name="ts_description[]" placeholder="Short Description" style="padding:0.4rem;">'
       + '<button type="button" class="btn-danger btn-sm" onclick="this.parentNode.remove()">&times;</button>';
     box.appendChild(row);
+  }
+  </script>
+<?php elseif ($tab === 'languages'): ?>
+  <div class="card" style="margin-bottom:1.25rem;">
+    <h2 style="margin-top:0;">Add Language to Public Website Translator</h2>
+    <p style="font-size:0.84rem;color:var(--text-muted);margin-top:-0.25rem;margin-bottom:0.9rem;">
+      Pick a regional Indian or international language preset, or enter any ISO 639-1 / BCP-47 code to add it to the public header translator &amp; Speech Synthesis reader.
+    </p>
+    <form method="post" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.65rem;align-items:end;">
+      <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+      <input type="hidden" name="action" value="add_language">
+      <label style="font-size:0.8rem;font-weight:600;">Quick Preset
+        <select id="php-lang-preset" onchange="applyPhpLangPreset(this.value)" style="width:100%;padding:0.45rem;margin-top:3px;">
+          <?php foreach ($languagePresets as $lp): ?>
+            <option value="<?= e($lp['code']) ?>"><?= e($lp['englishName']) ?> (<?= e($lp['label']) ?>)</option>
+          <?php endforeach; ?>
+        </select>
+      </label>
+      <label style="font-size:0.8rem;font-weight:600;">ISO Code *
+        <input id="php-lang-code" type="text" name="lang_code" required value="<?= e($languagePresets[0]['code']) ?>" placeholder="gu / fr / zh-cn" style="width:100%;padding:0.45rem;margin-top:3px;font-family:monospace;">
+      </label>
+      <label style="font-size:0.8rem;font-weight:600;">Display Label *
+        <input id="php-lang-label" type="text" name="lang_label" required value="<?= e($languagePresets[0]['label']) ?>" placeholder="ગુજરાતી" style="width:100%;padding:0.45rem;margin-top:3px;">
+      </label>
+      <label style="font-size:0.8rem;font-weight:600;">English Name
+        <input id="php-lang-english" type="text" name="lang_english" value="<?= e($languagePresets[0]['englishName']) ?>" placeholder="Gujarati" style="width:100%;padding:0.45rem;margin-top:3px;">
+      </label>
+      <label style="font-size:0.8rem;font-weight:600;">Speech API Locale
+        <input id="php-lang-speech" type="text" name="lang_speech" value="<?= e($languagePresets[0]['speechLang']) ?>" placeholder="gu-IN" style="width:100%;padding:0.45rem;margin-top:3px;font-family:monospace;">
+      </label>
+      <div>
+        <button type="submit" class="btn-primary" style="width:100%;">+ Add Language</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0;">Configured Translator Languages (<?= count($siteLanguagesList) ?>)</h2>
+    <form method="post" id="php-update-langs-form">
+      <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+      <input type="hidden" name="action" value="update_languages">
+    </form>
+    <div style="overflow-x:auto;">
+      <table class="data-table">
+        <thead>
+          <tr><th>Order</th><th>Code</th><th>Selector Display Label</th><th>English Name</th><th>Speech Locale</th><th>Status</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          <?php foreach ($siteLanguagesList as $lIdx => $lRow):
+            $code = (string)$lRow['code'];
+            $isBase = ($code === 'en');
+          ?>
+            <tr>
+              <td style="white-space:nowrap;">
+                <?php if ($isBase): ?>
+                  <span style="font-size:0.78rem;color:var(--text-muted);">#1 Base</span>
+                <?php else: ?>
+                  <form method="post" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                    <input type="hidden" name="action" value="move_language">
+                    <input type="hidden" name="lang_code" value="<?= e($code) ?>">
+                    <button type="submit" name="dir" value="up" class="btn-secondary btn-sm" <?= $lIdx <= 1 ? 'disabled' : '' ?>>&uarr;</button>
+                    <button type="submit" name="dir" value="down" class="btn-secondary btn-sm" <?= $lIdx >= count($siteLanguagesList) - 1 ? 'disabled' : '' ?>>&darr;</button>
+                  </form>
+                <?php endif; ?>
+              </td>
+              <td><code><?= e($code) ?></code></td>
+              <td><input form="php-update-langs-form" type="text" name="lang_labels[<?= e($code) ?>]" value="<?= e((string)$lRow['label']) ?>" style="padding:0.35rem;width:100%;min-width:120px;"></td>
+              <td><input form="php-update-langs-form" type="text" name="lang_english_names[<?= e($code) ?>]" value="<?= e((string)($lRow['englishName'] ?? '')) ?>" style="padding:0.35rem;width:100%;min-width:110px;"></td>
+              <td><input form="php-update-langs-form" type="text" name="lang_speeches[<?= e($code) ?>]" value="<?= e((string)($lRow['speechLang'] ?? '')) ?>" style="padding:0.35rem;width:95px;font-family:monospace;"></td>
+              <td>
+                <?php if ($isBase): ?>
+                  <span style="font-size:0.78rem;font-weight:700;color:#047857;">Active Base</span>
+                <?php else: ?>
+                  <form method="post" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                    <input type="hidden" name="action" value="toggle_language">
+                    <input type="hidden" name="lang_code" value="<?= e($code) ?>">
+                    <button type="submit" class="btn-secondary btn-sm"><?= !empty($lRow['isActive']) ? 'Active (Hide)' : 'Hidden (Show)' ?></button>
+                  </form>
+                <?php endif; ?>
+              </td>
+              <td style="white-space:nowrap;">
+                <?php if ($isBase): ?>
+                  <span style="font-size:0.78rem;color:var(--text-muted);">Protected</span>
+                <?php else: ?>
+                  <form method="post" style="display:inline;" onsubmit="return confirm('Remove language <?= e($code) ?> from translator?');">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                    <input type="hidden" name="action" value="delete_language">
+                    <input type="hidden" name="lang_code" value="<?= e($code) ?>">
+                    <button type="submit" class="btn-danger btn-sm">Delete</button>
+                  </form>
+                <?php endif; ?>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+    <div style="margin-top:0.85rem;">
+      <button form="php-update-langs-form" type="submit" class="btn-primary">Save Labels &amp; Speech Locales</button>
+    </div>
+  </div>
+  <script>
+  var PHP_LANG_PRESETS = <?= json_encode($languagePresets, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+  function applyPhpLangPreset(code) {
+    var match = (PHP_LANG_PRESETS || []).find(function (p) { return p.code === code; });
+    if (!match) return;
+    document.getElementById('php-lang-code').value = match.code || '';
+    document.getElementById('php-lang-label').value = match.label || '';
+    document.getElementById('php-lang-english').value = match.englishName || '';
+    document.getElementById('php-lang-speech').value = match.speechLang || '';
   }
   </script>
 <?php else: ?>

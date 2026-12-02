@@ -161,7 +161,7 @@ $uploadPolicy = isset($pdo)
           <a href="<?= e(baseUrl('admin/manage_gallery.php')) ?>" class="<?= $activePage === 'manage_gallery.php' ? 'active' : '' ?>"><?= $icons['image'] ?><span>Picture Gallery</span></a>
         <?php endif; ?>
         <?php if (canAccessResource($user, 'documents')): ?>
-          <a href="<?= e(baseUrl('admin/manage_documents.php')) ?>" class="<?= $activePage === 'manage_documents.php' ? 'active' : '' ?>"><?= $icons['folder'] ?><span>Document Repository</span></a>
+          <a href="<?= e(baseUrl('admin/manage_documents.php')) ?>" class="<?= $activePage === 'manage_documents.php' ? 'active' : '' ?>"><?= $icons['folder'] ?><span><?= function_exists('isExamRestrictedDocUser') && isExamRestrictedDocUser($user ?? []) ? 'Exam Papers &amp; Results' : 'Docs, Exam Papers &amp; Results' ?></span></a>
         <?php endif; ?>
         <?php if (canAccessResource($user, 'directory')): ?>
           <a href="<?= e(baseUrl('admin/manage_directory.php')) ?>" class="<?= $activePage === 'manage_directory.php' ? 'active' : '' ?>"><?= $icons['phone'] ?><span>Telephone Directory</span></a>

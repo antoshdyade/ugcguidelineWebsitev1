@@ -1,16 +1,63 @@
-export type SupportedLang = 'en' | 'hi' | 'mr' | 'kn' | 'ta';
+import type { LanguageOption } from '../types/cms';
 
-export const SUPPORTED_LANGUAGES: readonly SupportedLang[] = ['en', 'hi', 'mr', 'kn', 'ta'] as const;
+export type SupportedLang = string;
 
-export const SPEECH_LANG_MAP: Record<SupportedLang, string> = {
+export const DEFAULT_LANGUAGES: LanguageOption[] = [
+  { code: 'en', label: 'English', englishName: 'English', speechLang: 'en-IN', isActive: true, sortOrder: 1 },
+  { code: 'hi', label: 'हिन्दी', englishName: 'Hindi', speechLang: 'hi-IN', isActive: true, sortOrder: 2 },
+  { code: 'mr', label: 'मराठी', englishName: 'Marathi', speechLang: 'mr-IN', isActive: true, sortOrder: 3 },
+  { code: 'kn', label: 'ಕನ್ನಡ', englishName: 'Kannada', speechLang: 'kn-IN', isActive: true, sortOrder: 4 },
+  { code: 'ta', label: 'தமிழ்', englishName: 'Tamil', speechLang: 'ta-IN', isActive: true, sortOrder: 5 },
+];
+
+export const LANGUAGE_PRESET_CATALOG: Omit<LanguageOption, 'isActive' | 'sortOrder'>[] = [
+  { code: 'gu', label: 'ગુજરાતી', englishName: 'Gujarati', speechLang: 'gu-IN' },
+  { code: 'te', label: 'తెలుగు', englishName: 'Telugu', speechLang: 'te-IN' },
+  { code: 'bn', label: 'বাংলা', englishName: 'Bengali', speechLang: 'bn-IN' },
+  { code: 'pa', label: 'ਪੰਜਾਬੀ', englishName: 'Punjabi', speechLang: 'pa-IN' },
+  { code: 'ml', label: 'മലയാളം', englishName: 'Malayalam', speechLang: 'ml-IN' },
+  { code: 'or', label: 'ଓଡ଼ିଆ', englishName: 'Odia', speechLang: 'or-IN' },
+  { code: 'as', label: 'অসমীয়া', englishName: 'Assamese', speechLang: 'as-IN' },
+  { code: 'sa', label: 'संस्कृतम्', englishName: 'Sanskrit', speechLang: 'sa-IN' },
+  { code: 'ur', label: 'اردو', englishName: 'Urdu', speechLang: 'ur-IN' },
+  { code: 'hi', label: 'हिन्दी', englishName: 'Hindi', speechLang: 'hi-IN' },
+  { code: 'mr', label: 'मराठी', englishName: 'Marathi', speechLang: 'mr-IN' },
+  { code: 'kn', label: 'ಕನ್ನಡ', englishName: 'Kannada', speechLang: 'kn-IN' },
+  { code: 'ta', label: 'தமிழ்', englishName: 'Tamil', speechLang: 'ta-IN' },
+  { code: 'fr', label: 'Français', englishName: 'French', speechLang: 'fr-FR' },
+  { code: 'de', label: 'Deutsch', englishName: 'German', speechLang: 'de-DE' },
+  { code: 'es', label: 'Español', englishName: 'Spanish', speechLang: 'es-ES' },
+  { code: 'ja', label: '日本語', englishName: 'Japanese', speechLang: 'ja-JP' },
+  { code: 'ar', label: 'العربية', englishName: 'Arabic', speechLang: 'ar-SA' },
+  { code: 'zh-cn', label: '中文 (简体)', englishName: 'Chinese (Simplified)', speechLang: 'zh-CN' },
+];
+
+export const SUPPORTED_LANGUAGES: readonly string[] = ['en', 'hi', 'mr', 'kn', 'ta'] as const;
+
+export const SPEECH_LANG_MAP: Record<string, string> = {
   en: 'en-IN',
   hi: 'hi-IN',
   mr: 'mr-IN',
   kn: 'kn-IN',
   ta: 'ta-IN',
+  gu: 'gu-IN',
+  te: 'te-IN',
+  bn: 'bn-IN',
+  pa: 'pa-IN',
+  ml: 'ml-IN',
+  or: 'or-IN',
+  as: 'as-IN',
+  sa: 'sa-IN',
+  ur: 'ur-IN',
+  fr: 'fr-FR',
+  de: 'de-DE',
+  es: 'es-ES',
+  ja: 'ja-JP',
+  ar: 'ar-SA',
+  'zh-cn': 'zh-CN',
 };
 
-export const UI_TRANSLATION_KEYS: Record<SupportedLang, Record<string, string>> = {
+export const UI_TRANSLATION_KEYS: Record<string, Record<string, string>> = {
   en: {
     home: 'Home',
     about: 'About HEI',
@@ -313,24 +360,90 @@ export const STATIC_PHRASE_GLOSSARY: Record<Exclude<SupportedLang, 'en'>, Record
   },
 };
 
-const LOWER_GLOSSARY_INDEX: Record<Exclude<SupportedLang, 'en'>, Map<string, string>> = {
+const LOWER_GLOSSARY_INDEX: Record<string, Map<string, string>> = {
   hi: new Map(Object.entries(STATIC_PHRASE_GLOSSARY.hi).map(([k, v]) => [k.trim().toLowerCase(), v])),
   mr: new Map(Object.entries(STATIC_PHRASE_GLOSSARY.mr).map(([k, v]) => [k.trim().toLowerCase(), v])),
   kn: new Map(Object.entries(STATIC_PHRASE_GLOSSARY.kn).map(([k, v]) => [k.trim().toLowerCase(), v])),
   ta: new Map(Object.entries(STATIC_PHRASE_GLOSSARY.ta).map(([k, v]) => [k.trim().toLowerCase(), v])),
 };
 
-export function normalizeSupportedLang(input: unknown): SupportedLang {
+export function isValidLanguageCode(code: unknown): boolean {
+  const val = String(code || '').trim().toLowerCase();
+  return /^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/.test(val);
+}
+
+export function normalizeLanguages(input?: LanguageOption[] | null): LanguageOption[] {
+  const source = Array.isArray(input) && input.length > 0 ? input : DEFAULT_LANGUAGES;
+  const seen = new Set<string>();
+  const out: LanguageOption[] = [];
+
+  for (let i = 0; i < source.length; i++) {
+    const raw = source[i];
+    if (!raw) continue;
+    const code = String(raw.code || '').trim().toLowerCase();
+    if (!isValidLanguageCode(code) || seen.has(code)) continue;
+    seen.add(code);
+    const label = String(raw.label || '').trim() || code.toUpperCase();
+    const englishName = String(raw.englishName || '').trim() || undefined;
+    const speechLang = String(raw.speechLang || '').trim() || SPEECH_LANG_MAP[code] || `${code}-IN`;
+    out.push({
+      code,
+      label,
+      englishName,
+      speechLang,
+      isActive: code === 'en' ? true : raw.isActive !== false,
+      sortOrder: Number.isFinite(Number(raw.sortOrder)) ? Number(raw.sortOrder) : i + 1,
+    });
+  }
+
+  if (!seen.has('en')) {
+    out.unshift({ ...DEFAULT_LANGUAGES[0], sortOrder: 1 });
+  }
+
+  return out
+    .sort((a, b) => {
+      if (a.code === 'en') return -1;
+      if (b.code === 'en') return 1;
+      return (a.sortOrder ?? 999) - (b.sortOrder ?? 999);
+    })
+    .map((item, idx) => ({ ...item, sortOrder: idx + 1 }));
+}
+
+export function normalizeSupportedLang(
+  input: unknown,
+  configuredLanguages?: LanguageOption[] | string[],
+): SupportedLang {
   const val = String(input || '').trim().toLowerCase();
+  if (!val || val === 'en') return 'en';
+  if (Array.isArray(configuredLanguages) && configuredLanguages.length > 0) {
+    for (const item of configuredLanguages) {
+      if (typeof item === 'string') {
+        if (item.trim().toLowerCase() === val) return val;
+      } else if (item && item.isActive !== false && String(item.code || '').trim().toLowerCase() === val) {
+        return val;
+      }
+    }
+    return 'en';
+  }
   if (val === 'hi' || val === 'mr' || val === 'kn' || val === 'ta') return val;
   return 'en';
+}
+
+export function getSpeechLangForCode(code: string, configuredLanguages?: LanguageOption[]): string {
+  const normalized = String(code || '').trim().toLowerCase();
+  if (Array.isArray(configuredLanguages)) {
+    const match = configuredLanguages.find((l) => String(l.code || '').trim().toLowerCase() === normalized);
+    if (match?.speechLang) return match.speechLang;
+  }
+  return SPEECH_LANG_MAP[normalized] || 'en-IN';
 }
 
 export function lookupStaticTranslation(lang: SupportedLang, rawCore: string): string | null {
   if (lang === 'en') return rawCore;
   const trimmed = rawCore.trim();
   if (!trimmed) return null;
-  const direct = STATIC_PHRASE_GLOSSARY[lang]?.[trimmed];
+  const glossaryBucket = (STATIC_PHRASE_GLOSSARY as Record<string, Record<string, string>>)[lang];
+  const direct = glossaryBucket?.[trimmed];
   if (direct) return direct;
   const collapsed = trimmed.replace(/\s+/g, ' ').toLowerCase();
   return LOWER_GLOSSARY_INDEX[lang]?.get(collapsed) ?? null;

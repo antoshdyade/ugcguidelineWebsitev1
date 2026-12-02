@@ -1,44 +1,103 @@
 import React, { useMemo, useState } from 'react';
 import { Download, ExternalLink, FileText, Search, X } from 'lucide-react';
-import { filterDocuments, formatBytes } from '../lib/cmsLogic';
-import type { CmsDocument } from '../types/cms';
+import { formatBytes } from '../lib/cmsLogic';
+import {
+  filterSectionDocuments,
+  getDocumentCategoriesForSection,
+  isRecordPublished,
+  normalizeDocumentCategories,
+  resolveDocumentSection,
+} from '../lib/collegeFeaturesLogic';
+import type { CmsDocument, DocumentCategoryItem, DocumentSectionType } from '../types/cms';
 
-interface QuickLinksRepositoryProps {
+interface SectionDocumentRepositoryProps {
+  section?: DocumentSectionType;
+  eyebrow?: string;
+  heading?: string;
+  description?: string;
   documents: CmsDocument[];
+  documentCategories?: DocumentCategoryItem[];
   initialQuery?: string;
+  embedded?: boolean;
 }
 
-const DOC_CATEGORIES = [
-  'All',
-  'Fee Structure',
-  'Academic Calendar',
-  'Syllabus',
-  'UGC & AICTE Approvals',
-  'NAAC / NBA / NIRF',
-  'Annual Reports & Audits',
-  'Circulars & Forms',
-];
-
-export function QuickLinksRepository({ documents, initialQuery = '' }: QuickLinksRepositoryProps) {
+export function SectionDocumentRepository({
+  section = 'quick_links',
+  eyebrow = 'UGC Self-Disclosure · Unrestricted Public Access',
+  heading = 'Quick Links & Downloadable Document Repository',
+  description,
+  documents,
+  documentCategories,
+  initialQuery = '',
+  embedded = false,
+}: SectionDocumentRepositoryProps) {
   const [selectedCat, setSelectedCat] = useState<string>('All');
   const [query, setQuery] = useState<string>(initialQuery);
   const [previewDoc, setPreviewDoc] = useState<CmsDocument | null>(null);
 
-  const filtered = useMemo(
-    () => filterDocuments(documents, selectedCat, query),
-    [documents, selectedCat, query],
+  const publishedDocs = useMemo(
+    () => (documents || []).filter((doc) => isRecordPublished(doc)),
+    [documents],
   );
 
+  const categoryButtons = useMemo(() => {
+    const configured = getDocumentCategoriesForSection(documentCategories, section, true);
+    const names = configured.map((c) => c.name);
+    const configuredLower = new Set(names.map((n) => n.trim().toLowerCase()));
+    const inactiveLower = new Set(
+      normalizeDocumentCategories(documentCategories)
+        .filter((c) => c.section === section && !c.isActive)
+        .map((c) => c.name.trim().toLowerCase()),
+    );
+    publishedDocs.forEach((doc) => {
+      if (resolveDocumentSection(doc.category, documentCategories) !== section) return;
+      const cat = String(doc.category || '').trim();
+      const lower = cat.toLowerCase();
+      if (cat && !configuredLower.has(lower) && !inactiveLower.has(lower)) {
+        configuredLower.add(lower);
+        names.push(cat);
+      }
+    });
+    return ['All', ...names];
+  }, [documentCategories, publishedDocs, section]);
+
+  const effectiveSelectedCat = categoryButtons.includes(selectedCat) ? selectedCat : 'All';
+
+  const filtered = useMemo(
+    () =>
+      filterSectionDocuments(
+        publishedDocs,
+        section,
+        documentCategories,
+        effectiveSelectedCat,
+        query,
+      ),
+    [publishedDocs, section, documentCategories, effectiveSelectedCat, query],
+  );
+
+  const wrapperClass = embedded
+    ? 'mt-8 pt-6 border-t border-stone-200 dark:border-slate-800 space-y-5'
+    : 'max-w-[1380px] mx-auto px-4 py-8 space-y-6';
+
   return (
-    <div className="max-w-[1380px] mx-auto px-4 py-8 space-y-6">
+    <div className={wrapperClass}>
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-stone-200 dark:border-slate-800">
         <div>
           <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-slate-400">
-            UGC Self-Disclosure · Unrestricted Public Access
+            {eyebrow}
           </p>
-          <h1 className="font-display text-3xl font-bold text-stone-900 dark:text-white mt-1">
-            Quick Links &amp; Downloadable Document Repository
-          </h1>
+          {embedded ? (
+            <h2 className="font-display text-2xl font-bold text-stone-900 dark:text-white mt-1">
+              {heading}
+            </h2>
+          ) : (
+            <h1 className="font-display text-3xl font-bold text-stone-900 dark:text-white mt-1">
+              {heading}
+            </h1>
+          )}
+          {description && (
+            <p className="text-sm text-stone-600 dark:text-slate-300 mt-1">{description}</p>
+          )}
         </div>
         <div className="relative w-full md:w-80">
           <Search className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
@@ -46,8 +105,8 @@ export function QuickLinksRepository({ documents, initialQuery = '' }: QuickLink
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter documents by title or filename..."
-            aria-label="Filter downloadable documents"
+            placeholder="Filter documents by title, subject or link..."
+            aria-label={`Filter ${heading}`}
             className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-stone-900 dark:text-slate-100"
           />
         </div>
@@ -55,17 +114,17 @@ export function QuickLinksRepository({ documents, initialQuery = '' }: QuickLink
 
       {/* Category Filter Segmented Controls */}
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Document category filters">
-        {DOC_CATEGORIES.map((cat) => (
+        {categoryButtons.map((cat) => (
           <button
             key={cat}
             type="button"
             onClick={() => setSelectedCat(cat)}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
-              selectedCat === cat
+              effectiveSelectedCat === cat
                 ? 'text-white border-transparent'
                 : 'bg-white dark:bg-slate-900 border-stone-200 dark:border-slate-700 text-stone-700 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-800'
             }`}
-            style={selectedCat === cat ? { backgroundColor: 'var(--primary-color)' } : undefined}
+            style={effectiveSelectedCat === cat ? { backgroundColor: 'var(--primary-color)' } : undefined}
           >
             {cat}
           </button>
@@ -85,8 +144,8 @@ export function QuickLinksRepository({ documents, initialQuery = '' }: QuickLink
                 <tr className="border-b border-stone-200 dark:border-slate-800 bg-stone-50 dark:bg-slate-800/70 text-left text-xs uppercase tracking-wider text-stone-500 dark:text-slate-400">
                   <th className="py-3 px-4 font-semibold">Document Title</th>
                   <th className="py-3 px-4 font-semibold">Category</th>
-                  <th className="py-3 px-4 font-semibold tabular-nums">Size</th>
-                  <th className="py-3 px-4 font-semibold tabular-nums">Uploaded</th>
+                  <th className="py-3 px-4 font-semibold tabular-nums">Source / Size</th>
+                  <th className="py-3 px-4 font-semibold tabular-nums">Published</th>
                   <th className="py-3 px-4 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
@@ -101,7 +160,7 @@ export function QuickLinksRepository({ documents, initialQuery = '' }: QuickLink
                           <div>
                             <p className="font-semibold text-stone-900 dark:text-white">{doc.title}</p>
                             <p className="text-xs text-stone-500 dark:text-slate-400 font-mono-tabular">
-                              {isExternal ? `External Link · ${doc.fileName}` : doc.fileName}
+                              {isExternal ? `Google Drive / External Link · ${doc.fileName}` : doc.fileName}
                             </p>
                           </div>
                         </div>
@@ -110,7 +169,7 @@ export function QuickLinksRepository({ documents, initialQuery = '' }: QuickLink
                         {doc.category}
                       </td>
                       <td className="py-3.5 px-4 font-mono-tabular text-stone-600 dark:text-slate-400 whitespace-nowrap">
-                        {isExternal ? 'External URL' : formatBytes(doc.fileSizeBytes)}
+                        {isExternal ? 'External URL / Drive' : formatBytes(doc.fileSizeBytes)}
                       </td>
                       <td className="py-3.5 px-4 font-mono-tabular text-stone-600 dark:text-slate-400 whitespace-nowrap">
                         {doc.uploadedAt}
@@ -207,5 +266,28 @@ export function QuickLinksRepository({ documents, initialQuery = '' }: QuickLink
         </div>
       )}
     </div>
+  );
+}
+
+interface QuickLinksRepositoryProps {
+  documents: CmsDocument[];
+  documentCategories?: DocumentCategoryItem[];
+  initialQuery?: string;
+}
+
+export function QuickLinksRepository({
+  documents,
+  documentCategories,
+  initialQuery = '',
+}: QuickLinksRepositoryProps) {
+  return (
+    <SectionDocumentRepository
+      section="quick_links"
+      eyebrow="UGC Self-Disclosure · Unrestricted Public Access"
+      heading="Quick Links & Downloadable Document Repository"
+      documents={documents}
+      documentCategories={documentCategories}
+      initialQuery={initialQuery}
+    />
   );
 }

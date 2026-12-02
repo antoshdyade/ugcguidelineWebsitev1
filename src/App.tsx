@@ -435,6 +435,7 @@ export default function App() {
       return (
         <QuickLinksRepository
           documents={data.documents}
+          documentCategories={data.settings.documentCategories}
           initialQuery={searchParams.get('q') || ''}
         />
       );
@@ -521,6 +522,7 @@ export default function App() {
       defaultPrimary={data.settings.primaryColor}
       defaultSecondary={data.settings.secondaryColor}
       suspendTranslation={isAdminRoute}
+      availableLanguages={data.settings.languages}
     >
       <div
         className={`min-h-screen flex flex-col ${cardRadiusClass}`}

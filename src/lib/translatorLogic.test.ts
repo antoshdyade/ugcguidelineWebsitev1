@@ -99,3 +99,42 @@ test('translateBatchViaUpstream resolves glossary hits, batches upstream, and fa
   assert.equal(offlineRes.translations['Unseen Institutional Paragraph'], 'Unseen Institutional Paragraph');
   assert.equal(offlineRes.fallbackCount, 1);
 });
+
+import {
+  DEFAULT_LANGUAGES,
+  getSpeechLangForCode,
+  isValidLanguageCode,
+  normalizeLanguages,
+} from './translatorLogic';
+
+test('normalizeLanguages protects en as immutable active base and validates custom language entries', () => {
+  assert.equal(isValidLanguageCode('gu'), true);
+  assert.equal(isValidLanguageCode('zh-cn'), true);
+  assert.equal(isValidLanguageCode('bad code!'), false);
+
+  const normalized = normalizeLanguages([
+    { code: 'gu', label: 'ગુજરાતી', englishName: 'Gujarati', speechLang: 'gu-IN', isActive: true, sortOrder: 2 },
+    { code: 'en', label: 'English', englishName: 'English', speechLang: 'en-IN', isActive: false, sortOrder: 99 },
+    { code: 'fr', label: 'Français', englishName: 'French', speechLang: 'fr-FR', isActive: false, sortOrder: 3 },
+    { code: 'gu', label: 'Duplicate Gujarati', speechLang: 'gu-IN', isActive: true, sortOrder: 4 },
+  ]);
+
+  assert.equal(normalized[0].code, 'en');
+  assert.equal(normalized[0].isActive, true);
+  assert.equal(normalized.filter((l) => l.code === 'gu').length, 1);
+  assert.equal(normalized.find((l) => l.code === 'fr')?.isActive, false);
+  assert.equal(normalizeLanguages(undefined).length, DEFAULT_LANGUAGES.length);
+});
+
+test('normalizeSupportedLang and getSpeechLangForCode respect active admin-configured languages', () => {
+  const configured = normalizeLanguages([
+    ...DEFAULT_LANGUAGES,
+    { code: 'gu', label: 'ગુજરાતી', englishName: 'Gujarati', speechLang: 'gu-IN', isActive: true, sortOrder: 6 },
+    { code: 'fr', label: 'Français', englishName: 'French', speechLang: 'fr-FR', isActive: false, sortOrder: 7 },
+  ]);
+
+  assert.equal(normalizeSupportedLang('gu', configured), 'gu');
+  assert.equal(normalizeSupportedLang('fr', configured), 'en');
+  assert.equal(getSpeechLangForCode('gu', configured), 'gu-IN');
+  assert.equal(getSpeechLangForCode('zh-cn'), 'zh-CN');
+});

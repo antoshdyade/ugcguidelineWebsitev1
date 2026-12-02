@@ -53,16 +53,19 @@ import {
   verifyCaptchaChallenge,
 } from './src/lib/captchaLogic';
 import {
+  DEFAULT_DOCUMENT_CATEGORIES,
   DEFAULT_EMAIL_PUSH_CONFIG,
   DEFAULT_FEEDBACK_SECTIONS,
   DEFAULT_GRIEVANCE_PORTAL_CONFIG,
   canPublishDirectly,
+  canUserManageDocumentCategory,
   computeFeedbackMetrics,
   generateReferenceCode,
   isExternalPaperSubmissionActive,
   isRecordPublished,
   migrateDatabaseInPlace,
   normalizeCreditsPageConfig,
+  normalizeDocumentCategories,
   normalizeFooterConfig,
   normalizeHeaderConfig,
   normalizeSocialSharingConfig,
@@ -93,6 +96,7 @@ import {
 } from './src/lib/securityAndSeoLogic';
 import { buildZipBuffer, parseZipBuffer, type ZipInputEntry } from './src/lib/zipArchive';
 import {
+  normalizeLanguages,
   normalizeSupportedLang,
   translateBatchViaUpstream,
 } from './src/lib/translatorLogic';
@@ -124,6 +128,8 @@ import type {
   ConferenceSubmission,
   ContentModerationStatus,
   CustomHomeComponent,
+  DocumentCategoryItem,
+  DocumentSectionType,
   EmailDispatchLogEntry,
   EmailPushConfig,
   FacilitiesData,
@@ -809,7 +815,8 @@ async function startServer() {
   const serverTranslationCache = new Map<string, string>();
   app.post('/api/public/translate', async (req, res) => {
     const body = req.body as { targetLang?: unknown; texts?: unknown };
-    const targetLang = normalizeSupportedLang(body?.targetLang);
+    const configuredLangs = normalizeLanguages(db.settings.languages);
+    const targetLang = normalizeSupportedLang(body?.targetLang, configuredLangs);
     const rawTexts = Array.isArray(body?.texts) ? body.texts : [];
 
     if (targetLang === 'en' || rawTexts.length === 0) {
@@ -3782,6 +3789,13 @@ async function startServer() {
       res.status(400).json({ error: 'Document title and category are required.' });
       return;
     }
+    const configuredDocCats = normalizeDocumentCategories(db.settings.documentCategories);
+    if (!canUserManageDocumentCategory(actor, String(category), configuredDocCats)) {
+      res.status(403).json({
+        error: 'Access Denied: Examination Coordinators may only publish documents under Question Papers or Results categories.',
+      });
+      return;
+    }
 
     const nextId = Math.max(1, ...db.documents.map((d) => d.id)) + 1;
     db.documents.forEach((d, idx) => {
@@ -3927,6 +3941,13 @@ async function startServer() {
       return;
     }
     const target = db.documents[idx];
+    const configuredDocCats = normalizeDocumentCategories(db.settings.documentCategories);
+    if (!canUserManageDocumentCategory(actor, target.category, configuredDocCats)) {
+      res.status(403).json({
+        error: 'Access Denied: Examination Coordinators may only delete Question Papers or Results documents.',
+      });
+      return;
+    }
     if (!canPublishDirectly(actor.role)) {
       const snap = structuredClone(target) as unknown as Record<string, unknown>;
       const revision = recordModerationQueue(actor, {
@@ -3946,6 +3967,134 @@ async function startServer() {
     addAudit(actor, 'DELETE_DOCUMENT', 'Document', removed.title);
     saveDatabase();
     res.json({ ok: true });
+  });
+
+  // Repository Category CRUD (Quick Links, Question Papers & Results — RBAC-scoped)
+  app.post('/api/admin/document-categories', requireAdmin('documents'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const { name, section, isActive } = req.body as {
+      name?: string;
+      section?: DocumentSectionType;
+      isActive?: boolean;
+    };
+    const cleanName = String(name || '').trim();
+    const targetSection: DocumentSectionType =
+      section === 'question_papers' || section === 'results' ? section : 'quick_links';
+    if (!cleanName) {
+      res.status(400).json({ error: 'Category name is required.' });
+      return;
+    }
+    const current = normalizeDocumentCategories(db.settings.documentCategories);
+    if (!canUserManageDocumentCategory(actor, targetSection, current)) {
+      res.status(403).json({
+        error: 'Access Denied: Examination Coordinators may only create categories for Question Papers or Results.',
+      });
+      return;
+    }
+    if (current.some((c) => c.section === targetSection && c.name.toLowerCase() === cleanName.toLowerCase())) {
+      res.status(409).json({ error: 'Category already exists in this section.' });
+      return;
+    }
+    const nextId = Math.max(0, ...current.map((c) => c.id)) + 1;
+    const nextItem: DocumentCategoryItem = {
+      id: nextId,
+      name: cleanName,
+      section: targetSection,
+      isActive: isActive !== false,
+      sortOrder: current.length + 1,
+    };
+    const updated = normalizeDocumentCategories([...current, nextItem]);
+    db.settings = { ...db.settings, documentCategories: updated };
+    addAudit(actor, 'CREATE_DOCUMENT_CATEGORY', 'DocumentCategory', `${cleanName} (${targetSection})`);
+    saveDatabase();
+    res.status(201).json(updated);
+  });
+
+  app.put('/api/admin/document-categories/reorder', requireAdmin('documents'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const { orderedIds } = req.body as { orderedIds?: number[] };
+    if (!Array.isArray(orderedIds)) {
+      res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
+    }
+    const current = normalizeDocumentCategories(db.settings.documentCategories);
+    const updated = normalizeDocumentCategories(applyReorderIds(current, orderedIds));
+    db.settings = { ...db.settings, documentCategories: updated };
+    addAudit(actor, 'REORDER_DOCUMENT_CATEGORIES', 'DocumentCategory', 'Reordered repository categories');
+    saveDatabase();
+    res.json(updated);
+  });
+
+  app.put('/api/admin/document-categories/:id', requireAdmin('documents'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const targetId = Number(req.params.id);
+    const current = normalizeDocumentCategories(db.settings.documentCategories);
+    const existing = current.find((c) => c.id === targetId);
+    if (!existing) {
+      res.status(404).json({ error: 'Document category not found.' });
+      return;
+    }
+    if (!canUserManageDocumentCategory(actor, existing.section, current)) {
+      res.status(403).json({
+        error: 'Access Denied: You do not have permission to edit categories in this repository section.',
+      });
+      return;
+    }
+    const body = req.body as { name?: string; isActive?: boolean; section?: DocumentSectionType };
+    const nextSection: DocumentSectionType =
+      body.section === 'question_papers' || body.section === 'results' || body.section === 'quick_links'
+        ? body.section
+        : existing.section;
+    if (!canUserManageDocumentCategory(actor, nextSection, current)) {
+      res.status(403).json({
+        error: 'Access Denied: Examination Coordinators cannot move categories into Quick Links.',
+      });
+      return;
+    }
+    const nextName = body.name !== undefined ? String(body.name).trim() || existing.name : existing.name;
+    const updated = normalizeDocumentCategories(
+      current.map((c) =>
+        c.id === targetId
+          ? {
+              ...c,
+              name: nextName,
+              section: nextSection,
+              isActive: typeof body.isActive === 'boolean' ? body.isActive : c.isActive,
+            }
+          : c,
+      ),
+    );
+    if (nextName !== existing.name) {
+      db.documents = db.documents.map((d) =>
+        d.category === existing.name ? { ...d, category: nextName } : d,
+      );
+    }
+    db.settings = { ...db.settings, documentCategories: updated };
+    addAudit(actor, 'UPDATE_DOCUMENT_CATEGORY', 'DocumentCategory', `${nextName} (${nextSection})`);
+    saveDatabase();
+    res.json(updated);
+  });
+
+  app.delete('/api/admin/document-categories/:id', requireAdmin('documents'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const targetId = Number(req.params.id);
+    const current = normalizeDocumentCategories(db.settings.documentCategories);
+    const existing = current.find((c) => c.id === targetId);
+    if (!existing) {
+      res.status(404).json({ error: 'Document category not found.' });
+      return;
+    }
+    if (!canUserManageDocumentCategory(actor, existing.section, current)) {
+      res.status(403).json({
+        error: 'Access Denied: Examination Coordinators may only delete Question Papers or Results categories.',
+      });
+      return;
+    }
+    const updated = normalizeDocumentCategories(current.filter((c) => c.id !== targetId));
+    db.settings = { ...db.settings, documentCategories: updated };
+    addAudit(actor, 'DELETE_DOCUMENT_CATEGORY', 'DocumentCategory', existing.name);
+    saveDatabase();
+    res.json(updated);
   });
 
   // Homepage Custom HTML Components Builder CRUD (Super Admin publishes directly; others queue)
@@ -4572,6 +4721,14 @@ async function startServer() {
           }))
       : db.settings.footerColumns;
 
+    const nextLanguages = Array.isArray(incoming.languages)
+      ? normalizeLanguages(incoming.languages)
+      : normalizeLanguages(db.settings.languages);
+
+    const nextDocumentCategories = Array.isArray(incoming.documentCategories)
+      ? normalizeDocumentCategories(incoming.documentCategories)
+      : normalizeDocumentCategories(db.settings.documentCategories || DEFAULT_DOCUMENT_CATEGORIES);
+
     db.settings = {
       ...db.settings,
       ...incoming,
@@ -4582,6 +4739,8 @@ async function startServer() {
       headerConfig: nextHeaderConfig,
       footerConfig: nextFooterConfig,
       creditsPage: nextCreditsPage,
+      languages: nextLanguages,
+      documentCategories: nextDocumentCategories,
       socialMediaLinks: nextSocialMediaLinks,
       socialLinks: Array.isArray(nextSocialMediaLinks)
         ? syncLegacySocialLinks(nextSocialMediaLinks)

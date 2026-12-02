@@ -641,5 +641,92 @@ test('buildSocialShareUrls and getActiveSocialLinks generate encoded share URLs 
   assert.deepEqual(active.map((a) => a.platform), ['youtube', 'linkedin']);
 });
 
+import {
+  canUserManageDocumentCategory,
+  DEFAULT_DOCUMENT_CATEGORIES,
+  filterSectionDocuments,
+  getDocumentCategoriesForSection,
+  isExamRestrictedDocUser,
+  normalizeDocumentCategories,
+  resolveDocumentSection,
+} from './collegeFeaturesLogic';
+import { createSeedDatabase } from '../data/seedDatabase';
+
+test('v15 migration seeds question-papers-download, examination-results, languages, and documentCategories non-destructively', () => {
+  const seed = createSeedDatabase();
+  const v14Snapshot: Partial<CmsDatabase> = {
+    ...structuredClone(seed),
+    schemaVersion: 14,
+    pages: seed.pages.filter(
+      (p) => p.slug !== 'question-papers-download' && p.slug !== 'examination-results',
+    ),
+    documents: seed.documents.filter((d) => resolveDocumentSection(d.category) === 'quick_links'),
+    settings: {
+      ...structuredClone(seed.settings),
+      languages: undefined,
+      documentCategories: undefined,
+    },
+  };
+
+  const { db, upgraded } = migrateDatabaseInPlace(v14Snapshot, seed);
+  assert.equal(upgraded, true);
+  assert.equal(db.schemaVersion, CURRENT_SCHEMA_VERSION);
+  assert.ok(db.pages.some((p) => p.slug === 'question-papers-download'));
+  assert.ok(db.pages.some((p) => p.slug === 'examination-results'));
+  assert.ok(Array.isArray(db.settings.languages) && db.settings.languages.length >= 5);
+  assert.ok(Array.isArray(db.settings.documentCategories) && db.settings.documentCategories.length >= 15);
+  assert.ok(db.documents.some((d) => resolveDocumentSection(d.category, db.settings.documentCategories) === 'question_papers'));
+  assert.ok(db.documents.some((d) => resolveDocumentSection(d.category, db.settings.documentCategories) === 'results'));
+});
+
+import type { AdminModuleKey, CmsDocument } from '../types/cms';
+
+test('filterSectionDocuments isolates quick_links, question_papers, and results and respects hidden categories', () => {
+  const customCats = normalizeDocumentCategories(DEFAULT_DOCUMENT_CATEGORIES).map((c) =>
+    c.name === 'M.Tech Question Papers' ? { ...c, isActive: false } : c,
+  );
+
+  const qpCats = getDocumentCategoriesForSection(customCats, 'question_papers', true);
+  assert.ok(qpCats.some((c) => c.name === 'B.Tech Autonomous Question Papers'));
+  assert.equal(qpCats.some((c) => c.name === 'M.Tech Question Papers'), false);
+
+  const docs: CmsDocument[] = [
+    { id: 1, title: 'Fee Structure PDF', category: 'Fee Structure', fileUrl: '/uploads/fee.pdf', fileName: 'fee.pdf', fileSizeBytes: 1024, mimeType: 'application/pdf', uploadedAt: '2026-01-01', uploadedBy: 'Admin', isQuickLink: true, sortOrder: 1 },
+    { id: 2, title: 'CSE Sem 5 PYQ Drive', category: 'B.Tech Autonomous Question Papers', fileUrl: 'https://drive.google.com/drive/folders/test', fileName: 'Google Drive Link', fileSizeBytes: 0, mimeType: 'text/uri-list', sourceType: 'external', uploadedAt: '2026-01-01', uploadedBy: 'Exam', isQuickLink: false, sortOrder: 2 },
+    { id: 3, title: 'M.Tech Hidden PYQ', category: 'M.Tech Question Papers', fileUrl: '/uploads/mtech.pdf', fileName: 'mtech.pdf', fileSizeBytes: 2048, mimeType: 'application/pdf', uploadedAt: '2026-01-01', uploadedBy: 'Exam', isQuickLink: false, sortOrder: 3 },
+    { id: 4, title: 'B.Tech Result Gazette', category: 'B.Tech End-Semester Results', fileUrl: '/uploads/res.pdf', fileName: 'res.pdf', fileSizeBytes: 1024, mimeType: 'application/pdf', uploadedAt: '2026-01-01', uploadedBy: 'Exam', isQuickLink: false, sortOrder: 4 },
+  ];
+
+  const qpVisible = filterSectionDocuments(docs, 'question_papers', customCats, 'All', '');
+  assert.deepEqual(qpVisible.map((d) => d.id), [2]);
+
+  const resVisible = filterSectionDocuments(docs, 'results', customCats, 'All', 'gazette');
+  assert.deepEqual(resVisible.map((d) => d.id), [4]);
+});
+
+test('exam_controller RBAC scoping restricts document and category management to question_papers and results only', () => {
+  const examCoordinator = {
+    role: 'exam_controller' as const,
+    allowedModules: ['pages', 'documents'] as AdminModuleKey[],
+    isActive: true,
+  };
+  const superAdmin = {
+    role: 'super_admin' as const,
+    allowedModules: ['pages', 'documents', 'settings'] as AdminModuleKey[],
+    isActive: true,
+  };
+
+  assert.equal(isExamRestrictedDocUser(examCoordinator), true);
+  assert.equal(isExamRestrictedDocUser(superAdmin), false);
+
+  assert.equal(canUserManageDocumentCategory(examCoordinator, 'question_papers'), true);
+  assert.equal(canUserManageDocumentCategory(examCoordinator, 'results'), true);
+  assert.equal(canUserManageDocumentCategory(examCoordinator, 'B.Tech Autonomous Question Papers'), true);
+  assert.equal(canUserManageDocumentCategory(examCoordinator, 'B.Tech End-Semester Results'), true);
+  assert.equal(canUserManageDocumentCategory(examCoordinator, 'quick_links'), false);
+  assert.equal(canUserManageDocumentCategory(examCoordinator, 'Fee Structure'), false);
+  assert.equal(canUserManageDocumentCategory(superAdmin, 'Fee Structure'), true);
+});
+
 
 
