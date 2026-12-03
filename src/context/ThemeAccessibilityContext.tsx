@@ -115,6 +115,7 @@ export function ThemeAccessibilityProvider({
   availableLanguages?: LanguageOption[];
 }) {
   const configuredLanguages = useMemo(() => normalizeLanguages(availableLanguages), [availableLanguages]);
+  const [hydrated, setHydrated] = useState(false);
   const [paletteId, setPaletteId] = useState<string>('royal-navy');
   const [primaryColor, setPrimaryColor] = useState<string>(defaultPrimary);
   const [secondaryColor, setSecondaryColor] = useState<string>(defaultSecondary);
@@ -132,6 +133,7 @@ export function ThemeAccessibilityProvider({
   const originalAttrMapRef = useRef<WeakMap<Element, Record<string, string>>>(new WeakMap());
   const appliedAttrMapRef = useRef<WeakMap<Element, Record<string, string>>>(new WeakMap());
   const clientCacheRef = useRef<CachedLangMap>(loadClientTranslationCache());
+  const attemptedSessionRef = useRef<Record<string, Set<string>>>({});
   const observerRef = useRef<MutationObserver | null>(null);
   const debounceTimerRef = useRef<number | null>(null);
   const translationGenRef = useRef<number>(0);
@@ -143,6 +145,7 @@ export function ThemeAccessibilityProvider({
     [configuredLanguages],
   );
 
+  // Hydrate persisted user preferences strictly once on mount (never overwrite when configuredLanguages updates)
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -156,16 +159,22 @@ export function ThemeAccessibilityProvider({
         if (typeof parsed.highContrast === 'boolean') setHighContrast(parsed.highContrast);
         if (typeof parsed.dyslexiaFont === 'boolean') setDyslexiaFont(parsed.dyslexiaFont);
         if (typeof parsed.highlightLinks === 'boolean') setHighlightLinks(parsed.highlightLinks);
-        if (parsed.language) setLanguageState(normalizeSupportedLang(parsed.language, configuredLanguages));
+        if (parsed.language && isValidLanguageCode(parsed.language)) {
+          setLanguageState(String(parsed.language).trim().toLowerCase());
+        }
       }
     } catch {
       // Ignore invalid localStorage
+    } finally {
+      setHydrated(true);
     }
-  }, [configuredLanguages]);
+  }, []);
 
+  // Only clamp selected language against server-configured languages once bootstrap has delivered them
   useEffect(() => {
+    if (!availableLanguages || availableLanguages.length === 0) return;
     setLanguageState((prev) => normalizeSupportedLang(prev, configuredLanguages));
-  }, [configuredLanguages]);
+  }, [availableLanguages, configuredLanguages]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -178,6 +187,7 @@ export function ThemeAccessibilityProvider({
     root.classList.toggle('highlight-links', highlightLinks);
     root.lang = suspendTranslation ? 'en' : language;
 
+    if (!hydrated) return;
     try {
       localStorage.setItem(
         STORAGE_KEY,
@@ -197,6 +207,7 @@ export function ThemeAccessibilityProvider({
       // Ignore storage quota errors
     }
   }, [
+    hydrated,
     paletteId,
     primaryColor,
     secondaryColor,
@@ -254,6 +265,9 @@ export function ThemeAccessibilityProvider({
         return clientCacheRef.current[targetLang]?.[core] ?? null;
       };
 
+      const attemptedBucket =
+        attemptedSessionRef.current[targetLang] ||
+        (attemptedSessionRef.current[targetLang] = new Set<string>());
       const missingSet = new Set<string>();
 
       const applyPass = () => {
@@ -289,7 +303,7 @@ export function ThemeAccessibilityProvider({
               textNode.nodeValue = nextVal;
             }
             appliedTextMapRef.current.set(textNode, nextVal);
-          } else {
+          } else if (!attemptedBucket.has(core)) {
             missingSet.add(core);
           }
         }
@@ -324,7 +338,7 @@ export function ThemeAccessibilityProvider({
               }
               appliedAttrs[attr] = nextVal;
               appliedChanged = true;
-            } else {
+            } else if (!attemptedBucket.has(core)) {
               missingSet.add(core);
             }
           }
@@ -348,6 +362,7 @@ export function ThemeAccessibilityProvider({
         const chunks = chunkTextsForTranslation(Array.from(missingSet), 40, 2200);
         for (const batch of chunks) {
           if (translationGenRef.current !== gen) return;
+          batch.forEach((txt) => attemptedBucket.add(txt));
           try {
             const resp = await fetch('/api/public/translate', {
               method: 'POST',
@@ -361,6 +376,7 @@ export function ThemeAccessibilityProvider({
               const bucket = clientCacheRef.current[targetLang] || {};
               let cacheUpdated = false;
               for (const [src, dst] of Object.entries(json.translations)) {
+                attemptedBucket.add(src);
                 if (dst && dst !== src) {
                   bucket[src] = dst;
                   cacheUpdated = true;

@@ -10,7 +10,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { sortByOrder } from '../lib/cmsLogic';
+import { filterVisibleElements, sortByOrder } from '../lib/cmsLogic';
 import { isEntityShareable, isRecordPublished } from '../lib/collegeFeaturesLogic';
 import { CmsHtmlContent } from './CmsHtmlContent';
 import { SocialShareBar } from './SocialMediaWidgets';
@@ -509,17 +509,20 @@ export function DepartmentMicrosite({
               })()}
 
               {/* Structured Items Feed (Notice Board, Events, Notes & Syllabus, Achievements) */}
-              {currentSubPage?.items && currentSubPage.items.length > 0 && (
+              {(() => {
+                const visibleSubItems = filterVisibleElements(currentSubPage?.items);
+                if (visibleSubItems.length === 0) return null;
+                return (
                 <div className="space-y-3 pt-2">
                   <h3 className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-slate-200">
-                    {currentSubPage.pageType === 'notes_syllabus'
+                    {currentSubPage?.pageType === 'notes_syllabus'
                       ? 'Downloads, Syllabus & Google Drive Resources'
-                      : currentSubPage.pageType === 'notice_board'
+                      : currentSubPage?.pageType === 'notice_board'
                       ? 'Active Department Notices & Circulars'
                       : 'Records, Highlights & Links'}
                   </h3>
                   <div className="space-y-3">
-                    {currentSubPage.items.map((item) => {
+                    {visibleSubItems.map((item) => {
                       const isExternal = item.sourceType === 'external' || (item.url ? /^https?:\/\//i.test(item.url) : false);
                       return (
                         <div
@@ -568,16 +571,20 @@ export function DepartmentMicrosite({
                     })}
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {/* Sub-page Photo Gallery Grid (Gallery, Celebrations, Events, Library Photos) */}
-              {currentSubPage?.photos && currentSubPage.photos.length > 0 && (
+              {(() => {
+                const visibleSubPhotos = filterVisibleElements(currentSubPage?.photos);
+                if (visibleSubPhotos.length === 0) return null;
+                return (
                 <div className="space-y-3 pt-2">
                   <h3 className="text-sm font-bold uppercase tracking-wider text-stone-700 dark:text-slate-200">
-                    Photo Gallery ({currentSubPage.photos.length})
+                    Photo Gallery ({visibleSubPhotos.length})
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {currentSubPage.photos.map((photo) => (
+                    {visibleSubPhotos.map((photo) => (
                       <button
                         key={photo.id}
                         type="button"
@@ -587,7 +594,7 @@ export function DepartmentMicrosite({
                         <div className="h-44 overflow-hidden bg-stone-200 dark:bg-slate-800">
                           <img
                             src={photo.imageUrl}
-                            alt={photo.caption || currentSubPage.title}
+                            alt={photo.caption || currentSubPage?.title}
                             referrerPolicy="no-referrer"
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                           />
@@ -601,7 +608,8 @@ export function DepartmentMicrosite({
                     ))}
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {activeSub === 'about' && (
                 <div className="mt-8 pt-6 border-t border-stone-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-6">

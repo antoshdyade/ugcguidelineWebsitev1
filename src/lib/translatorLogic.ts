@@ -158,6 +158,26 @@ export const UI_TRANSLATION_KEYS: Record<string, Record<string, string>> = {
     exploreDepts: 'கல்வித் துறைகள்',
     ugcDisclosure: 'UGC NEP 2020 பொது சுய-வெளிப்பாடு',
   },
+  sa: {
+    home: 'मुख्यपृष्ठम्',
+    about: 'संस्थानपरिचयः',
+    administration: 'प्रशासनम्',
+    academics: 'शैक्षणिकम्',
+    admissions: 'प्रवेशः शुल्कं च',
+    research: 'अनुसन्धानम्',
+    studentLife: 'छात्रजीवनम्',
+    infoAlumni: 'सूचना पूर्वछात्राश्च',
+    quickLinks: 'त्वरितसम्पर्काः',
+    gallery: 'चित्रवीथिका',
+    contact: 'सम्पर्कः',
+    searchPlaceholder: 'UGC सूचनाः, प्राध्यापकाः, शुल्कं च अन्विष्यताम्...',
+    listenPage: 'श्रूयताम्',
+    stopListening: 'विरमतु',
+    skipToContent: 'मुख्यविषयं प्रति गच्छतु',
+    latestUpdates: 'नवीनसूचनाः',
+    exploreDepts: 'शैक्षणिकविभागाः',
+    ugcDisclosure: 'UGC NEP 2020 सार्वजनिकस्वप्रकटीकरणम्',
+  },
 };
 
 // Exact institutional glossary so navigation, controls & domain terms translate accurately & offline
@@ -358,6 +378,55 @@ export const STATIC_PHRASE_GLOSSARY: Record<Exclude<SupportedLang, 'en'>, Record
     'Search disclosures, faculty, documents...': 'தகவல்கள், ஆசிரியர்கள், ஆவணங்களைத் தேடுங்கள்...',
     'Search UGC disclosures, faculty, notices, fee structure...': 'UGC தகவல்கள், ஆசிரியர்கள், கட்டணம் தேடுங்கள்...',
   },
+  sa: {
+    Home: 'मुख्यपृष्ठम्',
+    'About HEI': 'संस्थानपरिचयः',
+    Administration: 'प्रशासनम्',
+    Academics: 'शैक्षणिकम्',
+    'Admissions & Fee': 'प्रवेशः शुल्कं च',
+    'IQAC / NAAC': 'IQAC / NAAC',
+    Research: 'अनुसन्धानम्',
+    'Student Life': 'छात्रजीवनम्',
+    'Info & Alumni': 'सूचना पूर्वछात्राश्च',
+    'Information Corner': 'सूचनाकेन्द्रम्',
+    'More Portals': 'अन्यपोर्टल्स्',
+    'Quick Links': 'त्वरितसम्पर्काः',
+    Gallery: 'चित्रवीथिका',
+    'Contact Us': 'सम्पर्कः क्रियताम्',
+    Contrast: 'वैषम्यम्',
+    'Dark Mode': 'तमोमोडः',
+    'Dyslexia Font': 'डिस्लेक्सिया-अक्षरः',
+    Highlight: 'प्रकाशयतु',
+    Listen: 'श्रूयताम्',
+    'Stop Audio': 'श्रवणं विरमतु',
+    Theme: 'वर्णविन्यासः',
+    'CMS Admin': 'CMS प्रबन्धनम्',
+    'Institute Code': 'संस्थानसङ्केतः',
+    'Latest Notices': 'नवीनसूचनाः',
+    'Academic Departments': 'शैक्षणिकविभागाः',
+    'Skip to main content': 'मुख्यविषयं प्रति गच्छतु',
+    'Tenders, Quotations & Purchase Notices': 'निविदाः क्रयसूचनाश्च',
+    'Conferences, Workshops & Events': 'सम्मेलनानि कार्यशालाश्च',
+    'Training & Placement Hub': 'प्रशिक्षण-नियोजनकेन्द्रम्',
+    'Training & Placement (T&P) Hub': 'प्रशिक्षण-नियोजनकेन्द्रम्',
+    'Sports, Athletics & Recreation': 'क्रीडा व्यायामः मनोरञ्जनं च',
+    'Online Grievance Redressal': 'ऑनलाइन-परिवेदननिवारणम्',
+    'Alumni Portal': 'पूर्वछात्रपोर्टल्',
+    'Campus Facilities': 'परिसरसुविधाः',
+    'Read More': 'अधिकं पठतु',
+    'View All': 'सर्वं पश्यतु',
+    Download: 'अवतारयतु',
+    Print: 'मुद्रयतु',
+    'Back to Home': 'मुख्यपृष्ठं प्रति गच्छतु',
+    'Website Visit Counter:': 'जालस्थानदर्शकसङ्ख्या:',
+    'Today:': 'अद्य:',
+    'Unique Visitors:': 'विशिष्टदर्शकाः:',
+    'Designed & Developed by': 'रचना विकासश्च:',
+    'View Developers & Contributors': 'निर्मातॄन् योगदानकर्तॄंश्च पश्यतु',
+    'Menu': 'सूची',
+    'Search disclosures, faculty, documents...': 'प्रकटीकरणानि, प्राध्यापकान्, प्रपत्राणि अन्विष्यताम्...',
+    'Search UGC disclosures, faculty, notices, fee structure...': 'UGC सूचनाः, प्राध्यापकाः, शुल्कं च अन्विष्यताम्...',
+  },
 };
 
 const LOWER_GLOSSARY_INDEX: Record<string, Map<string, string>> = {
@@ -365,11 +434,42 @@ const LOWER_GLOSSARY_INDEX: Record<string, Map<string, string>> = {
   mr: new Map(Object.entries(STATIC_PHRASE_GLOSSARY.mr).map(([k, v]) => [k.trim().toLowerCase(), v])),
   kn: new Map(Object.entries(STATIC_PHRASE_GLOSSARY.kn).map(([k, v]) => [k.trim().toLowerCase(), v])),
   ta: new Map(Object.entries(STATIC_PHRASE_GLOSSARY.ta).map(([k, v]) => [k.trim().toLowerCase(), v])),
+  sa: new Map(Object.entries(STATIC_PHRASE_GLOSSARY.sa).map(([k, v]) => [k.trim().toLowerCase(), v])),
 };
 
 export function isValidLanguageCode(code: unknown): boolean {
   const val = String(code || '').trim().toLowerCase();
   return /^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/.test(val);
+}
+
+/**
+ * Resolves either an ISO language code ("sa") OR a language name ("Sanskrit", "संस्कृतम्")
+ * against LANGUAGE_PRESET_CATALOG & DEFAULT_LANGUAGES so typing a name manually still succeeds.
+ */
+export function resolveLanguageInput(
+  rawCodeOrName: unknown,
+  rawLabel?: unknown,
+  rawEnglishName?: unknown,
+  rawSpeechLang?: unknown,
+): { code: string; label: string; englishName?: string; speechLang: string } | null {
+  const token = String(rawCodeOrName || '').trim().toLowerCase();
+  const catalog = [...DEFAULT_LANGUAGES, ...LANGUAGE_PRESET_CATALOG];
+  const presetMatch = catalog.find(
+    (p) =>
+      p.code.toLowerCase() === token ||
+      (p.englishName && p.englishName.toLowerCase() === token) ||
+      p.label.toLowerCase() === token,
+  );
+  const resolvedCode = presetMatch ? presetMatch.code.toLowerCase() : token;
+  if (!isValidLanguageCode(resolvedCode)) return null;
+  const label = String(rawLabel || '').trim() || presetMatch?.label || resolvedCode.toUpperCase();
+  const englishName = String(rawEnglishName || '').trim() || presetMatch?.englishName || undefined;
+  const speechLang =
+    String(rawSpeechLang || '').trim() ||
+    presetMatch?.speechLang ||
+    SPEECH_LANG_MAP[resolvedCode] ||
+    `${resolvedCode}-IN`;
+  return { code: resolvedCode, label, englishName, speechLang };
 }
 
 export function normalizeLanguages(input?: LanguageOption[] | null): LanguageOption[] {
@@ -380,18 +480,15 @@ export function normalizeLanguages(input?: LanguageOption[] | null): LanguageOpt
   for (let i = 0; i < source.length; i++) {
     const raw = source[i];
     if (!raw) continue;
-    const code = String(raw.code || '').trim().toLowerCase();
-    if (!isValidLanguageCode(code) || seen.has(code)) continue;
-    seen.add(code);
-    const label = String(raw.label || '').trim() || code.toUpperCase();
-    const englishName = String(raw.englishName || '').trim() || undefined;
-    const speechLang = String(raw.speechLang || '').trim() || SPEECH_LANG_MAP[code] || `${code}-IN`;
+    const resolved = resolveLanguageInput(raw.code, raw.label, raw.englishName, raw.speechLang);
+    if (!resolved || seen.has(resolved.code)) continue;
+    seen.add(resolved.code);
     out.push({
-      code,
-      label,
-      englishName,
-      speechLang,
-      isActive: code === 'en' ? true : raw.isActive !== false,
+      code: resolved.code,
+      label: resolved.label,
+      englishName: resolved.englishName,
+      speechLang: resolved.speechLang,
+      isActive: resolved.code === 'en' ? true : raw.isActive !== false,
       sortOrder: Number.isFinite(Number(raw.sortOrder)) ? Number(raw.sortOrder) : i + 1,
     });
   }
@@ -419,8 +516,10 @@ export function normalizeSupportedLang(
     for (const item of configuredLanguages) {
       if (typeof item === 'string') {
         if (item.trim().toLowerCase() === val) return val;
-      } else if (item && item.isActive !== false && String(item.code || '').trim().toLowerCase() === val) {
-        return val;
+      } else if (item && item.isActive !== false) {
+        const c = String(item.code || '').trim().toLowerCase();
+        const eng = String(item.englishName || '').trim().toLowerCase();
+        if (c === val || (eng && eng === val)) return c;
       }
     }
     return 'en';

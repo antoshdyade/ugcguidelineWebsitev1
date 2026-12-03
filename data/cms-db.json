@@ -773,10 +773,11 @@
       "isPublished": true,
       "isShareable": true,
       "sortOrder": 4,
-      "updatedAt": "2026-11-15",
-      "updatedBy": "Super Admin",
+      "updatedAt": "2026-12-03",
+      "updatedBy": "Dr. Vikramaditya Kulkarni",
       "showShareBar": true,
-      "status": "published"
+      "status": "published",
+      "elements": []
     },
     {
       "id": 405,
@@ -4271,7 +4272,7 @@
       "assignedDepartmentId": null,
       "isActive": true,
       "passwordHash": "335e6ddf4ddc588b85ec23d250a58c44:a1263e80eb984bde57f804847c0500aa53f1d36ca07d151f067608e3878949b9917b20ba5b0bc8b143a8d992c737a5944c3aceb5dfa45a39b61f4e97481e3dce",
-      "lastLoginAt": "2026-11-18 09:05"
+      "lastLoginAt": "2026-12-03 11:19"
     },
     {
       "id": 2,
@@ -4321,6 +4322,60 @@
     }
   ],
   "auditLogs": [
+    {
+      "id": 143,
+      "actorEmail": "admin@svcoer.edu.in",
+      "actorRole": "super_admin",
+      "action": "UPDATE_PAGE",
+      "entityType": "Page",
+      "entityTitle": "Courses Offered, Sanctioned Intake & DTE Choice Codes",
+      "timestamp": "2026-12-03 11:19:43"
+    },
+    {
+      "id": 142,
+      "actorEmail": "admin@svcoer.edu.in",
+      "actorRole": "super_admin",
+      "action": "UPDATE_PAGE",
+      "entityType": "Page",
+      "entityTitle": "Courses Offered, Sanctioned Intake & DTE Choice Codes",
+      "timestamp": "2026-12-03 11:19:43"
+    },
+    {
+      "id": 141,
+      "actorEmail": "admin@svcoer.edu.in",
+      "actorRole": "super_admin",
+      "action": "UPDATE_SITE_SETTINGS",
+      "entityType": "Settings",
+      "entityTitle": "SVERI's College of Engineering, Pandharpur (Autonomous)",
+      "timestamp": "2026-12-03 11:19:43"
+    },
+    {
+      "id": 140,
+      "actorEmail": "admin@svcoer.edu.in",
+      "actorRole": "super_admin",
+      "action": "UPDATE_SITE_SETTINGS",
+      "entityType": "Settings",
+      "entityTitle": "SVERI's College of Engineering, Pandharpur (Autonomous)",
+      "timestamp": "2026-12-03 11:19:43"
+    },
+    {
+      "id": 139,
+      "actorEmail": "admin@svcoer.edu.in",
+      "actorRole": "super_admin",
+      "action": "LOGIN",
+      "entityType": "Session",
+      "entityTitle": "admin@svcoer.edu.in",
+      "timestamp": "2026-12-03 11:19:43"
+    },
+    {
+      "id": 138,
+      "actorEmail": "admin@svcoer.edu.in",
+      "actorRole": "super_admin",
+      "action": "LOGIN",
+      "entityType": "Session",
+      "entityTitle": "admin@svcoer.edu.in",
+      "timestamp": "2026-12-03 11:19:32"
+    },
     {
       "id": 137,
       "actorEmail": "admin@svcoer.edu.in",
@@ -7467,6 +7522,48 @@
     "lastHitAt": "2026-12-02 18:53:24"
   },
   "visitorLogs": [
+    {
+      "id": 32,
+      "timestamp": "2026-12-03 11:19:43",
+      "ipAddress": "127.0.0.1",
+      "country": "India",
+      "countryCode": "IN",
+      "state": "Maharashtra",
+      "area": "Pandharpur (Campus LAN / Local Gateway)",
+      "method": "POST",
+      "path": "/api/auth/login",
+      "statusCode": 200,
+      "deviceType": "Desktop",
+      "browser": "Other",
+      "os": "Other",
+      "referrer": "Direct",
+      "userAgent": "node",
+      "responseTimeMs": 1,
+      "severity": "info",
+      "eventType": "admin_login",
+      "actorEmail": "admin@svcoer.edu.in"
+    },
+    {
+      "id": 31,
+      "timestamp": "2026-12-03 11:19:32",
+      "ipAddress": "127.0.0.1",
+      "country": "India",
+      "countryCode": "IN",
+      "state": "Maharashtra",
+      "area": "Pandharpur (Campus LAN / Local Gateway)",
+      "method": "POST",
+      "path": "/api/auth/login",
+      "statusCode": 200,
+      "deviceType": "Desktop",
+      "browser": "Other",
+      "os": "Other",
+      "referrer": "Direct",
+      "userAgent": "node",
+      "responseTimeMs": 1,
+      "severity": "info",
+      "eventType": "admin_login",
+      "actorEmail": "admin@svcoer.edu.in"
+    },
     {
       "id": 30,
       "timestamp": "2026-12-02 18:53:24",

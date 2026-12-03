@@ -23,7 +23,7 @@ function cmsModerationTableConfig(): array
             'title_cols' => ['title', 'slug'],
             'allowed_cols' => [
                 'category_id', 'slug', 'title', 'subtitle', 'content_html', 'meta_description',
-                'attached_pdf_url', 'attached_pdf_label', 'is_published', 'show_share_bar',
+                'attached_pdf_url', 'attached_pdf_label', 'elements_json', 'is_published', 'show_share_bar',
                 'is_shareable', 'sort_order', 'updated_by', 'updated_at', 'status',
             ],
         ],

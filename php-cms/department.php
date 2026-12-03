@@ -187,10 +187,14 @@ require_once __DIR__ . '/includes/header.php';
         </div>
       </div>
     <?php else:
-      $subPhotos = ($activeSubPage && !empty($activeSubPage['photos_json'])) ? json_decode((string)$activeSubPage['photos_json'], true) : [];
-      if (!is_array($subPhotos)) $subPhotos = [];
-      $subItems = ($activeSubPage && !empty($activeSubPage['items_json'])) ? json_decode((string)$activeSubPage['items_json'], true) : [];
-      if (!is_array($subItems)) $subItems = [];
+      $subPhotosRaw = ($activeSubPage && !empty($activeSubPage['photos_json'])) ? json_decode((string)$activeSubPage['photos_json'], true) : [];
+      $subPhotos = is_array($subPhotosRaw)
+          ? array_values(array_filter($subPhotosRaw, static fn($ph) => is_array($ph) && (!isset($ph['isVisible']) || !empty($ph['isVisible']))))
+          : [];
+      $subItemsRaw = ($activeSubPage && !empty($activeSubPage['items_json'])) ? json_decode((string)$activeSubPage['items_json'], true) : [];
+      $subItems = is_array($subItemsRaw)
+          ? array_values(array_filter($subItemsRaw, static fn($it) => is_array($it) && (!isset($it['isVisible']) || !empty($it['isVisible']))))
+          : [];
     ?>
       <h2 style="margin-top:0;"><?= e($activeSubPage['title'] ?? 'About Department') ?></h2>
       <div class="cms-prose"><?= $activeSubPage['content_html'] ?? '<p>' . e($dept['overview']) . '</p>' ?></div>

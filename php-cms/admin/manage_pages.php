@@ -60,6 +60,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        $elementsJson = null;
+        if ($err === '') {
+            $rawElsJson = trim((string)($_POST['elements_json'] ?? ''));
+            $decodedEls = $rawElsJson !== '' ? json_decode($rawElsJson, true) : [];
+            if ($rawElsJson !== '' && !is_array($decodedEls)) {
+                $err = 'Invalid page elements payload.';
+            } else {
+                $elRes = normalizePhpPageElements(is_array($decodedEls) ? $decodedEls : []);
+                if (!empty($elRes['error'])) {
+                    $err = (string)$elRes['error'];
+                } else {
+                    $elementsJson = !empty($elRes['elements'])
+                        ? json_encode($elRes['elements'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+                        : null;
+                }
+            }
+        }
+
         if ($err === '') {
             $rawSlug = trim((string)($_POST['slug'] ?? ''));
             if ($rawSlug === '') {
@@ -82,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pid = (int)$_POST['page_id'];
                 if ($isSuper) {
                     $stmt = $pdo->prepare(
-                        'UPDATE pages SET category_id = ?, slug = ?, title = ?, subtitle = ?, meta_description = ?, content_html = ?, attached_pdf_url = ?, attached_pdf_label = ?, show_share_bar = ?, is_shareable = ?, is_published = ?, sort_order = ?, updated_by = ?, updated_at = CURDATE(), status = \'published\' WHERE id = ?'
+                        'UPDATE pages SET category_id = ?, slug = ?, title = ?, subtitle = ?, meta_description = ?, content_html = ?, attached_pdf_url = ?, attached_pdf_label = ?, elements_json = ?, show_share_bar = ?, is_shareable = ?, is_published = ?, sort_order = ?, updated_by = ?, updated_at = CURDATE(), status = \'published\' WHERE id = ?'
                     );
                     $stmt->execute([
                         $targetCatId,
@@ -93,6 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $contentHtml,
                         $pdfUrl !== '' ? $pdfUrl : null,
                         $pdfLabel !== '' ? $pdfLabel : null,
+                        $elementsJson,
                         $isShareable,
                         $isShareable,
                         $desiredPublished,
@@ -112,6 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'content_html'       => $contentHtml,
                         'attached_pdf_url'   => $pdfUrl !== '' ? $pdfUrl : null,
                         'attached_pdf_label' => $pdfLabel !== '' ? $pdfLabel : null,
+                        'elements_json'      => $elementsJson,
                         'show_share_bar'     => $isShareable,
                         'is_shareable'       => $isShareable,
                         'is_published'       => $desiredPublished,
@@ -124,7 +144,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             } else {
                 $stmt = $pdo->prepare(
-                    'INSERT INTO pages (category_id, slug, title, subtitle, meta_description, content_html, attached_pdf_url, attached_pdf_label, show_share_bar, is_shareable, is_published, sort_order, updated_by, updated_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURDATE(), ?)'
+                    'INSERT INTO pages (category_id, slug, title, subtitle, meta_description, content_html, attached_pdf_url, attached_pdf_label, elements_json, show_share_bar, is_shareable, is_published, sort_order, updated_by, updated_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURDATE(), ?)'
                 );
                 $stmt->execute([
                     $targetCatId,
@@ -135,6 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $contentHtml,
                     $pdfUrl !== '' ? $pdfUrl : null,
                     $pdfLabel !== '' ? $pdfLabel : null,
+                    $elementsJson,
                     $isShareable,
                     $isShareable,
                     $isSuper ? $desiredPublished : 0,
@@ -153,6 +174,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'title'              => $titleClean,
                         'subtitle'           => $subtitleClean,
                         'meta_description'   => $metaDesc,
+                        'elements_json'      => $elementsJson,
                         'is_shareable'       => $isShareable,
                         'is_published'       => $desiredPublished,
                         'sort_order'         => $sortOrder,
@@ -357,6 +379,190 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
         <input type="text" name="attached_pdf_label" value="<?= e($editingPage['attached_pdf_label'] ?? '') ?>" placeholder="Download Official PDF / Open Google Drive" style="width:100%;padding:0.4rem;">
       </label>
     </div>
+
+    <?php
+      $initialPageEls = [];
+      if ($editingPage && !empty($editingPage['elements_json'])) {
+          $dec = json_decode((string)$editingPage['elements_json'], true);
+          if (is_array($dec)) $initialPageEls = $dec;
+      }
+      $initialPageElsJson = json_encode($initialPageEls, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]';
+    ?>
+    <input type="hidden" id="php-page-elements-json" name="elements_json" value="<?= htmlspecialchars($initialPageElsJson, ENT_QUOTES, 'UTF-8') ?>">
+
+    <div style="border:1px solid var(--border-color);border-radius:10px;padding:0.9rem;background:var(--surface-bg);margin:0.85rem 0;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.65rem;">
+        <strong style="font-size:0.88rem;">Structured Micro-Page Elements &amp; Options (<span id="php-el-count">0</span>)</strong>
+        <small style="color:var(--text-muted);">Add, edit, show/hide, swap (&uarr;/&darr;), or delete cards, notices, KPI metrics, FAQs &amp; Drive/PDF downloads</small>
+      </div>
+      <div class="grid-3" style="gap:0.5rem;margin-bottom:0.5rem;">
+        <select id="php-el-type" style="padding:0.42rem;">
+          <option value="highlight_card">Highlight Card / Feature</option>
+          <option value="download_link">Downloadable File / Drive Link</option>
+          <option value="notice_card">Notice / Announcement Card</option>
+          <option value="metric_row">KPI / Statistic Tile</option>
+          <option value="faq_item">FAQ / Info Row</option>
+        </select>
+        <input type="text" id="php-el-title" placeholder="Title or Metric Value (e.g. NAAC A+ · 3.46)" style="padding:0.42rem;">
+        <input type="text" id="php-el-badge" placeholder="Tag / Badge (e.g. Intake 180)" style="padding:0.42rem;">
+      </div>
+      <div class="grid-3" style="gap:0.5rem;margin-bottom:0.5rem;">
+        <input type="date" id="php-el-date" style="padding:0.42rem;">
+        <input type="text" id="php-el-desc" placeholder="Description, eligibility, or answer..." style="grid-column:span 2;padding:0.42rem;">
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;margin-bottom:0.65rem;">
+        <label class="btn-secondary" style="font-size:0.78rem;padding:0.35rem 0.65rem;cursor:pointer;">
+          Upload File
+          <input type="file" id="php-el-file" accept=".pdf,.docx,.xlsx,.jpg,.png" style="display:none;" onchange="svcoerUploadElementFile(this)">
+        </label>
+        <input type="text" id="php-el-url" placeholder="Optional https://drive.google.com/... or uploads/file.pdf" style="flex:1;min-width:180px;padding:0.42rem;">
+        <input type="text" id="php-el-link-label" placeholder="Button Label" style="width:140px;padding:0.42rem;">
+        <button type="button" id="php-el-add-btn" class="btn-primary" style="font-size:0.8rem;padding:0.42rem 0.8rem;" onclick="svcoerSavePhpElement()">+ Add Element</button>
+        <button type="button" id="php-el-cancel-btn" class="btn-secondary" style="display:none;font-size:0.78rem;padding:0.4rem 0.7rem;" onclick="svcoerCancelPhpElement()">Cancel</button>
+      </div>
+      <div id="php-el-list" style="display:grid;gap:0.4rem;"></div>
+    </div>
+
+    <script>
+      (function () {
+        var hiddenInp = document.getElementById('php-page-elements-json');
+        var listBox = document.getElementById('php-el-list');
+        var countSpan = document.getElementById('php-el-count');
+        var editIdx = -1;
+        var elements = [];
+        try {
+          var parsed = JSON.parse(hiddenInp.value || '[]');
+          if (Array.isArray(parsed)) elements = parsed;
+        } catch (e) { elements = []; }
+
+        function syncHidden() {
+          hiddenInp.value = JSON.stringify(elements);
+          if (countSpan) countSpan.textContent = String(elements.length);
+        }
+
+        function clearDraft() {
+          editIdx = -1;
+          document.getElementById('php-el-title').value = '';
+          document.getElementById('php-el-badge').value = '';
+          document.getElementById('php-el-date').value = '';
+          document.getElementById('php-el-desc').value = '';
+          document.getElementById('php-el-url').value = '';
+          document.getElementById('php-el-link-label').value = '';
+          document.getElementById('php-el-add-btn').textContent = '+ Add Element';
+          document.getElementById('php-el-cancel-btn').style.display = 'none';
+        }
+
+        function renderList() {
+          syncHidden();
+          listBox.innerHTML = '';
+          elements.forEach(function (el, idx) {
+            var row = document.createElement('div');
+            row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0.45rem 0.65rem;border:1px solid var(--border-color);border-radius:6px;background:#fff;' + (el.isVisible === false ? 'opacity:0.6;' : '');
+            var info = document.createElement('div');
+            info.style.cssText = 'min-width:0;font-size:0.8rem;';
+            var titleStrong = document.createElement('strong');
+            titleStrong.textContent = el.title || '';
+            info.appendChild(titleStrong);
+            var tagSmall = document.createElement('small');
+            tagSmall.style.color = 'var(--text-muted)';
+            tagSmall.textContent = ' [' + (el.elementType || 'highlight_card') + ']' + (el.badge ? ' · ' + el.badge : '') + (el.isVisible === false ? ' · HIDDEN' : '');
+            info.appendChild(tagSmall);
+            row.appendChild(info);
+
+            var btns = document.createElement('div');
+            btns.style.cssText = 'display:flex;gap:4px;flex-shrink:0;';
+
+            function makeBtn(lbl, disabled, onClick) {
+              var b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'btn-secondary';
+              b.style.cssText = 'padding:2px 7px;font-size:0.74rem;';
+              b.textContent = lbl;
+              b.disabled = !!disabled;
+              b.onclick = onClick;
+              return b;
+            }
+
+            btns.appendChild(makeBtn('\u2191', idx === 0, function () {
+              var t = elements[idx - 1]; elements[idx - 1] = elements[idx]; elements[idx] = t; renderList();
+            }));
+            btns.appendChild(makeBtn('\u2193', idx === elements.length - 1, function () {
+              var t = elements[idx + 1]; elements[idx + 1] = elements[idx]; elements[idx] = t; renderList();
+            }));
+            btns.appendChild(makeBtn(el.isVisible === false ? 'Show' : 'Hide', false, function () {
+              elements[idx].isVisible = (elements[idx].isVisible === false); renderList();
+            }));
+            btns.appendChild(makeBtn('Edit', false, function () {
+              editIdx = idx;
+              document.getElementById('php-el-type').value = el.elementType || 'highlight_card';
+              document.getElementById('php-el-title').value = el.title || '';
+              document.getElementById('php-el-badge').value = el.badge || '';
+              document.getElementById('php-el-date').value = el.date || '';
+              document.getElementById('php-el-desc').value = el.description || '';
+              document.getElementById('php-el-url').value = el.url || '';
+              document.getElementById('php-el-link-label').value = el.linkLabel || '';
+              document.getElementById('php-el-add-btn').textContent = 'Save Element';
+              document.getElementById('php-el-cancel-btn').style.display = 'inline-block';
+            }));
+            btns.appendChild(makeBtn('Delete', false, function () {
+              if (editIdx === idx) clearDraft();
+              elements.splice(idx, 1);
+              renderList();
+            }));
+            row.appendChild(btns);
+            listBox.appendChild(row);
+          });
+        }
+
+        window.svcoerSavePhpElement = function () {
+          var title = document.getElementById('php-el-title').value.trim();
+          if (!title) { alert('Enter an element title first.'); return; }
+          var url = document.getElementById('php-el-url').value.trim();
+          var entry = {
+            id: (editIdx >= 0 && elements[editIdx] && elements[editIdx].id) ? elements[editIdx].id : Date.now(),
+            elementType: document.getElementById('php-el-type').value || 'highlight_card',
+            title: title,
+            badge: document.getElementById('php-el-badge').value.trim(),
+            date: document.getElementById('php-el-date').value.trim(),
+            description: document.getElementById('php-el-desc').value.trim(),
+            url: url,
+            sourceType: url ? (url.indexOf('uploads/') === 0 || url.indexOf('/uploads/') === 0 ? 'upload' : 'external') : '',
+            linkLabel: document.getElementById('php-el-link-label').value.trim(),
+            isVisible: (editIdx >= 0 && elements[editIdx]) ? (elements[editIdx].isVisible !== false) : true
+          };
+          if (editIdx >= 0) {
+            elements[editIdx] = entry;
+          } else {
+            elements.push(entry);
+          }
+          clearDraft();
+          renderList();
+        };
+
+        window.svcoerCancelPhpElement = clearDraft;
+
+        window.svcoerUploadElementFile = function (inp) {
+          var f = inp.files && inp.files[0];
+          inp.value = '';
+          if (!f) return;
+          var fd = new FormData();
+          fd.append('csrf_token', <?= json_encode(csrfToken()) ?>);
+          fd.append('file', f);
+          fetch(<?= json_encode(baseUrl('admin/upload_handler.php')) ?>, { method: 'POST', body: fd })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+              if (!data || !data.ok) { alert((data && data.error) || 'Upload failed.'); return; }
+              document.getElementById('php-el-url').value = data.file_url || '';
+              if (!document.getElementById('php-el-link-label').value) {
+                document.getElementById('php-el-link-label').value = 'Download File';
+              }
+            })
+            .catch(function () { alert('File upload request failed.'); });
+        };
+
+        renderList();
+      })();
+    </script>
 
     <div style="display:flex;flex-wrap:wrap;gap:1.25rem;margin:0.75rem 0;font-size:0.88rem;font-weight:600;">
       <label><input type="checkbox" name="is_published" <?= (!$editingPage || !empty($editingPage['is_published'])) ? 'checked' : '' ?>> Visible / Published on Website</label>

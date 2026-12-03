@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS pages (
   meta_description VARCHAR(320) DEFAULT '',
   attached_pdf_url VARCHAR(500) NULL,
   attached_pdf_label VARCHAR(255) NULL,
+  elements_json LONGTEXT NULL,
   is_published TINYINT(1) DEFAULT 1,
   status ENUM('published','pending_approval','rejected','draft') NOT NULL DEFAULT 'published',
   show_share_bar TINYINT(1) DEFAULT 1,

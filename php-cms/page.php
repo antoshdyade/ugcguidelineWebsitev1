@@ -239,6 +239,63 @@ require_once __DIR__ . '/includes/header.php';
     <div class="cms-prose"><?= $page['content_html'] ?></div>
 
     <?php
+      $pageElementsRaw = !empty($page['elements_json']) ? json_decode((string)$page['elements_json'], true) : [];
+      $visiblePageElements = [];
+      if (is_array($pageElementsRaw)) {
+          foreach ($pageElementsRaw as $elRow) {
+              if (is_array($elRow) && (!isset($elRow['isVisible']) || !empty($elRow['isVisible']))) {
+                  $visiblePageElements[] = $elRow;
+              }
+          }
+      }
+      if (!empty($visiblePageElements)):
+          $metricEls = array_values(array_filter($visiblePageElements, static fn($x) => ($x['elementType'] ?? '') === 'metric_row'));
+          $cardEls = array_values(array_filter($visiblePageElements, static fn($x) => ($x['elementType'] ?? '') !== 'metric_row'));
+    ?>
+      <section style="margin-top:1.35rem;padding-top:1.15rem;border-top:1px solid var(--border-color);display:grid;gap:0.9rem;">
+        <?php if (!empty($metricEls)): ?>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.7rem;">
+            <?php foreach ($metricEls as $mEl): ?>
+              <div class="card" style="background:var(--surface-bg);padding:0.8rem 0.9rem;">
+                <small style="text-transform:uppercase;font-weight:700;color:var(--text-muted);"><?= e((string)($mEl['badge'] ?: 'Highlight')) ?></small>
+                <div style="font-size:1.05rem;font-weight:700;margin-top:0.2rem;font-variant-numeric:tabular-nums;"><?= e((string)($mEl['title'] ?? '')) ?></div>
+                <?php if (!empty($mEl['description'])): ?>
+                  <p style="margin:0.25rem 0 0;font-size:0.78rem;color:var(--text-muted);"><?= e((string)$mEl['description']) ?></p>
+                <?php endif; ?>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+
+        <?php foreach ($cardEls as $cEl):
+          $elUrl = trim((string)($cEl['url'] ?? ''));
+          $elIsExt = $elUrl !== '' && preg_match('#^https?://#i', $elUrl) === 1;
+          $elResolved = $elIsExt ? $elUrl : ($elUrl !== '' ? baseUrl($elUrl) : '');
+          $elType = (string)($cEl['elementType'] ?? 'highlight_card');
+          $elCardStyle = $elType === 'notice_card' ? 'background:#FFFBEB;border-color:#FDE68A;' : 'background:var(--surface-bg);';
+          $elDefaultBadge = $elType === 'notice_card' ? 'Notice' : ($elType === 'download_link' ? 'Document' : ($elType === 'faq_item' ? 'FAQ' : 'Highlight'));
+        ?>
+          <div class="card" style="<?= $elCardStyle ?>display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;">
+            <div style="flex:1;min-width:220px;">
+              <small style="color:var(--secondary-color);font-weight:700;text-transform:uppercase;">
+                <?= e((string)($cEl['badge'] ?: $elDefaultBadge)) ?><?php if (!empty($cEl['date'])): ?> &middot; <?= e((string)$cEl['date']) ?><?php endif; ?>
+              </small>
+              <h3 style="margin:0.2rem 0;font-size:1rem;"><?= e((string)($cEl['title'] ?? '')) ?></h3>
+              <?php if (!empty($cEl['description'])): ?>
+                <p style="margin:0;font-size:0.84rem;color:var(--text-muted);"><?= e((string)$cEl['description']) ?></p>
+              <?php endif; ?>
+            </div>
+            <?php if ($elResolved !== ''): ?>
+              <a href="<?= e($elResolved) ?>" target="_blank" rel="noopener noreferrer" class="btn-primary" style="font-size:0.78rem;padding:0.4rem 0.75rem;flex-shrink:0;">
+                <?= e((string)($cEl['linkLabel'] ?: ($elIsExt ? 'Open Link ↗' : 'Download PDF'))) ?>
+              </a>
+            <?php endif; ?>
+          </div>
+        <?php endforeach; ?>
+      </section>
+    <?php endif; ?>
+
+    <?php
       $shareEnabledForPage = (!isset($page['is_shareable']) || !empty($page['is_shareable'])) && (!isset($page['show_share_bar']) || (int)$page['show_share_bar'] === 1);
       echo renderPhpSocialShareBar(
           $pdo,
@@ -590,125 +647,6 @@ require_once __DIR__ . '/includes/header.php';
               </div>
             <?php endforeach; ?>
           </div>
-        <?php endif; ?>
-      </section>
-    <?php endif; ?>
-
-    <?php if ($isExamCat): ?>
-      <section style="margin-top:1.75rem;padding-top:1.25rem;border-top:1px solid var(--border-color);">
-        <div class="card" style="background:var(--surface-bg);margin-bottom:1.1rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;">
-          <div>
-            <small style="text-transform:uppercase;font-weight:700;color:var(--secondary-color);">Controller of Examinations · Autonomous Examination Cell</small>
-            <p style="margin:0.2rem 0 0;font-size:0.84rem;color:var(--text-muted);">Access previous-year question papers, end-semester results, grade cards, and examination schedules published by the Examination Coordinator.</p>
-          </div>
-          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
-            <a href="<?= e(baseUrl('page.php?slug=question-papers-download')) ?>" class="<?= $slug === 'question-papers-download' ? 'btn-primary' : 'btn-secondary' ?>" style="font-size:0.78rem;padding:0.4rem 0.7rem;">Question Papers Download</a>
-            <a href="<?= e(baseUrl('page.php?slug=examination-results')) ?>" class="<?= $slug === 'examination-results' ? 'btn-primary' : 'btn-secondary' ?>" style="font-size:0.78rem;padding:0.4rem 0.7rem;">Examination Results</a>
-            <a href="<?= e(baseUrl('page.php?slug=results-revaluation')) ?>" class="btn-secondary" style="font-size:0.78rem;padding:0.4rem 0.7rem;">Results &amp; Revaluation Rules</a>
-            <a href="<?= e(baseUrl('page.php?slug=exam-schedules')) ?>" class="btn-secondary" style="font-size:0.78rem;padding:0.4rem 0.7rem;">Exam Timetables</a>
-          </div>
-        </div>
-
-        <?php if ($examRepoSection !== null):
-          $repoHeading = $examRepoSection === 'question_papers'
-              ? 'Question Papers Download Repository'
-              : 'Published Examination Results & Gazette Repository';
-          $repoEyebrow = $examRepoSection === 'question_papers'
-              ? 'Examination Cell · Previous Year & Model Question Papers'
-              : 'Examination Cell · End-Semester Results, Toppers & Merit Lists';
-          $repoDesc = $examRepoSection === 'question_papers'
-              ? 'Filter by programme or search by subject code to preview PDFs or open Examination Coordinator Google Drive paper banks.'
-              : 'Filter by programme or search by semester/branch to preview official result gazettes or open published Google Drive result links.';
-        ?>
-          <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;flex-wrap:wrap;margin-bottom:0.85rem;">
-            <div>
-              <small style="text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);font-weight:700;"><?= e($repoEyebrow) ?></small>
-              <h2 style="font-family:var(--font-display);font-size:1.35rem;margin:0.2rem 0 0.2rem;"><?= e($repoHeading) ?></h2>
-              <p style="margin:0;font-size:0.84rem;color:var(--text-muted);"><?= e($repoDesc) ?></p>
-            </div>
-            <form method="get" action="<?= e(baseUrl('page.php')) ?>" style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
-              <input type="hidden" name="slug" value="<?= e($slug) ?>">
-              <input type="hidden" name="doc_cat" value="<?= e($examDocCatFilter) ?>">
-              <input type="search" name="doc_q" value="<?= e($examDocQuery) ?>" placeholder="Filter by title, subject or link..." aria-label="Filter <?= e($repoHeading) ?>" style="padding:0.45rem 0.7rem;border-radius:8px;border:1px solid var(--border-color);min-width:220px;">
-              <button type="submit" class="btn-primary" style="padding:0.45rem 0.85rem;font-size:0.82rem;">Search</button>
-              <?php if ($examDocQuery !== '' || $examDocCatFilter !== 'All'): ?>
-                <a href="<?= e(baseUrl('page.php?slug=' . urlencode($slug))) ?>" class="btn-secondary" style="padding:0.45rem 0.75rem;font-size:0.82rem;">Reset</a>
-              <?php endif; ?>
-            </form>
-          </div>
-
-          <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:1rem;" role="group" aria-label="Document category filters">
-            <?php foreach (array_merge(['All'], $examRepoCategories) as $ec):
-              $isAct = ($examDocCatFilter === $ec);
-              $ecHref = baseUrl('page.php?slug=' . urlencode($slug) . '&doc_cat=' . urlencode($ec) . ($examDocQuery !== '' ? '&doc_q=' . urlencode($examDocQuery) : ''));
-            ?>
-              <a href="<?= e($ecHref) ?>"
-                 class="<?= $isAct ? 'btn-primary' : 'btn-secondary' ?>"
-                 style="padding:0.38rem 0.72rem;font-size:0.78rem;text-decoration:none;border-radius:8px;">
-                <?= e($ec) ?>
-              </a>
-            <?php endforeach; ?>
-          </div>
-
-          <div class="card" style="padding:0;overflow:hidden;">
-            <?php if (empty($examRepoDocs)): ?>
-              <p style="text-align:center;color:var(--text-muted);padding:1.5rem;">No documents match your current filter. Try clearing the search box or choosing &ldquo;All&rdquo;.</p>
-            <?php else: ?>
-              <div style="overflow-x:auto;">
-                <table class="data-table">
-                  <thead><tr><th>Document Title</th><th>Category</th><th>Source / Size</th><th>Published</th><th>Actions</th></tr></thead>
-                  <tbody>
-                    <?php foreach ($examRepoDocs as $d):
-                      $isExt = (($d['source_type'] ?? '') === 'external') || preg_match('#^https?://#i', (string)$d['file_url']) === 1;
-                      $resolvedHref = $isExt ? (string)$d['file_url'] : baseUrl((string)$d['file_url']);
-                    ?>
-                      <tr>
-                        <td><strong><?= e((string)$d['title']) ?></strong><br><small style="color:var(--text-muted);"><?= $isExt ? 'Google Drive / External Link · ' . e((string)$d['file_name']) : e((string)$d['file_name']) ?></small></td>
-                        <td><?= e((string)$d['category']) ?></td>
-                        <td><?= $isExt ? 'External URL / Drive' : e(formatBytes((int)$d['file_size_bytes'])) ?></td>
-                        <td><?= e((string)$d['uploaded_at']) ?></td>
-                        <td style="white-space:nowrap;">
-                          <?php if ($isExt): ?>
-                            <a href="<?= e($resolvedHref) ?>" target="_blank" rel="noopener noreferrer" class="btn-primary" style="font-size:0.78rem;padding:0.35rem 0.7rem;">Open Link &nearr;</a>
-                          <?php else: ?>
-                            <button type="button" class="btn-secondary" style="font-size:0.78rem;padding:0.35rem 0.65rem;" onclick="svcoerExamPreviewDoc(<?= htmlspecialchars(json_encode(['title' => (string)$d['title'], 'cat' => (string)$d['category'], 'url' => $resolvedHref], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>)">Preview</button>
-                            <a href="<?= e($resolvedHref) ?>" download="<?= e((string)$d['file_name']) ?>" class="btn-primary" style="font-size:0.78rem;padding:0.35rem 0.7rem;">Download</a>
-                          <?php endif; ?>
-                        </td>
-                      </tr>
-                    <?php endforeach; ?>
-                  </tbody>
-                </table>
-              </div>
-            <?php endif; ?>
-          </div>
-
-          <div id="svcoer-exam-preview-modal" role="dialog" aria-modal="true" style="display:none;position:fixed;inset:0;z-index:900;background:rgba(2,6,23,0.75);align-items:center;justify-content:center;padding:1rem;">
-            <div style="background:#fff;border-radius:12px;width:100%;max-width:900px;height:82vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.35);">
-              <div style="padding:0.8rem 1rem;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;gap:0.75rem;">
-                <div>
-                  <strong id="svcoer-exam-preview-title" style="display:block;font-size:0.95rem;color:#0f172a;"></strong>
-                  <small id="svcoer-exam-preview-cat" style="color:#64748b;"></small>
-                </div>
-                <div style="display:flex;gap:0.5rem;align-items:center;">
-                  <a id="svcoer-exam-preview-dl" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary" style="font-size:0.78rem;padding:0.35rem 0.75rem;">Open / Download</a>
-                  <button type="button" class="btn-secondary" style="padding:0.35rem 0.7rem;" onclick="document.getElementById('svcoer-exam-preview-modal').style.display='none';document.getElementById('svcoer-exam-preview-frame').src='about:blank';">Close</button>
-                </div>
-              </div>
-              <iframe id="svcoer-exam-preview-frame" src="about:blank" title="Examination Document Preview" style="width:100%;flex:1;border:0;background:#f8fafc;"></iframe>
-            </div>
-          </div>
-          <script>
-          function svcoerExamPreviewDoc(info) {
-            var modal = document.getElementById('svcoer-exam-preview-modal');
-            if (!modal || !info) return;
-            document.getElementById('svcoer-exam-preview-title').textContent = info.title || 'Document';
-            document.getElementById('svcoer-exam-preview-cat').textContent = info.cat || '';
-            document.getElementById('svcoer-exam-preview-dl').href = info.url || '#';
-            document.getElementById('svcoer-exam-preview-frame').src = info.url || 'about:blank';
-            modal.style.display = 'flex';
-          }
-          </script>
         <?php endif; ?>
       </section>
     <?php endif; ?>

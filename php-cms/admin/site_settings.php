@@ -284,12 +284,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $msg = 'Contributor removed from Credits page.';
     } elseif ($action === 'add_language') {
         $tab = 'languages';
-        $code = strtolower(trim((string)($_POST['lang_code'] ?? '')));
+        $rawToken = strtolower(trim((string)($_POST['lang_code'] ?? '')));
         $label = trim((string)($_POST['lang_label'] ?? ''));
         $english = trim((string)($_POST['lang_english'] ?? ''));
         $speech = trim((string)($_POST['lang_speech'] ?? ''));
+        $matchedPreset = null;
+        foreach (siteLanguagePresetCatalog() as $presetItem) {
+            if (
+                strtolower($presetItem['code']) === $rawToken ||
+                strtolower((string)$presetItem['englishName']) === $rawToken ||
+                strtolower((string)$presetItem['label']) === $rawToken
+            ) {
+                $matchedPreset = $presetItem;
+                break;
+            }
+        }
+        $code = $matchedPreset ? strtolower($matchedPreset['code']) : $rawToken;
+        if ($matchedPreset) {
+            if ($label === '') $label = (string)$matchedPreset['label'];
+            if ($english === '') $english = (string)$matchedPreset['englishName'];
+            if ($speech === '') $speech = (string)$matchedPreset['speechLang'];
+        }
         if (!preg_match('/^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/', $code)) {
-            $err = 'Please provide a valid ISO language code (e.g. gu, te, bn, fr, zh-cn).';
+            $err = 'Please provide a valid ISO language code (e.g. sa, gu, te, fr, zh-cn) or preset name (e.g. Sanskrit).';
         } elseif ($label === '') {
             $err = 'Display label is required.';
         } else {
@@ -314,7 +331,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ];
                 saveSiteLanguages($pdo, $currLangs);
                 logAudit($pdo, $user, 'ADD_LANGUAGE', 'Translator Languages', $label . ' (' . $code . ')');
-                $msg = 'Language "' . $label . '" added to public translator selector.';
+                $msg = 'Language "' . $label . '" (' . $code . ') added to public translator selector.';
             }
         }
     } elseif ($action === 'update_languages') {
@@ -1261,8 +1278,8 @@ function addApprovedBodyRow() {
           <?php endforeach; ?>
         </select>
       </label>
-      <label style="font-size:0.8rem;font-weight:600;">ISO Code *
-        <input id="php-lang-code" type="text" name="lang_code" required value="<?= e($languagePresets[0]['code']) ?>" placeholder="gu / fr / zh-cn" style="width:100%;padding:0.45rem;margin-top:3px;font-family:monospace;">
+      <label style="font-size:0.8rem;font-weight:600;">ISO Code or Name *
+        <input id="php-lang-code" type="text" name="lang_code" required value="<?= e($languagePresets[0]['code']) ?>" oninput="autoSyncPhpLangPreset(this.value)" placeholder="sa / Sanskrit / gu" style="width:100%;padding:0.45rem;margin-top:3px;font-family:monospace;">
       </label>
       <label style="font-size:0.8rem;font-weight:600;">Display Label *
         <input id="php-lang-label" type="text" name="lang_label" required value="<?= e($languagePresets[0]['label']) ?>" placeholder="ગુજરાતી" style="width:100%;padding:0.45rem;margin-top:3px;">
@@ -1346,6 +1363,27 @@ function addApprovedBodyRow() {
       <button form="php-update-langs-form" type="submit" class="btn-primary">Save Labels &amp; Speech Locales</button>
     </div>
   </div>
+
+  <div class="card" style="margin-top:1.25rem;">
+    <h2 style="margin-top:0;">Live Translator Verification (<code>translate.php</code>)</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0.65rem;align-items:end;">
+      <label style="font-size:0.8rem;font-weight:600;">Target Language
+        <select id="php-test-lang" style="width:100%;padding:0.45rem;margin-top:3px;">
+          <?php foreach ($siteLanguagesList as $lOpt): if ($lOpt['code'] === 'en' || empty($lOpt['isActive'])) continue; ?>
+            <option value="<?= e((string)$lOpt['code']) ?>"><?= e((string)($lOpt['englishName'] ?: strtoupper((string)$lOpt['code']))) ?> (<?= e((string)$lOpt['label']) ?>) [<?= e((string)$lOpt['code']) ?>]</option>
+          <?php endforeach; ?>
+        </select>
+      </label>
+      <label style="font-size:0.8rem;font-weight:600;">Sample Text (English)
+        <input id="php-test-text" type="text" value="Welcome to Autonomous Engineering Portal" style="width:100%;padding:0.45rem;margin-top:3px;">
+      </label>
+      <div>
+        <button type="button" class="btn-secondary" style="width:100%;" onclick="runPhpLangTest()">Test Live Translation</button>
+      </div>
+    </div>
+    <div id="php-test-output" style="display:none;margin-top:0.75rem;padding:0.6rem 0.85rem;border-radius:8px;background:#ecfdf5;border:1px solid #a7f3d0;font-size:0.86rem;"></div>
+  </div>
+
   <script>
   var PHP_LANG_PRESETS = <?= json_encode($languagePresets, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
   function applyPhpLangPreset(code) {
@@ -1355,6 +1393,41 @@ function addApprovedBodyRow() {
     document.getElementById('php-lang-label').value = match.label || '';
     document.getElementById('php-lang-english').value = match.englishName || '';
     document.getElementById('php-lang-speech').value = match.speechLang || '';
+  }
+  function autoSyncPhpLangPreset(val) {
+    var tok = String(val || '').trim().toLowerCase();
+    var match = (PHP_LANG_PRESETS || []).find(function (p) {
+      return p.code.toLowerCase() === tok ||
+        (p.englishName && p.englishName.toLowerCase() === tok) ||
+        (p.label && p.label.toLowerCase() === tok);
+    });
+    if (match) {
+      var sel = document.getElementById('php-lang-preset');
+      if (sel) sel.value = match.code;
+      document.getElementById('php-lang-label').value = match.label || '';
+      document.getElementById('php-lang-english').value = match.englishName || '';
+      document.getElementById('php-lang-speech').value = match.speechLang || '';
+    }
+  }
+  function runPhpLangTest() {
+    var lang = document.getElementById('php-test-lang').value;
+    var txt = document.getElementById('php-test-text').value.trim() || 'Welcome to Autonomous Engineering Portal';
+    var out = document.getElementById('php-test-output');
+    out.style.display = 'block';
+    out.textContent = 'Translating...';
+    fetch('../translate.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetLang: lang, texts: [txt] })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var res = (data && data.translations && data.translations[txt]) ? data.translations[txt] : txt;
+        out.textContent = 'Output (' + (data.targetLang || lang) + '): ' + res;
+      })
+      .catch(function () {
+        out.textContent = 'Translation request failed.';
+      });
   }
   </script>
 <?php else: ?>

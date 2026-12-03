@@ -281,9 +281,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (swapSortOrder($pdo, 'department_subpages', (int)$_POST['subpage_id'], $dir, 'department_id', $deptId, 'id ASC')) {
                 $msg = 'Micro-page order updated.';
             }
+        } elseif ($action === 'toggle_subpage_publish' && !empty($_POST['subpage_id'])) {
+            $spId = (int)$_POST['subpage_id'];
+            $stCur = $pdo->prepare('SELECT * FROM department_subpages WHERE id = ? AND department_id = ? LIMIT 1');
+            $stCur->execute([$spId, $deptId]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                $nextPub = !empty($cur['is_published']) ? 0 : 1;
+                if ($isSuper) {
+                    $pdo->prepare("UPDATE department_subpages SET is_published = ?, updated_at = CURDATE(), status = 'published' WHERE id = ? AND department_id = ?")
+                        ->execute([$nextPub, $spId, $deptId]);
+                    logAudit($pdo, $user, $nextPub ? 'SHOW_DEPT_SUBPAGE' : 'HIDE_DEPT_SUBPAGE', 'Department', (string)$cur['title']);
+                    $msg = 'Micro-page "' . $cur['title'] . '" is now ' . ($nextPub ? 'Published.' : 'Hidden.');
+                } else {
+                    cmsQueuePendingUpdate($pdo, $user, 'department_subpages', $spId, (string)$cur['title'], $cur, [
+                        'is_published' => $nextPub,
+                        'updated_at'   => date('Y-m-d'),
+                    ]);
+                    $msg = 'Visibility change for "' . $cur['title'] . '" submitted for Super Admin approval.';
+                }
+            }
         } elseif ($action === 'add_subpage_photo' && !empty($_POST['subpage_id'])) {
             $spId = (int)$_POST['subpage_id'];
-            $st = $pdo->prepare('SELECT photos_json FROM department_subpages WHERE id = ? AND department_id = ?');
+            $st = $pdo->prepare('SELECT * FROM department_subpages WHERE id = ? AND department_id = ? LIMIT 1');
             $st->execute([$spId, $deptId]);
             $row = $st->fetch();
             if ($row && !empty($_FILES['gallery_photo']['name'])) {
@@ -291,56 +311,95 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($up['ok']) {
                     $photos = !empty($row['photos_json']) ? json_decode((string)$row['photos_json'], true) : [];
                     if (!is_array($photos)) $photos = [];
-                    $photos[] = ['url' => $up['file_url'], 'caption' => trim($_POST['photo_caption'] ?? '')];
-                    $pdo->prepare('UPDATE department_subpages SET photos_json = ?, updated_at = CURDATE() WHERE id = ? AND department_id = ?')
-                        ->execute([json_encode($photos, JSON_UNESCAPED_UNICODE), $spId, $deptId]);
-                    $msg = 'Photo added to department micro-page gallery.';
+                    $photos[] = ['url' => $up['file_url'], 'caption' => trim($_POST['photo_caption'] ?? ''), 'isVisible' => true];
+                    $encodedPhotos = json_encode($photos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    if ($isSuper) {
+                        $pdo->prepare('UPDATE department_subpages SET photos_json = ?, updated_at = CURDATE() WHERE id = ? AND department_id = ?')
+                            ->execute([$encodedPhotos, $spId, $deptId]);
+                        $msg = 'Photo added to department micro-page gallery.';
+                    } else {
+                        cmsQueuePendingUpdate($pdo, $user, 'department_subpages', $spId, (string)$row['title'] . ' (Photo Added)', $row, [
+                            'photos_json' => $encodedPhotos,
+                            'updated_at'  => date('Y-m-d'),
+                        ]);
+                        $msg = 'Photo addition queued for Super Admin approval.';
+                    }
                 } else {
                     $err = $up['error'];
                 }
             } else {
                 $err = 'Please select an image file to upload.';
             }
-        } elseif ($action === 'delete_subpage_photo' && !empty($_POST['subpage_id'])) {
+        } elseif (in_array($action, ['update_subpage_photo', 'move_subpage_photo', 'toggle_subpage_photo', 'delete_subpage_photo'], true) && !empty($_POST['subpage_id'])) {
             $spId = (int)$_POST['subpage_id'];
             $idx = (int)($_POST['photo_index'] ?? -1);
-            $st = $pdo->prepare('SELECT photos_json FROM department_subpages WHERE id = ? AND department_id = ?');
+            $st = $pdo->prepare('SELECT * FROM department_subpages WHERE id = ? AND department_id = ? LIMIT 1');
             $st->execute([$spId, $deptId]);
             $row = $st->fetch();
             if ($row) {
                 $photos = !empty($row['photos_json']) ? json_decode((string)$row['photos_json'], true) : [];
                 if (is_array($photos) && isset($photos[$idx])) {
-                    array_splice($photos, $idx, 1);
-                    $pdo->prepare('UPDATE department_subpages SET photos_json = ? WHERE id = ? AND department_id = ?')
-                        ->execute([json_encode(array_values($photos), JSON_UNESCAPED_UNICODE), $spId, $deptId]);
-                    $msg = 'Photo removed from micro-page.';
+                    if ($action === 'delete_subpage_photo') {
+                        array_splice($photos, $idx, 1);
+                        $actionDesc = 'Photo removed from micro-page.';
+                    } elseif ($action === 'toggle_subpage_photo') {
+                        $curVis = !isset($photos[$idx]['isVisible']) || !empty($photos[$idx]['isVisible']);
+                        $photos[$idx]['isVisible'] = !$curVis;
+                        $actionDesc = $curVis ? 'Photo hidden from public gallery.' : 'Photo made visible on public gallery.';
+                    } elseif ($action === 'update_subpage_photo') {
+                        $photos[$idx]['caption'] = trim((string)($_POST['photo_caption'] ?? ''));
+                        $actionDesc = 'Photo caption updated.';
+                    } else {
+                        $dir = ($_POST['dir'] ?? 'up') === 'down' ? 1 : -1;
+                        $swapIdx = $idx + $dir;
+                        if (isset($photos[$swapIdx])) {
+                            $tmp = $photos[$idx];
+                            $photos[$idx] = $photos[$swapIdx];
+                            $photos[$swapIdx] = $tmp;
+                        }
+                        $actionDesc = 'Photo order updated.';
+                    }
+                    $encodedPhotos = json_encode(array_values($photos), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    if ($isSuper) {
+                        $pdo->prepare('UPDATE department_subpages SET photos_json = ?, updated_at = CURDATE() WHERE id = ? AND department_id = ?')
+                            ->execute([$encodedPhotos, $spId, $deptId]);
+                        $msg = $actionDesc;
+                    } else {
+                        cmsQueuePendingUpdate($pdo, $user, 'department_subpages', $spId, (string)$row['title'] . ' (Gallery Update)', $row, [
+                            'photos_json' => $encodedPhotos,
+                            'updated_at'  => date('Y-m-d'),
+                        ]);
+                        $msg = $actionDesc . ' Submitted for Super Admin approval.';
+                    }
                 }
             }
-        } elseif ($action === 'add_subpage_item' && !empty($_POST['subpage_id'])) {
+        } elseif (($action === 'add_subpage_item' || $action === 'update_subpage_item') && !empty($_POST['subpage_id'])) {
             $spId = (int)$_POST['subpage_id'];
-            $st = $pdo->prepare('SELECT items_json FROM department_subpages WHERE id = ? AND department_id = ?');
+            $editIdx = (int)($_POST['item_index'] ?? -1);
+            $st = $pdo->prepare('SELECT * FROM department_subpages WHERE id = ? AND department_id = ? LIMIT 1');
             $st->execute([$spId, $deptId]);
             $row = $st->fetch();
             if ($row) {
-                $itemPhoto = '';
+                $items = !empty($row['items_json']) ? json_decode((string)$row['items_json'], true) : [];
+                if (!is_array($items)) $items = [];
+                $existingItem = ($action === 'update_subpage_item' && isset($items[$editIdx])) ? $items[$editIdx] : null;
+                $itemPhoto = $existingItem ? (string)($existingItem['photoUrl'] ?? '') : '';
                 if (!empty($_FILES['item_photo']['name'])) {
                     $up = handleCmsUpload($pdo, $_FILES['item_photo'], __DIR__ . '/../uploads', 'photo');
                     if ($up['ok']) $itemPhoto = $up['file_url'];
                     else $err = $up['error'];
                 }
-                $itemLink = trim($_POST['item_link_url'] ?? '');
+                $itemLink = trim((string)($_POST['item_link_url'] ?? ''));
                 if ($err === '' && !empty($_FILES['item_file']['name'])) {
                     $upDoc = handleCmsUpload($pdo, $_FILES['item_file'], __DIR__ . '/../uploads', 'document');
                     if ($upDoc['ok']) $itemLink = $upDoc['file_url'];
                     else $err = $upDoc['error'];
-                } elseif ($err === '' && $itemLink !== '' && strpos($itemLink, 'uploads/') !== 0 && !validateExternalUrl($itemLink)) {
+                } elseif ($err === '' && $itemLink !== '' && strpos($itemLink, 'uploads/') !== 0 && strpos($itemLink, '/uploads/') !== 0 && !validateExternalUrl($itemLink)) {
                     $err = 'Item link must be a valid https:// / http:// link (e.g. Google Drive) or uploaded file.';
                 }
                 if ($err === '') {
-                    $items = !empty($row['items_json']) ? json_decode((string)$row['items_json'], true) : [];
-                    if (!is_array($items)) $items = [];
-                    $items[] = [
-                        'id'        => 'item-' . bin2hex(random_bytes(4)),
+                    $entry = [
+                        'id'        => $existingItem ? (string)($existingItem['id'] ?? ('item-' . bin2hex(random_bytes(4)))) : ('item-' . bin2hex(random_bytes(4))),
                         'title'     => trim($_POST['item_title'] ?? 'Notice / Entry'),
                         'date'      => trim($_POST['item_date'] ?? date('Y-m-d')),
                         'badge'     => trim($_POST['item_badge'] ?? 'Update'),
@@ -348,25 +407,67 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'photoUrl'  => $itemPhoto,
                         'linkUrl'   => $itemLink,
                         'linkLabel' => trim($_POST['item_link_label'] ?? '') ?: 'Open Resource',
+                        'isVisible' => $existingItem ? (!isset($existingItem['isVisible']) || !empty($existingItem['isVisible'])) : true,
                     ];
-                    $pdo->prepare('UPDATE department_subpages SET items_json = ?, updated_at = CURDATE() WHERE id = ? AND department_id = ?')
-                        ->execute([json_encode($items, JSON_UNESCAPED_UNICODE), $spId, $deptId]);
-                    $msg = 'Structured item added to micro-page.';
+                    if ($existingItem !== null) {
+                        $items[$editIdx] = $entry;
+                        $actionDesc = 'Structured item updated.';
+                    } else {
+                        $items[] = $entry;
+                        $actionDesc = 'Structured item added to micro-page.';
+                    }
+                    $encodedItems = json_encode(array_values($items), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    if ($isSuper) {
+                        $pdo->prepare('UPDATE department_subpages SET items_json = ?, updated_at = CURDATE() WHERE id = ? AND department_id = ?')
+                            ->execute([$encodedItems, $spId, $deptId]);
+                        $msg = $actionDesc;
+                    } else {
+                        cmsQueuePendingUpdate($pdo, $user, 'department_subpages', $spId, (string)$row['title'] . ' (Items Update)', $row, [
+                            'items_json' => $encodedItems,
+                            'updated_at' => date('Y-m-d'),
+                        ]);
+                        $msg = $actionDesc . ' Submitted for Super Admin approval.';
+                    }
                 }
             }
-        } elseif ($action === 'delete_subpage_item' && !empty($_POST['subpage_id'])) {
+        } elseif (in_array($action, ['move_subpage_item', 'toggle_subpage_item', 'delete_subpage_item'], true) && !empty($_POST['subpage_id'])) {
             $spId = (int)$_POST['subpage_id'];
             $idx = (int)($_POST['item_index'] ?? -1);
-            $st = $pdo->prepare('SELECT items_json FROM department_subpages WHERE id = ? AND department_id = ?');
+            $st = $pdo->prepare('SELECT * FROM department_subpages WHERE id = ? AND department_id = ? LIMIT 1');
             $st->execute([$spId, $deptId]);
             $row = $st->fetch();
             if ($row) {
                 $items = !empty($row['items_json']) ? json_decode((string)$row['items_json'], true) : [];
                 if (is_array($items) && isset($items[$idx])) {
-                    array_splice($items, $idx, 1);
-                    $pdo->prepare('UPDATE department_subpages SET items_json = ? WHERE id = ? AND department_id = ?')
-                        ->execute([json_encode(array_values($items), JSON_UNESCAPED_UNICODE), $spId, $deptId]);
-                    $msg = 'Item removed.';
+                    if ($action === 'delete_subpage_item') {
+                        array_splice($items, $idx, 1);
+                        $actionDesc = 'Item removed.';
+                    } elseif ($action === 'toggle_subpage_item') {
+                        $curVis = !isset($items[$idx]['isVisible']) || !empty($items[$idx]['isVisible']);
+                        $items[$idx]['isVisible'] = !$curVis;
+                        $actionDesc = $curVis ? 'Item hidden from public page.' : 'Item made visible on public page.';
+                    } else {
+                        $dir = ($_POST['dir'] ?? 'up') === 'down' ? 1 : -1;
+                        $swapIdx = $idx + $dir;
+                        if (isset($items[$swapIdx])) {
+                            $tmp = $items[$idx];
+                            $items[$idx] = $items[$swapIdx];
+                            $items[$swapIdx] = $tmp;
+                        }
+                        $actionDesc = 'Item order updated.';
+                    }
+                    $encodedItems = json_encode(array_values($items), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    if ($isSuper) {
+                        $pdo->prepare('UPDATE department_subpages SET items_json = ?, updated_at = CURDATE() WHERE id = ? AND department_id = ?')
+                            ->execute([$encodedItems, $spId, $deptId]);
+                        $msg = $actionDesc;
+                    } else {
+                        cmsQueuePendingUpdate($pdo, $user, 'department_subpages', $spId, (string)$row['title'] . ' (Items Update)', $row, [
+                            'items_json' => $encodedItems,
+                            'updated_at' => date('Y-m-d'),
+                        ]);
+                        $msg = $actionDesc . ' Submitted for Super Admin approval.';
+                    }
                 }
             }
         } elseif ($action === 'delete_subpage') {
@@ -761,6 +862,8 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
         if (!is_array($editPhotos)) $editPhotos = [];
         $editItems = !empty($editSub['items_json']) ? json_decode((string)$editSub['items_json'], true) : [];
         if (!is_array($editItems)) $editItems = [];
+        $editItemIdx = isset($_GET['edit_item']) ? (int)$_GET['edit_item'] : -1;
+        $editingItemObj = ($editItemIdx >= 0 && isset($editItems[$editItemIdx])) ? $editItems[$editItemIdx] : null;
       ?>
         <div class="grid-2" style="margin:1.25rem 0;padding:1rem;background:var(--surface-bg);border:1px solid var(--border-color);border-radius:10px;">
           <div>
@@ -774,54 +877,114 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
               <input type="file" name="gallery_photo" accept="image/jpeg,image/png,image/webp" data-aspect="4:3" required style="margin-bottom:0.4rem;display:block;">
               <button type="submit" class="btn-primary" style="font-size:0.8rem;">+ Upload Photo to Micro-Page</button>
             </form>
-            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:0.5rem;">
-              <?php foreach ($editPhotos as $pIdx => $ph): ?>
-                <div style="border:1px solid var(--border-color);border-radius:6px;overflow:hidden;background:#fff;">
-                  <img src="<?= e(mediaUrl($ph['url'] ?? '')) ?>" alt="" style="width:100%;height:70px;object-fit:cover;">
-                  <div style="padding:4px;font-size:0.72rem;"><?= e($ph['caption'] ?? '') ?></div>
-                  <form method="post" style="padding:0 4px 4px;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:0.6rem;">
+              <?php foreach ($editPhotos as $pIdx => $ph):
+                $phVis = !isset($ph['isVisible']) || !empty($ph['isVisible']);
+              ?>
+                <div style="border:1px solid var(--border-color);border-radius:6px;overflow:hidden;background:#fff;<?= !$phVis ? 'opacity:0.6;' : '' ?>">
+                  <img src="<?= e(mediaUrl($ph['url'] ?? '')) ?>" alt="" style="width:100%;height:78px;object-fit:cover;">
+                  <form method="post" style="padding:4px;">
                     <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
-                    <input type="hidden" name="action" value="delete_subpage_photo">
+                    <input type="hidden" name="action" value="update_subpage_photo">
                     <input type="hidden" name="department_id" value="<?= $activeDeptId ?>">
                     <input type="hidden" name="subpage_id" value="<?= (int)$editSub['id'] ?>">
                     <input type="hidden" name="photo_index" value="<?= $pIdx ?>">
-                    <button type="submit" class="btn-secondary" style="width:100%;padding:2px;font-size:0.7rem;">Remove</button>
+                    <div style="display:flex;gap:3px;margin-bottom:4px;">
+                      <input type="text" name="photo_caption" value="<?= e($ph['caption'] ?? '') ?>" placeholder="Caption" style="flex:1;min-width:0;padding:2px 4px;font-size:0.7rem;">
+                      <button type="submit" class="btn-primary" style="padding:2px 5px;font-size:0.68rem;">Save</button>
+                    </div>
                   </form>
+                  <div style="padding:0 4px 4px;display:flex;gap:3px;flex-wrap:wrap;">
+                    <form method="post" style="display:inline;">
+                      <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                      <input type="hidden" name="action" value="move_subpage_photo">
+                      <input type="hidden" name="department_id" value="<?= $activeDeptId ?>">
+                      <input type="hidden" name="subpage_id" value="<?= (int)$editSub['id'] ?>">
+                      <input type="hidden" name="photo_index" value="<?= $pIdx ?>">
+                      <button type="submit" name="dir" value="up" <?= $pIdx === 0 ? 'disabled' : '' ?> class="btn-secondary" style="padding:2px 5px;font-size:0.68rem;">&uarr;</button>
+                      <button type="submit" name="dir" value="down" <?= $pIdx === count($editPhotos) - 1 ? 'disabled' : '' ?> class="btn-secondary" style="padding:2px 5px;font-size:0.68rem;">&darr;</button>
+                    </form>
+                    <form method="post" style="display:inline;">
+                      <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                      <input type="hidden" name="action" value="toggle_subpage_photo">
+                      <input type="hidden" name="department_id" value="<?= $activeDeptId ?>">
+                      <input type="hidden" name="subpage_id" value="<?= (int)$editSub['id'] ?>">
+                      <input type="hidden" name="photo_index" value="<?= $pIdx ?>">
+                      <button type="submit" class="btn-secondary" style="padding:2px 5px;font-size:0.68rem;"><?= $phVis ? 'Hide' : 'Show' ?></button>
+                    </form>
+                    <form method="post" style="display:inline;margin-left:auto;">
+                      <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                      <input type="hidden" name="action" value="delete_subpage_photo">
+                      <input type="hidden" name="department_id" value="<?= $activeDeptId ?>">
+                      <input type="hidden" name="subpage_id" value="<?= (int)$editSub['id'] ?>">
+                      <input type="hidden" name="photo_index" value="<?= $pIdx ?>">
+                      <button type="submit" class="btn-secondary" style="padding:2px 5px;font-size:0.68rem;color:#b91c1c;">Delete</button>
+                    </form>
+                  </div>
                 </div>
               <?php endforeach; ?>
             </div>
           </div>
 
           <div>
-            <h3 style="margin-top:0;">Notices / Notes / Achievements Items (<?= count($editItems) ?>)</h3>
+            <h3 style="margin-top:0;"><?= $editingItemObj ? 'Edit Item #' . ($editItemIdx + 1) : 'Notices / Notes / Achievements Items (' . count($editItems) . ')' ?></h3>
             <form method="post" enctype="multipart/form-data" style="margin-bottom:0.75rem;">
               <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
-              <input type="hidden" name="action" value="add_subpage_item">
+              <input type="hidden" name="action" value="<?= $editingItemObj ? 'update_subpage_item' : 'add_subpage_item' ?>">
               <input type="hidden" name="department_id" value="<?= $activeDeptId ?>">
               <input type="hidden" name="subpage_id" value="<?= (int)$editSub['id'] ?>">
-              <input type="text" name="item_title" required placeholder="Item Title (e.g. Sem VI Notes / SIH Winner)" style="width:100%;padding:0.45rem;margin-bottom:0.35rem;">
+              <?php if ($editingItemObj): ?><input type="hidden" name="item_index" value="<?= $editItemIdx ?>"><?php endif; ?>
+              <input type="text" name="item_title" required value="<?= e($editingItemObj['title'] ?? '') ?>" placeholder="Item Title (e.g. Sem VI Notes / SIH Winner)" style="width:100%;padding:0.45rem;margin-bottom:0.35rem;">
               <div class="grid-2" style="margin-bottom:0.35rem;">
-                <input type="date" name="item_date" value="<?= date('Y-m-d') ?>" style="padding:0.4rem;">
-                <input type="text" name="item_badge" value="Notice" placeholder="Badge (Notice / Syllabus / Winner)" style="padding:0.4rem;">
+                <input type="date" name="item_date" value="<?= e($editingItemObj['date'] ?? date('Y-m-d')) ?>" style="padding:0.4rem;">
+                <input type="text" name="item_badge" value="<?= e($editingItemObj['badge'] ?? 'Notice') ?>" placeholder="Badge (Notice / Syllabus / Winner)" style="padding:0.4rem;">
               </div>
-              <textarea name="item_summary" rows="2" placeholder="Summary details..." style="width:100%;padding:0.4rem;margin-bottom:0.35rem;"></textarea>
+              <textarea name="item_summary" rows="2" placeholder="Summary details..." style="width:100%;padding:0.4rem;margin-bottom:0.35rem;"><?= e($editingItemObj['summary'] ?? '') ?></textarea>
               <label style="display:block;font-size:0.78rem;margin-bottom:0.35rem;">Item Thumbnail Photo (Optional): <input type="file" name="item_photo" accept="image/jpeg,image/png,image/webp" data-aspect="4:3"></label>
               <label style="display:block;font-size:0.78rem;margin-bottom:0.35rem;">Attach File (PDF/DOCX): <input type="file" name="item_file"></label>
-              <input type="url" name="item_link_url" placeholder="Or Paste Google Drive / External Download URL (https://...)" style="width:100%;padding:0.4rem;margin-bottom:0.35rem;">
-              <input type="text" name="item_link_label" placeholder="Button Label (e.g. Open Google Drive)" style="width:100%;padding:0.4rem;margin-bottom:0.45rem;">
-              <button type="submit" class="btn-primary" style="font-size:0.8rem;">+ Add Structured Item</button>
+              <input type="text" name="item_link_url" value="<?= e($editingItemObj['linkUrl'] ?? '') ?>" placeholder="Or Paste Google Drive / External Download URL (https://...)" style="width:100%;padding:0.4rem;margin-bottom:0.35rem;">
+              <input type="text" name="item_link_label" value="<?= e($editingItemObj['linkLabel'] ?? '') ?>" placeholder="Button Label (e.g. Open Google Drive)" style="width:100%;padding:0.4rem;margin-bottom:0.45rem;">
+              <button type="submit" class="btn-primary" style="font-size:0.8rem;"><?= $editingItemObj ? 'Save Item Changes' : '+ Add Structured Item' ?></button>
+              <?php if ($editingItemObj): ?>
+                <a href="?dept_id=<?= $activeDeptId ?>&edit_sub=<?= (int)$editSub['id'] ?>" class="btn-secondary" style="font-size:0.8rem;margin-left:0.4rem;">Cancel</a>
+              <?php endif; ?>
             </form>
-            <?php foreach ($editItems as $iIdx => $it): ?>
-              <div style="padding:0.4rem 0.5rem;border:1px solid var(--border-color);border-radius:6px;background:#fff;margin-bottom:0.35rem;display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                <div style="font-size:0.78rem;"><strong><?= e($it['title'] ?? '') ?></strong> <small>(<?= e($it['badge'] ?? '') ?>)</small></div>
-                <form method="post">
-                  <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
-                  <input type="hidden" name="action" value="delete_subpage_item">
-                  <input type="hidden" name="department_id" value="<?= $activeDeptId ?>">
-                  <input type="hidden" name="subpage_id" value="<?= (int)$editSub['id'] ?>">
-                  <input type="hidden" name="item_index" value="<?= $iIdx ?>">
-                  <button type="submit" class="btn-secondary" style="padding:2px 6px;font-size:0.72rem;">Remove</button>
-                </form>
+            <?php foreach ($editItems as $iIdx => $it):
+              $itVis = !isset($it['isVisible']) || !empty($it['isVisible']);
+            ?>
+              <div style="padding:0.45rem 0.55rem;border:1px solid var(--border-color);border-radius:6px;background:#fff;margin-bottom:0.35rem;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;<?= !$itVis ? 'opacity:0.6;' : '' ?>">
+                <div style="font-size:0.78rem;min-width:120px;flex:1;">
+                  <strong><?= e($it['title'] ?? '') ?></strong>
+                  <small style="color:var(--text-muted);">(<?= e($it['badge'] ?? '') ?>)<?= !$itVis ? ' · HIDDEN' : '' ?></small>
+                </div>
+                <div style="display:flex;gap:3px;flex-shrink:0;">
+                  <form method="post" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                    <input type="hidden" name="action" value="move_subpage_item">
+                    <input type="hidden" name="department_id" value="<?= $activeDeptId ?>">
+                    <input type="hidden" name="subpage_id" value="<?= (int)$editSub['id'] ?>">
+                    <input type="hidden" name="item_index" value="<?= $iIdx ?>">
+                    <button type="submit" name="dir" value="up" <?= $iIdx === 0 ? 'disabled' : '' ?> class="btn-secondary" style="padding:2px 6px;font-size:0.7rem;">&uarr;</button>
+                    <button type="submit" name="dir" value="down" <?= $iIdx === count($editItems) - 1 ? 'disabled' : '' ?> class="btn-secondary" style="padding:2px 6px;font-size:0.7rem;">&darr;</button>
+                  </form>
+                  <form method="post" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                    <input type="hidden" name="action" value="toggle_subpage_item">
+                    <input type="hidden" name="department_id" value="<?= $activeDeptId ?>">
+                    <input type="hidden" name="subpage_id" value="<?= (int)$editSub['id'] ?>">
+                    <input type="hidden" name="item_index" value="<?= $iIdx ?>">
+                    <button type="submit" class="btn-secondary" style="padding:2px 6px;font-size:0.7rem;"><?= $itVis ? 'Hide' : 'Show' ?></button>
+                  </form>
+                  <a href="?dept_id=<?= $activeDeptId ?>&edit_sub=<?= (int)$editSub['id'] ?>&edit_item=<?= $iIdx ?>" class="btn-primary" style="padding:2px 6px;font-size:0.7rem;">Edit</a>
+                  <form method="post" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                    <input type="hidden" name="action" value="delete_subpage_item">
+                    <input type="hidden" name="department_id" value="<?= $activeDeptId ?>">
+                    <input type="hidden" name="subpage_id" value="<?= (int)$editSub['id'] ?>">
+                    <input type="hidden" name="item_index" value="<?= $iIdx ?>">
+                    <button type="submit" class="btn-secondary" style="padding:2px 6px;font-size:0.7rem;color:#b91c1c;">Delete</button>
+                  </form>
+                </div>
               </div>
             <?php endforeach; ?>
           </div>
@@ -847,8 +1010,16 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
               <td><?= e($s['title']) ?></td>
               <td><?= e($pageTypes[$s['page_type'] ?? 'general'] ?? ($s['page_type'] ?? 'general')) ?></td>
               <td><?= e($s['slug']) ?></td>
-              <td><?= !empty($s['is_published']) ? 'Published' : 'Draft' ?> <?= cmsModerationStatusBadge((string)($s['status'] ?? 'published')) ?></td>
+              <td><?= !empty($s['is_published']) ? 'Published' : 'Hidden' ?> <?= cmsModerationStatusBadge((string)($s['status'] ?? 'published')) ?></td>
               <td style="white-space:nowrap;">
+                <a href="<?= e(baseUrl('department.php?dept=' . urlencode($activeDept['slug']) . '&sub=' . urlencode($s['slug']))) ?>" target="_blank" class="btn-secondary" style="padding:0.3rem 0.55rem;font-size:0.78rem;">View</a>
+                <form method="post" style="display:inline;">
+                  <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+                  <input type="hidden" name="action" value="toggle_subpage_publish">
+                  <input type="hidden" name="department_id" value="<?= $activeDeptId ?>">
+                  <input type="hidden" name="subpage_id" value="<?= (int)$s['id'] ?>">
+                  <button type="submit" class="btn-secondary" style="padding:0.3rem 0.55rem;font-size:0.78rem;"><?= !empty($s['is_published']) ? 'Hide' : 'Show' ?></button>
+                </form>
                 <a href="?dept_id=<?= $activeDeptId ?>&edit_sub=<?= (int)$s['id'] ?>" class="btn-primary" style="padding:0.3rem 0.6rem;font-size:0.8rem;">Edit &amp; Media</a>
                 <form method="post" style="display:inline;" onsubmit="return confirm('Delete micro-page?');">
                   <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
@@ -897,19 +1068,47 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
           </div>
           <input type="text" name="external_profile_label" value="<?= e($editFac['external_profile_label'] ?? '') ?>" placeholder="External Link Label (e.g. Google Scholar Profile)" style="width:100%;padding:0.45rem;margin-bottom:0.45rem;">
 
-          <div style="border:1px solid var(--border-color);border-radius:8px;padding:0.65rem;margin-bottom:0.5rem;background:var(--surface-bg);">
-            <strong style="display:block;font-size:0.82rem;margin-bottom:0.4rem;">Custom Faculty Fields (Add/Edit Values):</strong>
+          <div id="php-cf-wrap" style="border:1px solid var(--border-color);border-radius:8px;padding:0.65rem;margin-bottom:0.5rem;background:var(--surface-bg);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
+              <strong style="font-size:0.82rem;">Custom Faculty Fields (Add / Edit / Swap / Clear):</strong>
+              <button type="button" class="btn-secondary" style="padding:2px 8px;font-size:0.74rem;" onclick="svcoerAddCfRow()">+ Add Row</button>
+            </div>
             <?php foreach ($mergedCustomKeys as $ck): ?>
-              <div style="display:flex;gap:0.4rem;margin-bottom:0.35rem;">
-                <input type="text" name="cf_key[]" value="<?= e($ck) ?>" placeholder="Field Label" style="width:42%;padding:0.35rem;font-size:0.8rem;">
+              <div class="php-cf-row" style="display:flex;gap:0.35rem;margin-bottom:0.35rem;align-items:center;">
+                <input type="text" name="cf_key[]" value="<?= e($ck) ?>" placeholder="Field Label" style="width:38%;padding:0.35rem;font-size:0.8rem;">
                 <input type="text" name="cf_val[]" value="<?= e((string)($editFacCustom[$ck] ?? '')) ?>" placeholder="Value (leave blank to omit)" style="flex:1;padding:0.35rem;font-size:0.8rem;">
+                <button type="button" class="btn-secondary" style="padding:2px 6px;font-size:0.7rem;" onclick="svcoerMoveCfRow(this,-1)">&uarr;</button>
+                <button type="button" class="btn-secondary" style="padding:2px 6px;font-size:0.7rem;" onclick="svcoerMoveCfRow(this,1)">&darr;</button>
               </div>
             <?php endforeach; ?>
-            <div style="display:flex;gap:0.4rem;">
-              <input type="text" name="cf_key[]" placeholder="+ Extra Field Name" style="width:42%;padding:0.35rem;font-size:0.8rem;">
+            <div class="php-cf-row" style="display:flex;gap:0.35rem;align-items:center;">
+              <input type="text" name="cf_key[]" placeholder="+ Extra Field Name" style="width:38%;padding:0.35rem;font-size:0.8rem;">
               <input type="text" name="cf_val[]" placeholder="Value" style="flex:1;padding:0.35rem;font-size:0.8rem;">
+              <button type="button" class="btn-secondary" style="padding:2px 6px;font-size:0.7rem;" onclick="svcoerMoveCfRow(this,-1)">&uarr;</button>
+              <button type="button" class="btn-secondary" style="padding:2px 6px;font-size:0.7rem;" onclick="svcoerMoveCfRow(this,1)">&darr;</button>
             </div>
           </div>
+          <script>
+            function svcoerMoveCfRow(btn, dir) {
+              var row = btn.closest('.php-cf-row');
+              var wrap = document.getElementById('php-cf-wrap');
+              if (!row || !wrap) return;
+              if (dir < 0 && row.previousElementSibling && row.previousElementSibling.classList.contains('php-cf-row')) {
+                wrap.insertBefore(row, row.previousElementSibling);
+              } else if (dir > 0 && row.nextElementSibling && row.nextElementSibling.classList.contains('php-cf-row')) {
+                wrap.insertBefore(row.nextElementSibling, row);
+              }
+            }
+            function svcoerAddCfRow() {
+              var wrap = document.getElementById('php-cf-wrap');
+              if (!wrap) return;
+              var d = document.createElement('div');
+              d.className = 'php-cf-row';
+              d.style.cssText = 'display:flex;gap:0.35rem;margin-top:0.35rem;align-items:center;';
+              d.innerHTML = '<input type="text" name="cf_key[]" placeholder="+ Field Name" style="width:38%;padding:0.35rem;font-size:0.8rem;"><input type="text" name="cf_val[]" placeholder="Value" style="flex:1;padding:0.35rem;font-size:0.8rem;"><button type="button" class="btn-secondary" style="padding:2px 6px;font-size:0.7rem;" onclick="svcoerMoveCfRow(this,-1)">&uarr;</button><button type="button" class="btn-secondary" style="padding:2px 6px;font-size:0.7rem;" onclick="svcoerMoveCfRow(this,1)">&darr;</button>';
+              wrap.appendChild(d);
+            }
+          </script>
 
           <label style="display:block;font-size:0.85rem;margin-bottom:0.45rem;">Faculty Photo: <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-aspect="1:1"></label>
           <label style="display:block;margin-bottom:0.5rem;"><input type="checkbox" name="is_hod" <?= !empty($editFac['is_hod']) ? 'checked' : '' ?>> Mark as HoD</label>

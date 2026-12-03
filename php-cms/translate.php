@@ -1,9 +1,38 @@
 <?php
 declare(strict_types=1);
 
-header('Content-Type: application/json; charset=utf-8');
-header('X-Content-Type-Options: nosniff');
-header('Cache-Control: no-store, max-age=0');
+$allowedLangs = ['hi', 'mr', 'kn', 'ta'];
+try {
+    require_once __DIR__ . '/config/db.php';
+    if (function_exists('getDB')) {
+        $pdoLang = getDB();
+        $rawLangs = $pdoLang->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'site_languages' LIMIT 1")->fetchColumn();
+        if (is_string($rawLangs) && $rawLangs !== '') {
+            $decodedLangs = json_decode($rawLangs, true);
+            if (is_array($decodedLangs)) {
+                $dynamicCodes = [];
+                foreach ($decodedLangs as $c) {
+                    if (!is_array($c)) continue;
+                    $isActive = !isset($c['isActive']) || !empty($c['isActive']);
+                    $code = strtolower(trim((string)($c['code'] ?? '')));
+                    if ($isActive && $code !== '' && $code !== 'en' && preg_match('/^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/', $code)) {
+                        $dynamicCodes[] = $code;
+                    }
+                }
+                if (!empty($dynamicCodes)) {
+                    $allowedLangs = $dynamicCodes;
+                }
+            }
+        }
+    }
+} catch (Throwable $ignoredDbLang) {
+}
+
+if (!headers_sent()) {
+    header('Content-Type: application/json; charset=utf-8');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: no-store, max-age=0');
+}
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -16,27 +45,6 @@ $payload = is_string($rawBody) && $rawBody !== '' ? json_decode($rawBody, true) 
 if (!is_array($payload)) {
     echo json_encode(['targetLang' => 'en', 'translations' => new stdClass()]);
     exit;
-}
-
-$allowedLangs = ['hi', 'mr', 'kn', 'ta'];
-try {
-    require_once __DIR__ . '/config/db.php';
-    require_once __DIR__ . '/includes/auth.php';
-    if (function_exists('getDB') && function_exists('getSiteLanguages')) {
-        $pdoLang = getDB();
-        $configured = getSiteLanguages($pdoLang, true);
-        $dynamicCodes = [];
-        foreach ($configured as $c) {
-            $code = strtolower(trim((string)($c['code'] ?? '')));
-            if ($code !== '' && $code !== 'en' && preg_match('/^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/', $code)) {
-                $dynamicCodes[] = $code;
-            }
-        }
-        if (!empty($dynamicCodes)) {
-            $allowedLangs = $dynamicCodes;
-        }
-    }
-} catch (Throwable $ignoredDbLang) {
 }
 
 $targetLang = strtolower(trim((string)($payload['targetLang'] ?? 'en')));

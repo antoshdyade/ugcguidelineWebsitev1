@@ -2,7 +2,9 @@ import type {
   CmsDatabase,
   CmsDocument,
   CmsPage,
+  CmsPageElement,
   CmsUser,
+  PageElementType,
   SearchResultItem,
   UserRole,
 } from '../types/cms';
@@ -366,6 +368,85 @@ export function sortByOrder<T extends { id: number; sortOrder?: number }>(items:
     if (ao !== bo) return ao - bo;
     return a.id - b.id;
   });
+}
+
+export function swapArrayItem<T>(items: T[], index: number, direction: -1 | 1): T[] {
+  const target = index + direction;
+  if (index < 0 || index >= items.length || target < 0 || target >= items.length) {
+    return items;
+  }
+  const next = [...items];
+  const tmp = next[index];
+  next[index] = next[target];
+  next[target] = tmp;
+  return next;
+}
+
+export function filterVisibleElements<T extends { isVisible?: boolean }>(items?: T[] | null): T[] {
+  if (!Array.isArray(items)) return [];
+  return items.filter((item) => item.isVisible !== false);
+}
+
+const VALID_PAGE_ELEMENT_TYPES = new Set<PageElementType>([
+  'highlight_card',
+  'download_link',
+  'notice_card',
+  'metric_row',
+  'faq_item',
+]);
+
+export function normalizePageElements(raw: unknown): {
+  elements: CmsPageElement[];
+  error?: string;
+} {
+  if (raw === undefined || raw === null) {
+    return { elements: [] };
+  }
+  if (!Array.isArray(raw)) {
+    return { elements: [], error: 'Page elements must be an array.' };
+  }
+  const normalized: CmsPageElement[] = [];
+  for (let idx = 0; idx < raw.length; idx += 1) {
+    const row = raw[idx] as Record<string, unknown> | null;
+    if (!row || typeof row !== 'object') continue;
+    const title = String(row.title ?? '').trim();
+    if (!title) continue;
+    const rawType = String(row.elementType ?? 'highlight_card') as PageElementType;
+    const elementType: PageElementType = VALID_PAGE_ELEMENT_TYPES.has(rawType)
+      ? rawType
+      : 'highlight_card';
+    const rawUrl = String(row.url ?? '').trim();
+    let cleanUrl: string | undefined;
+    if (rawUrl) {
+      const urlCheck = validateExternalDocumentUrl(rawUrl);
+      if (!urlCheck.valid) {
+        return {
+          elements: [],
+          error: `Element "${title}": ${urlCheck.reason || 'Invalid attachment or link URL.'}`,
+        };
+      }
+      cleanUrl = urlCheck.normalizedUrl || rawUrl;
+    }
+    const sourceType: 'upload' | 'external' | undefined = cleanUrl
+      ? row.sourceType === 'upload' || cleanUrl.startsWith('/uploads/')
+        ? 'upload'
+        : 'external'
+      : undefined;
+    normalized.push({
+      id: Number(row.id) > 0 ? Number(row.id) : idx + 1,
+      elementType,
+      title,
+      badge: String(row.badge ?? '').trim() || undefined,
+      date: String(row.date ?? '').trim() || undefined,
+      description: String(row.description ?? '').trim() || undefined,
+      url: cleanUrl,
+      sourceType,
+      linkLabel: String(row.linkLabel ?? '').trim() || undefined,
+      isVisible: row.isVisible !== false,
+      sortOrder: idx + 1,
+    });
+  }
+  return { elements: normalized };
 }
 
 export function canUserAccessPage(

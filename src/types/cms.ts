@@ -55,6 +55,27 @@ export interface HeaderPortalMenuItem {
   badge?: string;
 }
 
+export type PageElementType =
+  | 'highlight_card'
+  | 'download_link'
+  | 'notice_card'
+  | 'metric_row'
+  | 'faq_item';
+
+export interface CmsPageElement {
+  id: number;
+  elementType: PageElementType;
+  title: string;
+  badge?: string;
+  date?: string;
+  description?: string;
+  url?: string;
+  sourceType?: 'upload' | 'external';
+  linkLabel?: string;
+  isVisible?: boolean;
+  sortOrder?: number;
+}
+
 export interface CmsPage {
   id: number;
   categorySlug: UgcCategorySlug;
@@ -64,6 +85,7 @@ export interface CmsPage {
   contentHtml: string;
   attachedPdfUrl?: string;
   attachedPdfLabel?: string;
+  elements?: CmsPageElement[];
   showShareBar?: boolean;
   isShareable?: boolean;
   metaDescription?: string;
@@ -94,6 +116,7 @@ export interface DepartmentSubPagePhoto {
   id: number;
   imageUrl: string;
   caption: string;
+  isVisible?: boolean;
 }
 
 export interface DepartmentSubPageItem {
@@ -105,6 +128,7 @@ export interface DepartmentSubPageItem {
   url?: string;
   sourceType?: 'upload' | 'external';
   imageUrl?: string;
+  isVisible?: boolean;
 }
 
 export interface DepartmentSubPage {

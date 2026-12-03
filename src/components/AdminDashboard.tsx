@@ -9,6 +9,9 @@ import {
   Check,
   CheckSquare,
   Edit3,
+  ExternalLink,
+  Eye,
+  EyeOff,
   FilePlus2,
   FileText,
   FolderOpen,
@@ -41,6 +44,7 @@ import {
   formatCommitteeGroupLabel,
   LEADERSHIP_GROUP_PRESETS,
   sortByOrder,
+  swapArrayItem,
   THEME_PALETTES,
   validateExternalDocumentUrl,
   validateUploadMeta,
@@ -75,6 +79,7 @@ import {
   isValidLanguageCode,
   LANGUAGE_PRESET_CATALOG,
   normalizeLanguages,
+  resolveLanguageInput,
 } from '../lib/translatorLogic';
 import { SocialPlatformSvg } from './SocialMediaWidgets';
 import {
@@ -105,6 +110,7 @@ import type {
   CmsCategory,
   CmsDocument,
   CmsPage,
+  CmsPageElement,
   CmsUser,
   Conference,
   ConferenceRegistration,
@@ -135,6 +141,7 @@ import type {
   LanguageOption,
   LeadershipProfile,
   MenuPlacementLocation,
+  PageElementType,
   PendingContentRevision,
   PlacementsData,
   ResearchPortfolioData,
@@ -400,6 +407,16 @@ export function AdminDashboard({
   const [pagePublished, setPagePublished] = useState(true);
   const [pageShowShareBar, setPageShowShareBar] = useState(true);
   const [pageMetaDescription, setPageMetaDescription] = useState('');
+  const [pageElements, setPageElements] = useState<CmsPageElement[]>([]);
+  const [editingPageElId, setEditingPageElId] = useState<number | null>(null);
+  const [newPageElType, setNewPageElType] = useState<PageElementType>('highlight_card');
+  const [newPageElTitle, setNewPageElTitle] = useState('');
+  const [newPageElBadge, setNewPageElBadge] = useState('');
+  const [newPageElDate, setNewPageElDate] = useState('');
+  const [newPageElDesc, setNewPageElDesc] = useState('');
+  const [newPageElUrl, setNewPageElUrl] = useState('');
+  const [newPageElLinkLabel, setNewPageElLinkLabel] = useState('');
+  const [newPageElSourceType, setNewPageElSourceType] = useState<'upload' | 'external'>('external');
   const [homepageMode, setHomepageMode] = useState<'sliders' | 'sections' | 'components'>('sliders');
   const [settingsSection, setSettingsSection] = useState<'identity' | 'sections' | 'header_footer' | 'credits' | 'languages' | 'metrics' | 'design' | 'social'>('identity');
   const [newLangPreset, setNewLangPreset] = useState('gu');
@@ -407,6 +424,11 @@ export function AdminDashboard({
   const [newLangLabel, setNewLangLabel] = useState('ગુજરાતી');
   const [newLangEnglish, setNewLangEnglish] = useState('Gujarati');
   const [newLangSpeech, setNewLangSpeech] = useState('gu-IN');
+  const [langSaving, setLangSaving] = useState(false);
+  const [langTestTarget, setLangTestTarget] = useState('sa');
+  const [langTestInput, setLangTestInput] = useState('Welcome to Autonomous Engineering Portal');
+  const [langTestResult, setLangTestResult] = useState('');
+  const [langTestBusy, setLangTestBusy] = useState(false);
 
   // Social Media Icon Addition & Direct Broadcast Composer state
   const [newSocialPlatform, setNewSocialPlatform] = useState<string>('instagram');
@@ -466,9 +488,11 @@ export function AdminDashboard({
   const [subPublished, setSubPublished] = useState(true);
   const [subShareable, setSubShareable] = useState(true);
   const [subPhotos, setSubPhotos] = useState<DepartmentSubPagePhoto[]>([]);
+  const [editingSubPhotoId, setEditingSubPhotoId] = useState<number | null>(null);
   const [newSubPhotoUrl, setNewSubPhotoUrl] = useState('');
   const [newSubPhotoCaption, setNewSubPhotoCaption] = useState('');
   const [subItems, setSubItems] = useState<DepartmentSubPageItem[]>([]);
+  const [editingSubItemId, setEditingSubItemId] = useState<number | null>(null);
   const [newItemTitle, setNewItemTitle] = useState('');
   const [newItemDate, setNewItemDate] = useState('2026-11-12');
   const [newItemBadge, setNewItemBadge] = useState('Notice');
@@ -491,6 +515,7 @@ export function AdminDashboard({
   const [facExtUrl, setFacExtUrl] = useState('');
   const [facExtLabel, setFacExtLabel] = useState('Google Scholar / Profile');
   const [facCustomFields, setFacCustomFields] = useState<FacultyCustomField[]>([]);
+  const [editingFacFieldId, setEditingFacFieldId] = useState<string | null>(null);
   const [newFacFieldLabel, setNewFacFieldLabel] = useState('');
   const [newFacFieldValue, setNewFacFieldValue] = useState('');
   const [newFacFieldType, setNewFacFieldType] = useState<'text' | 'url'>('text');
@@ -2430,6 +2455,7 @@ export function AdminDashboard({
                         contentHtml: pageHtml,
                         attachedPdfUrl: pagePdfUrl || undefined,
                         attachedPdfLabel: pagePdfLabel || undefined,
+                        elements: pageElements,
                         isPublished: pagePublished,
                         showShareBar: pageShowShareBar,
                         isShareable: pageShowShareBar,
@@ -2456,6 +2482,7 @@ export function AdminDashboard({
                       contentHtml: pageHtml,
                       attachedPdfUrl: pagePdfUrl || undefined,
                       attachedPdfLabel: pagePdfLabel || undefined,
+                      elements: pageElements,
                       isPublished: pagePublished,
                       showShareBar: pageShowShareBar,
                       isShareable: pageShowShareBar,
@@ -2476,6 +2503,14 @@ export function AdminDashboard({
                   setPagePdfUrl('');
                   setPagePdfLabel('');
                   setPagePdfMode('upload');
+                  setPageElements([]);
+                  setEditingPageElId(null);
+                  setNewPageElTitle('');
+                  setNewPageElBadge('');
+                  setNewPageElDate('');
+                  setNewPageElDesc('');
+                  setNewPageElUrl('');
+                  setNewPageElLinkLabel('');
                   setPagePublished(true);
                   setPageShowShareBar(true);
                 } catch (err) {
@@ -2500,6 +2535,14 @@ export function AdminDashboard({
                       setPageSortOrder(1);
                       setPagePdfUrl('');
                       setPagePdfLabel('');
+                      setPageElements([]);
+                      setEditingPageElId(null);
+                      setNewPageElTitle('');
+                      setNewPageElBadge('');
+                      setNewPageElDate('');
+                      setNewPageElDesc('');
+                      setNewPageElUrl('');
+                      setNewPageElLinkLabel('');
                       setPagePublished(true);
                       setPageShowShareBar(true);
                     }}
@@ -2763,6 +2806,291 @@ export function AdminDashboard({
                 </div>
               </div>
 
+              {/* Structured Micro-Page Elements Builder (Add, Edit, Swap, Show/Hide, Delete) */}
+              <div className="p-3.5 rounded-lg border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-800/40 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold">
+                    Structured Micro-Page Elements &amp; Options ({pageElements.length})
+                  </span>
+                  <span className="text-[11px] text-stone-500">
+                    Add, edit, show/hide, swap order (↑/↓) or remove cards, notices, metrics, FAQs &amp; downloads
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <select
+                    value={newPageElType}
+                    onChange={(e) => setNewPageElType(e.target.value as PageElementType)}
+                    className="sm:col-span-4 px-2.5 py-1.5 text-xs rounded border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  >
+                    <option value="highlight_card">Highlight Card / Feature</option>
+                    <option value="download_link">Downloadable File / Drive Link</option>
+                    <option value="notice_card">Notice / Announcement Card</option>
+                    <option value="metric_row">KPI / Statistic Tile</option>
+                    <option value="faq_item">FAQ / Info Row</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={newPageElTitle}
+                    onChange={(e) => setNewPageElTitle(e.target.value)}
+                    placeholder={newPageElType === 'metric_row' ? 'Value / Headline (e.g. NAAC A+ · 3.46)' : 'Element Title / Heading'}
+                    className="sm:col-span-5 px-2.5 py-1.5 text-xs rounded border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  />
+                  <input
+                    type="text"
+                    value={newPageElBadge}
+                    onChange={(e) => setNewPageElBadge(e.target.value)}
+                    placeholder="Tag / Badge (e.g. Intake 180)"
+                    className="sm:col-span-3 px-2.5 py-1.5 text-xs rounded border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <input
+                    type="date"
+                    value={newPageElDate}
+                    onChange={(e) => setNewPageElDate(e.target.value)}
+                    className="sm:col-span-3 px-2.5 py-1.5 text-xs rounded border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  />
+                  <input
+                    type="text"
+                    value={newPageElDesc}
+                    onChange={(e) => setNewPageElDesc(e.target.value)}
+                    placeholder="Details, summary, eligibility, or answer..."
+                    className="sm:col-span-9 px-2.5 py-1.5 text-xs rounded border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded border border-stone-300 dark:border-slate-700 overflow-hidden bg-white dark:bg-slate-900 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setNewPageElSourceType('upload')}
+                      className={`px-2 py-1 ${newPageElSourceType === 'upload' ? 'text-white' : ''}`}
+                      style={newPageElSourceType === 'upload' ? { backgroundColor: 'var(--primary-color)' } : undefined}
+                    >
+                      Upload PDF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewPageElSourceType('external')}
+                      className={`px-2 py-1 ${newPageElSourceType === 'external' ? 'text-white' : ''}`}
+                      style={newPageElSourceType === 'external' ? { backgroundColor: 'var(--primary-color)' } : undefined}
+                    >
+                      Drive / URL
+                    </button>
+                  </div>
+                  {newPageElSourceType === 'upload' && (
+                    <label
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold text-white cursor-pointer"
+                      style={{ backgroundColor: 'var(--secondary-color)' }}
+                    >
+                      <Upload className="w-3 h-3" />
+                      <span>Upload PDF</span>
+                      <input
+                        type="file"
+                        accept=".pdf,.docx,.xlsx,.jpg,.png"
+                        className="sr-only"
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!f) return;
+                          try {
+                            const u = await uploadBinaryFile(f);
+                            setNewPageElUrl(u);
+                            if (!newPageElLinkLabel) setNewPageElLinkLabel('Download PDF');
+                            notify('ok', 'Element document uploaded.');
+                          } catch (err) {
+                            notify('err', (err as Error).message);
+                          }
+                        }}
+                      />
+                    </label>
+                  )}
+                  <input
+                    type="text"
+                    value={newPageElUrl}
+                    onChange={(e) => setNewPageElUrl(e.target.value)}
+                    placeholder="Optional https://drive.google.com/... or /uploads/file.pdf"
+                    className="flex-1 min-w-[160px] px-2.5 py-1 text-xs rounded border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  />
+                  <input
+                    type="text"
+                    value={newPageElLinkLabel}
+                    onChange={(e) => setNewPageElLinkLabel(e.target.value)}
+                    placeholder="Button Label"
+                    className="w-28 px-2 py-1 text-xs rounded border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newPageElTitle.trim()) {
+                        notify('err', 'Enter an element title before adding.');
+                        return;
+                      }
+                      if (newPageElUrl.trim() && newPageElSourceType === 'external') {
+                        const check = validateExternalDocumentUrl(newPageElUrl.trim());
+                        if (!check.valid) {
+                          notify('err', check.reason || 'Invalid external URL.');
+                          return;
+                        }
+                      }
+                      if (editingPageElId !== null) {
+                        setPageElements((prev) =>
+                          prev.map((el) =>
+                            el.id === editingPageElId
+                              ? {
+                                  ...el,
+                                  elementType: newPageElType,
+                                  title: newPageElTitle.trim(),
+                                  badge: newPageElBadge.trim() || undefined,
+                                  date: newPageElDate.trim() || undefined,
+                                  description: newPageElDesc.trim() || undefined,
+                                  url: newPageElUrl.trim() || undefined,
+                                  sourceType: newPageElUrl.trim() ? newPageElSourceType : undefined,
+                                  linkLabel: newPageElLinkLabel.trim() || undefined,
+                                }
+                              : el,
+                          ),
+                        );
+                        setEditingPageElId(null);
+                      } else {
+                        setPageElements((prev) => [
+                          ...prev,
+                          {
+                            id: Date.now(),
+                            elementType: newPageElType,
+                            title: newPageElTitle.trim(),
+                            badge: newPageElBadge.trim() || undefined,
+                            date: newPageElDate.trim() || undefined,
+                            description: newPageElDesc.trim() || undefined,
+                            url: newPageElUrl.trim() || undefined,
+                            sourceType: newPageElUrl.trim() ? newPageElSourceType : undefined,
+                            linkLabel: newPageElLinkLabel.trim() || undefined,
+                            isVisible: true,
+                            sortOrder: prev.length + 1,
+                          },
+                        ]);
+                      }
+                      setNewPageElTitle('');
+                      setNewPageElBadge('');
+                      setNewPageElDate('');
+                      setNewPageElDesc('');
+                      setNewPageElUrl('');
+                      setNewPageElLinkLabel('');
+                    }}
+                    className="px-3 py-1 rounded text-xs font-semibold text-white shrink-0"
+                    style={{ backgroundColor: 'var(--primary-color)' }}
+                  >
+                    {editingPageElId !== null ? 'Save Element' : '+ Add Element'}
+                  </button>
+                  {editingPageElId !== null && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingPageElId(null);
+                        setNewPageElTitle('');
+                        setNewPageElBadge('');
+                        setNewPageElDate('');
+                        setNewPageElDesc('');
+                        setNewPageElUrl('');
+                        setNewPageElLinkLabel('');
+                      }}
+                      className="text-xs underline"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
+                {pageElements.length > 0 && (
+                  <ul className="divide-y divide-stone-200 dark:divide-slate-700 rounded border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                    {pageElements.map((el, idx) => (
+                      <li
+                        key={el.id}
+                        className={`p-2 flex items-center justify-between gap-2 text-xs ${
+                          el.isVisible === false ? 'opacity-60 bg-stone-50 dark:bg-slate-800/40' : ''
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold truncate">
+                            {el.title}{' '}
+                            <span className="font-normal text-[10px] uppercase text-stone-500">
+                              [{el.elementType.replace('_', ' ')}]
+                            </span>
+                            {el.isVisible === false && (
+                              <span className="ml-1.5 text-[10px] font-bold text-amber-700">HIDDEN</span>
+                            )}
+                          </p>
+                          <p className="text-[11px] text-stone-500 truncate">
+                            {el.badge ? `${el.badge} · ` : ''}
+                            {el.date ? `${el.date} · ` : ''}
+                            {el.description || el.url || 'Structured block'}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => setPageElements((prev) => swapArrayItem(prev, idx, -1))}
+                            aria-label={`Move ${el.title} up`}
+                            className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                          >
+                            <ArrowUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === pageElements.length - 1}
+                            onClick={() => setPageElements((prev) => swapArrayItem(prev, idx, 1))}
+                            aria-label={`Move ${el.title} down`}
+                            className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                          >
+                            <ArrowDown className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPageElements((prev) =>
+                                prev.map((x) => (x.id === el.id ? { ...x, isVisible: x.isVisible === false } : x)),
+                              )
+                            }
+                            aria-label={el.isVisible === false ? `Show ${el.title}` : `Hide ${el.title}`}
+                            title={el.isVisible === false ? 'Show Element' : 'Hide Element'}
+                            className="p-1 rounded border border-stone-200 dark:border-slate-700"
+                          >
+                            {el.isVisible === false ? <EyeOff className="w-3 h-3 text-amber-600" /> : <Eye className="w-3 h-3 text-emerald-600" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingPageElId(el.id);
+                              setNewPageElType(el.elementType);
+                              setNewPageElTitle(el.title);
+                              setNewPageElBadge(el.badge || '');
+                              setNewPageElDate(el.date || '');
+                              setNewPageElDesc(el.description || '');
+                              setNewPageElUrl(el.url || '');
+                              setNewPageElLinkLabel(el.linkLabel || '');
+                              setNewPageElSourceType(el.sourceType === 'upload' ? 'upload' : 'external');
+                            }}
+                            className="px-2 py-0.5 rounded border border-stone-300 dark:border-slate-700 text-[11px]"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (editingPageElId === el.id) setEditingPageElId(null);
+                              setPageElements((prev) => prev.filter((x) => x.id !== el.id));
+                            }}
+                            aria-label={`Delete ${el.title}`}
+                            className="p-1 text-rose-600"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <div className="flex flex-wrap items-center gap-4">
                   <label className="inline-flex items-center gap-2 text-xs font-medium">
@@ -2827,10 +3155,19 @@ export function AdminDashboard({
                           {renderModerationBadge(pg.status)}
                         </div>
                         <p className="text-xs text-stone-500 dark:text-slate-400">
-                          {pg.categorySlug} · #{pg.sortOrder} · /{pg.slug} · {pg.isPublished ? 'Published' : 'Draft'} · {(pg.isShareable ?? pg.showShareBar) !== false ? 'Share On' : 'Share Off'}
+                          {pg.categorySlug} · #{pg.sortOrder} · /{pg.slug} · {pg.elements?.length ? `${pg.elements.length} elements · ` : ''}{pg.isPublished ? 'Published' : 'Draft'} · {(pg.isShareable ?? pg.showShareBar) !== false ? 'Share On' : 'Share Off'}
                         </p>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
+                        <a
+                          href={`/page/${pg.slug}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Open Public Micro-Page"
+                          className="p-1 rounded border border-stone-200 dark:border-slate-700 hover:bg-stone-100 dark:hover:bg-slate-800"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
                         <button
                           type="button"
                           disabled={idx === 0}
@@ -2892,6 +3229,14 @@ export function AdminDashboard({
                             setPagePdfUrl(pg.attachedPdfUrl || '');
                             setPagePdfLabel(pg.attachedPdfLabel || '');
                             setPagePdfMode(pg.attachedPdfUrl && /^https?:\/\//i.test(pg.attachedPdfUrl) ? 'external' : 'upload');
+                            setPageElements(pg.elements || []);
+                            setEditingPageElId(null);
+                            setNewPageElTitle('');
+                            setNewPageElBadge('');
+                            setNewPageElDate('');
+                            setNewPageElDesc('');
+                            setNewPageElUrl('');
+                            setNewPageElLinkLabel('');
                             setPagePublished(pg.isPublished !== false);
                             setPageShowShareBar((pg.isShareable ?? pg.showShareBar) !== false);
                           }}
@@ -3328,6 +3673,8 @@ export function AdminDashboard({
                           setSubShareable(true);
                           setSubPhotos([]);
                           setSubItems([]);
+                          setEditingSubPhotoId(null);
+                          setEditingSubItemId(null);
                         } catch (err) {
                           notify('err', (err as Error).message);
                         }
@@ -3351,6 +3698,8 @@ export function AdminDashboard({
                               setSubShareable(true);
                               setSubPhotos([]);
                               setSubItems([]);
+                              setEditingSubPhotoId(null);
+                              setEditingSubItemId(null);
                             }}
                             className="text-xs underline"
                           >
@@ -3445,37 +3794,126 @@ export function AdminDashboard({
                                 notify('err', 'Upload or paste a photo URL first.');
                                 return;
                               }
-                              setSubPhotos((prev) => [
-                                ...prev,
-                                {
-                                  id: Date.now(),
-                                  imageUrl: newSubPhotoUrl.trim(),
-                                  caption: newSubPhotoCaption.trim() || subTitle || 'Department Photo',
-                                },
-                              ]);
+                              if (editingSubPhotoId !== null) {
+                                setSubPhotos((prev) =>
+                                  prev.map((p) =>
+                                    p.id === editingSubPhotoId
+                                      ? {
+                                          ...p,
+                                          imageUrl: newSubPhotoUrl.trim(),
+                                          caption: newSubPhotoCaption.trim() || subTitle || 'Department Photo',
+                                        }
+                                      : p,
+                                  ),
+                                );
+                                setEditingSubPhotoId(null);
+                              } else {
+                                setSubPhotos((prev) => [
+                                  ...prev,
+                                  {
+                                    id: Date.now(),
+                                    imageUrl: newSubPhotoUrl.trim(),
+                                    caption: newSubPhotoCaption.trim() || subTitle || 'Department Photo',
+                                    isVisible: true,
+                                  },
+                                ]);
+                              }
                               setNewSubPhotoUrl('');
                               setNewSubPhotoCaption('');
                             }}
                             className="px-3 py-1.5 rounded text-xs font-semibold text-white shrink-0"
                             style={{ backgroundColor: 'var(--secondary-color)' }}
                           >
-                            + Add Photo to Page
+                            {editingSubPhotoId !== null ? 'Save Photo' : '+ Add Photo to Page'}
                           </button>
+                          {editingSubPhotoId !== null && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingSubPhotoId(null);
+                                setNewSubPhotoUrl('');
+                                setNewSubPhotoCaption('');
+                              }}
+                              className="text-xs underline"
+                            >
+                              Cancel
+                            </button>
+                          )}
                         </div>
                         {subPhotos.length > 0 && (
-                          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 pt-1">
-                            {subPhotos.map((ph) => (
-                              <div key={ph.id} className="relative rounded-lg overflow-hidden border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900">
-                                <img src={ph.imageUrl} alt={ph.caption} className="w-full h-16 object-cover" />
-                                <p className="text-[10px] px-1.5 py-0.5 truncate text-stone-600 dark:text-slate-300">{ph.caption}</p>
-                                <button
-                                  type="button"
-                                  onClick={() => setSubPhotos((prev) => prev.filter((p) => p.id !== ph.id))}
-                                  aria-label={`Remove photo ${ph.caption}`}
-                                  className="absolute top-1 right-1 p-0.5 rounded bg-rose-600 text-white"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+                            {subPhotos.map((ph, idx) => (
+                              <div
+                                key={ph.id}
+                                className={`rounded-lg overflow-hidden border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 ${
+                                  ph.isVisible === false ? 'opacity-60' : ''
+                                }`}
+                              >
+                                <img src={ph.imageUrl} alt={ph.caption} className="w-full h-20 object-cover" />
+                                <p className="text-[11px] px-2 py-1 truncate font-medium text-stone-700 dark:text-slate-200">
+                                  {ph.caption}
+                                  {ph.isVisible === false && (
+                                    <span className="ml-1 text-[9px] font-bold text-amber-700">(Hidden)</span>
+                                  )}
+                                </p>
+                                <div className="px-1.5 pb-1.5 flex items-center justify-between gap-1">
+                                  <div className="flex items-center gap-0.5">
+                                    <button
+                                      type="button"
+                                      disabled={idx === 0}
+                                      onClick={() => setSubPhotos((prev) => swapArrayItem(prev, idx, -1))}
+                                      aria-label={`Move photo ${ph.caption} left`}
+                                      className="p-0.5 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                                    >
+                                      <ArrowUp className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={idx === subPhotos.length - 1}
+                                      onClick={() => setSubPhotos((prev) => swapArrayItem(prev, idx, 1))}
+                                      aria-label={`Move photo ${ph.caption} right`}
+                                      className="p-0.5 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                                    >
+                                      <ArrowDown className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSubPhotos((prev) =>
+                                          prev.map((p) => (p.id === ph.id ? { ...p, isVisible: p.isVisible === false } : p)),
+                                        )
+                                      }
+                                      aria-label={ph.isVisible === false ? 'Show photo' : 'Hide photo'}
+                                      className="p-0.5 rounded border border-stone-200 dark:border-slate-700"
+                                    >
+                                      {ph.isVisible === false ? <EyeOff className="w-3 h-3 text-amber-600" /> : <Eye className="w-3 h-3 text-emerald-600" />}
+                                    </button>
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingSubPhotoId(ph.id);
+                                        setNewSubPhotoUrl(ph.imageUrl);
+                                        setNewSubPhotoCaption(ph.caption);
+                                      }}
+                                      className="px-1.5 py-0.5 text-[10px] rounded border border-stone-300 dark:border-slate-700"
+                                    >
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (editingSubPhotoId === ph.id) setEditingSubPhotoId(null);
+                                        setSubPhotos((prev) => prev.filter((p) => p.id !== ph.id));
+                                      }}
+                                      aria-label={`Remove photo ${ph.caption}`}
+                                      className="p-0.5 rounded bg-rose-600 text-white"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                </div>
                               </div>
                             ))}
                           </div>
@@ -3597,19 +4035,40 @@ export function AdminDashboard({
                                   return;
                                 }
                               }
-                              setSubItems((prev) => [
-                                ...prev,
-                                {
-                                  id: Date.now(),
-                                  title: newItemTitle.trim(),
-                                  date: newItemDate,
-                                  badge: newItemBadge.trim() || undefined,
-                                  description: newItemDesc.trim() || undefined,
-                                  imageUrl: newItemImage.trim() || undefined,
-                                  sourceType: newItemUrl ? newItemSourceType : undefined,
-                                  url: newItemUrl.trim() || undefined,
-                                },
-                              ]);
+                              if (editingSubItemId !== null) {
+                                setSubItems((prev) =>
+                                  prev.map((it) =>
+                                    it.id === editingSubItemId
+                                      ? {
+                                          ...it,
+                                          title: newItemTitle.trim(),
+                                          date: newItemDate,
+                                          badge: newItemBadge.trim() || undefined,
+                                          description: newItemDesc.trim() || undefined,
+                                          imageUrl: newItemImage.trim() || undefined,
+                                          sourceType: newItemUrl ? newItemSourceType : undefined,
+                                          url: newItemUrl.trim() || undefined,
+                                        }
+                                      : it,
+                                  ),
+                                );
+                                setEditingSubItemId(null);
+                              } else {
+                                setSubItems((prev) => [
+                                  ...prev,
+                                  {
+                                    id: Date.now(),
+                                    title: newItemTitle.trim(),
+                                    date: newItemDate,
+                                    badge: newItemBadge.trim() || undefined,
+                                    description: newItemDesc.trim() || undefined,
+                                    imageUrl: newItemImage.trim() || undefined,
+                                    sourceType: newItemUrl ? newItemSourceType : undefined,
+                                    url: newItemUrl.trim() || undefined,
+                                    isVisible: true,
+                                  },
+                                ]);
+                              }
                               setNewItemTitle('');
                               setNewItemDesc('');
                               setNewItemImage('');
@@ -3618,26 +4077,102 @@ export function AdminDashboard({
                             className="px-3 py-1 rounded text-xs font-semibold text-white shrink-0"
                             style={{ backgroundColor: 'var(--primary-color)' }}
                           >
-                            + Add Card
+                            {editingSubItemId !== null ? 'Save Card' : '+ Add Card'}
                           </button>
+                          {editingSubItemId !== null && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingSubItemId(null);
+                                setNewItemTitle('');
+                                setNewItemDesc('');
+                                setNewItemImage('');
+                                setNewItemUrl('');
+                              }}
+                              className="text-xs underline"
+                            >
+                              Cancel
+                            </button>
+                          )}
                         </div>
                         {subItems.length > 0 && (
                           <ul className="divide-y divide-stone-200 dark:divide-slate-700 rounded border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900">
-                            {subItems.map((it) => (
-                              <li key={it.id} className="p-2 flex items-center justify-between gap-2 text-xs">
+                            {subItems.map((it, idx) => (
+                              <li
+                                key={it.id}
+                                className={`p-2 flex items-center justify-between gap-2 text-xs ${
+                                  it.isVisible === false ? 'opacity-60 bg-stone-50 dark:bg-slate-800/40' : ''
+                                }`}
+                              >
                                 <div className="min-w-0">
-                                  <p className="font-semibold truncate">{it.title}</p>
+                                  <p className="font-semibold truncate">
+                                    {it.title}
+                                    {it.isVisible === false && (
+                                      <span className="ml-1.5 text-[10px] font-bold text-amber-700">HIDDEN</span>
+                                    )}
+                                  </p>
                                   <p className="text-[11px] text-stone-500 truncate">
                                     {it.date} {it.badge ? `· ${it.badge}` : ''} {it.url ? `· ${it.sourceType === 'external' ? 'External Link' : 'File'}` : ''}
                                   </p>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => setSubItems((prev) => prev.filter((x) => x.id !== it.id))}
-                                  className="p-1 text-rose-600"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={idx === 0}
+                                    onClick={() => setSubItems((prev) => swapArrayItem(prev, idx, -1))}
+                                    aria-label={`Move ${it.title} up`}
+                                    className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                                  >
+                                    <ArrowUp className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={idx === subItems.length - 1}
+                                    onClick={() => setSubItems((prev) => swapArrayItem(prev, idx, 1))}
+                                    aria-label={`Move ${it.title} down`}
+                                    className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                                  >
+                                    <ArrowDown className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setSubItems((prev) =>
+                                        prev.map((x) => (x.id === it.id ? { ...x, isVisible: x.isVisible === false } : x)),
+                                      )
+                                    }
+                                    aria-label={it.isVisible === false ? `Show ${it.title}` : `Hide ${it.title}`}
+                                    className="p-1 rounded border border-stone-200 dark:border-slate-700"
+                                  >
+                                    {it.isVisible === false ? <EyeOff className="w-3 h-3 text-amber-600" /> : <Eye className="w-3 h-3 text-emerald-600" />}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingSubItemId(it.id);
+                                      setNewItemTitle(it.title);
+                                      setNewItemDate(it.date || '2026-11-12');
+                                      setNewItemBadge(it.badge || 'Notice');
+                                      setNewItemDesc(it.description || '');
+                                      setNewItemImage(it.imageUrl || '');
+                                      setNewItemSourceType(it.sourceType === 'upload' ? 'upload' : 'external');
+                                      setNewItemUrl(it.url || '');
+                                    }}
+                                    className="px-2 py-0.5 rounded border border-stone-300 dark:border-slate-700 text-[11px]"
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (editingSubItemId === it.id) setEditingSubItemId(null);
+                                      setSubItems((prev) => prev.filter((x) => x.id !== it.id));
+                                    }}
+                                    className="p-1 text-rose-600"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
                               </li>
                             ))}
                           </ul>
@@ -3689,6 +4224,15 @@ export function AdminDashboard({
                               </p>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
+                              <a
+                                href={`/department/${currentDept.slug}/${sp.slug}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Open Micro-Page"
+                                className="p-1 rounded border border-stone-200 dark:border-slate-700 hover:bg-stone-100 dark:hover:bg-slate-800"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </a>
                               <button
                                 type="button"
                                 disabled={idx === 0}
@@ -3727,6 +4271,35 @@ export function AdminDashboard({
                               </button>
                               <button
                                 type="button"
+                                onClick={async () => {
+                                  try {
+                                    const res = await adminFetch<AdminMutateResult>(
+                                      `/api/admin/departments/${currentDept.id}/subpages/${sp.id}`,
+                                      'PUT',
+                                      { isPublished: !sp.isPublished },
+                                    );
+                                    notify(
+                                      'ok',
+                                      res?.queuedForApproval && res?.message
+                                        ? res.message
+                                        : sp.isPublished
+                                          ? `Hidden "${sp.title}" from ${currentDept.shortName} sidebar.`
+                                          : `Published "${sp.title}" on ${currentDept.shortName} sidebar.`,
+                                    );
+                                  } catch (err) {
+                                    notify('err', (err as Error).message);
+                                  }
+                                }}
+                                className={`px-2 py-1 rounded border text-xs font-semibold ${
+                                  sp.isPublished
+                                    ? 'border-amber-300 text-amber-800 dark:border-amber-800 dark:text-amber-300 hover:bg-amber-50'
+                                    : 'border-emerald-300 text-emerald-800 dark:border-emerald-800 dark:text-emerald-300 hover:bg-emerald-50'
+                                }`}
+                              >
+                                {sp.isPublished ? 'Hide' : 'Show'}
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => {
                                   setEditingSubId(sp.id);
                                   setSubTitle(sp.title ?? '');
@@ -3735,6 +4308,8 @@ export function AdminDashboard({
                                   setSubHtml(sp.contentHtml ?? '');
                                   setSubPhotos(sp.photos || []);
                                   setSubItems(sp.items || []);
+                                  setEditingSubPhotoId(null);
+                                  setEditingSubItemId(null);
                                   setSubPublished(sp.isPublished !== false);
                                   setSubShareable(sp.isShareable !== false);
                                 }}
@@ -3995,44 +4570,108 @@ export function AdminDashboard({
                             <option value="url">Link URL</option>
                           </select>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!newFacFieldLabel.trim() || !newFacFieldValue.trim()) {
-                              notify('err', 'Enter both field label and value.');
-                              return;
-                            }
-                            setFacCustomFields((prev) => [
-                              ...prev,
-                              {
-                                id: `ff-${Date.now()}`,
-                                label: newFacFieldLabel.trim(),
-                                value: newFacFieldValue.trim(),
-                                fieldType: newFacFieldType,
-                              },
-                            ]);
-                            setNewFacFieldLabel('');
-                            setNewFacFieldValue('');
-                          }}
-                          className="px-2.5 py-1 rounded text-[11px] font-semibold text-white"
-                          style={{ backgroundColor: 'var(--secondary-color)' }}
-                        >
-                          + Add Custom Field
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!newFacFieldLabel.trim() || !newFacFieldValue.trim()) {
+                                notify('err', 'Enter both field label and value.');
+                                return;
+                              }
+                              if (editingFacFieldId !== null) {
+                                setFacCustomFields((prev) =>
+                                  prev.map((cf) =>
+                                    cf.id === editingFacFieldId
+                                      ? {
+                                          ...cf,
+                                          label: newFacFieldLabel.trim(),
+                                          value: newFacFieldValue.trim(),
+                                          fieldType: newFacFieldType,
+                                        }
+                                      : cf,
+                                  ),
+                                );
+                                setEditingFacFieldId(null);
+                              } else {
+                                setFacCustomFields((prev) => [
+                                  ...prev,
+                                  {
+                                    id: `ff-${Date.now()}`,
+                                    label: newFacFieldLabel.trim(),
+                                    value: newFacFieldValue.trim(),
+                                    fieldType: newFacFieldType,
+                                  },
+                                ]);
+                              }
+                              setNewFacFieldLabel('');
+                              setNewFacFieldValue('');
+                            }}
+                            className="px-2.5 py-1 rounded text-[11px] font-semibold text-white"
+                            style={{ backgroundColor: 'var(--secondary-color)' }}
+                          >
+                            {editingFacFieldId !== null ? 'Save Field' : '+ Add Custom Field'}
+                          </button>
+                          {editingFacFieldId !== null && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingFacFieldId(null);
+                                setNewFacFieldLabel('');
+                                setNewFacFieldValue('');
+                              }}
+                              className="text-[11px] underline"
+                            >
+                              Cancel
+                            </button>
+                          )}
+                        </div>
                         {facCustomFields.length > 0 && (
                           <div className="space-y-1">
-                            {facCustomFields.map((cf) => (
+                            {facCustomFields.map((cf, idx) => (
                               <div key={cf.id} className="flex items-center justify-between gap-2 px-2.5 py-1 rounded border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs">
                                 <span className="truncate">
                                   <strong>{cf.label}:</strong> {cf.value}
                                 </span>
-                                <button
-                                  type="button"
-                                  onClick={() => setFacCustomFields((prev) => prev.filter((x) => x.id !== cf.id))}
-                                  className="text-rose-600 p-0.5"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={idx === 0}
+                                    onClick={() => setFacCustomFields((prev) => swapArrayItem(prev, idx, -1))}
+                                    className="p-0.5 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                                  >
+                                    <ArrowUp className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={idx === facCustomFields.length - 1}
+                                    onClick={() => setFacCustomFields((prev) => swapArrayItem(prev, idx, 1))}
+                                    className="p-0.5 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                                  >
+                                    <ArrowDown className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingFacFieldId(cf.id);
+                                      setNewFacFieldLabel(cf.label);
+                                      setNewFacFieldValue(cf.value);
+                                      setNewFacFieldType(cf.fieldType === 'url' ? 'url' : 'text');
+                                    }}
+                                    className="px-1.5 py-0.5 text-[10px] rounded border border-stone-300 dark:border-slate-700"
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (editingFacFieldId === cf.id) setEditingFacFieldId(null);
+                                      setFacCustomFields((prev) => prev.filter((x) => x.id !== cf.id));
+                                    }}
+                                    className="text-rose-600 p-0.5"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
                               </div>
                             ))}
                           </div>
@@ -8693,11 +9332,28 @@ export function AdminDashboard({
 
               {settingsSection === 'languages' && (() => {
                 const langs = normalizeLanguages(settingsDraft.languages);
-                const setLangs = (nextList: LanguageOption[]) =>
-                  setSettingsDraft({
-                    ...settingsDraft,
-                    languages: normalizeLanguages(nextList),
-                  });
+                const activeNonEnLangs = langs.filter((l) => l.code !== 'en' && l.isActive);
+                const resolvedTestCode = activeNonEnLangs.some((l) => l.code === langTestTarget)
+                  ? langTestTarget
+                  : (activeNonEnLangs[0]?.code || 'hi');
+
+                const persistLanguagesImmediately = async (nextList: LanguageOption[], okMsg: string) => {
+                  const normalized = normalizeLanguages(nextList);
+                  setSettingsDraft((prev) => (prev ? { ...prev, languages: normalized } : prev));
+                  setLangSaving(true);
+                  try {
+                    const updated = await adminFetch<SiteSettings>('/api/admin/settings', 'PUT', {
+                      ...settingsDraft,
+                      languages: normalized,
+                    });
+                    if (updated) setSettingsDraft(updated);
+                    notify('ok', okMsg);
+                  } catch (err) {
+                    notify('err', (err as Error).message);
+                  } finally {
+                    setLangSaving(false);
+                  }
+                };
 
                 const moveLang = (code: string, dir: -1 | 1) => {
                   const idx = langs.findIndex((l) => l.code === code);
@@ -8705,7 +9361,10 @@ export function AdminDashboard({
                   if (idx <= 0 || target <= 0 || target >= langs.length) return;
                   const next = [...langs];
                   [next[idx], next[target]] = [next[target], next[idx]];
-                  setLangs(next.map((l, i) => ({ ...l, sortOrder: i + 1 })));
+                  void persistLanguagesImmediately(
+                    next.map((l, i) => ({ ...l, sortOrder: i + 1 })),
+                    'Translator language order updated and live on header.',
+                  );
                 };
 
                 return (
@@ -8716,7 +9375,7 @@ export function AdminDashboard({
                           Multi-Language Translator Catalog (Public Top Bar Selector)
                         </h3>
                         <p className="text-stone-600 dark:text-slate-300 mt-0.5">
-                          Add regional Indian or international languages, customize display labels &amp; Web Speech locales, toggle visibility, reorder, or remove languages. English (<code>en</code>) remains the immutable source language.
+                          Add regional Indian or international languages (by Quick Preset, ISO code like <code>sa</code>, or name like <code>Sanskrit</code>), customize labels, reorder, toggle active status, or delete. Every Add / Swap / Toggle / Delete saves immediately to the live header translator.
                         </p>
                       </div>
 
@@ -8746,12 +9405,36 @@ export function AdminDashboard({
                           </select>
                         </div>
                         <div className="sm:col-span-2">
-                          <label className="block font-semibold mb-1">ISO Code *</label>
+                          <label className="block font-semibold mb-1">ISO Code or Name *</label>
                           <input
                             type="text"
                             value={newLangCode}
-                            onChange={(e) => setNewLangCode(e.target.value.toLowerCase())}
-                            placeholder="gu / fr / zh-cn"
+                            onChange={(e) => {
+                              const rawVal = e.target.value;
+                              setNewLangCode(rawVal);
+                              const match = resolveLanguageInput(rawVal);
+                              if (match) {
+                                const prevPreset = LANGUAGE_PRESET_CATALOG.find((p) => p.code === newLangPreset);
+                                const prevCode = newLangCode.trim().toLowerCase();
+                                if (
+                                  !newLangLabel.trim() ||
+                                  (prevPreset && newLangLabel === prevPreset.label) ||
+                                  newLangLabel === prevCode.toUpperCase()
+                                ) {
+                                  setNewLangLabel(match.label);
+                                }
+                                if (!newLangEnglish.trim() || (prevPreset && newLangEnglish === (prevPreset.englishName || ''))) {
+                                  setNewLangEnglish(match.englishName || '');
+                                }
+                                if (!newLangSpeech.trim() || (prevPreset && newLangSpeech === (prevPreset.speechLang || ''))) {
+                                  setNewLangSpeech(match.speechLang);
+                                }
+                                if (LANGUAGE_PRESET_CATALOG.some((p) => p.code === match.code)) {
+                                  setNewLangPreset(match.code);
+                                }
+                              }
+                            }}
+                            placeholder="sa / Sanskrit / gu"
                             className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono"
                           />
                         </div>
@@ -8761,7 +9444,7 @@ export function AdminDashboard({
                             type="text"
                             value={newLangLabel}
                             onChange={(e) => setNewLangLabel(e.target.value)}
-                            placeholder="ગુજરાતી"
+                            placeholder="संस्कृतम्"
                             className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900"
                           />
                         </div>
@@ -8771,7 +9454,7 @@ export function AdminDashboard({
                             type="text"
                             value={newLangEnglish}
                             onChange={(e) => setNewLangEnglish(e.target.value)}
-                            placeholder="Gujarati"
+                            placeholder="Sanskrit"
                             className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900"
                           />
                         </div>
@@ -8781,46 +9464,50 @@ export function AdminDashboard({
                             type="text"
                             value={newLangSpeech}
                             onChange={(e) => setNewLangSpeech(e.target.value)}
-                            placeholder="gu-IN"
+                            placeholder="sa-IN"
                             className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono"
                           />
                         </div>
                         <div className="sm:col-span-1">
                           <button
                             type="button"
+                            disabled={langSaving}
                             onClick={() => {
-                              const code = newLangCode.trim().toLowerCase();
-                              const label = newLangLabel.trim();
-                              if (!isValidLanguageCode(code)) {
-                                notify('err', 'Enter a valid ISO language code (e.g. gu, te, bn, fr, zh-cn).');
+                              const resolved = resolveLanguageInput(
+                                newLangCode,
+                                newLangLabel,
+                                newLangEnglish,
+                                newLangSpeech,
+                              );
+                              if (!resolved || !isValidLanguageCode(resolved.code)) {
+                                notify('err', 'Enter a valid ISO code (e.g. sa, gu, te, fr, zh-cn) or language name (e.g. Sanskrit).');
                                 return;
                               }
-                              if (!label) {
-                                notify('err', 'Display label is required.');
+                              if (langs.some((l) => l.code === resolved.code)) {
+                                notify('err', `Language "${resolved.code}" is already configured.`);
                                 return;
                               }
-                              if (langs.some((l) => l.code === code)) {
-                                notify('err', `Language "${code}" is already configured.`);
-                                return;
-                              }
-                              setLangs([
-                                ...langs,
-                                {
-                                  code,
-                                  label,
-                                  englishName: newLangEnglish.trim() || undefined,
-                                  speechLang: newLangSpeech.trim() || `${code}-IN`,
-                                  isActive: true,
-                                  sortOrder: langs.length + 1,
-                                },
-                              ]);
-                              notify('ok', `Added "${label}" (${code}). Click Save All Website Settings to apply.`);
+                              setLangTestTarget(resolved.code);
+                              void persistLanguagesImmediately(
+                                [
+                                  ...langs,
+                                  {
+                                    code: resolved.code,
+                                    label: resolved.label,
+                                    englishName: resolved.englishName,
+                                    speechLang: resolved.speechLang,
+                                    isActive: true,
+                                    sortOrder: langs.length + 1,
+                                  },
+                                ],
+                                `Added "${resolved.label}" (${resolved.code}) and published to the public header translator.`,
+                              );
                             }}
-                            className="w-full px-2.5 py-1.5 rounded text-white font-semibold inline-flex items-center justify-center gap-1"
+                            className="w-full px-2.5 py-1.5 rounded text-white font-semibold inline-flex items-center justify-center gap-1 disabled:opacity-60"
                             style={{ backgroundColor: 'var(--primary-color)' }}
                           >
                             <Plus className="w-3.5 h-3.5" />
-                            <span>Add</span>
+                            <span>{langSaving ? 'Saving...' : 'Add'}</span>
                           </button>
                         </div>
                       </div>
@@ -8848,7 +9535,7 @@ export function AdminDashboard({
                                   <div className="inline-flex items-center gap-1">
                                     <button
                                       type="button"
-                                      disabled={isBase || idx <= 1}
+                                      disabled={isBase || idx <= 1 || langSaving}
                                       onClick={() => moveLang(item.code, -1)}
                                       className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
                                       title="Move Up"
@@ -8857,7 +9544,7 @@ export function AdminDashboard({
                                     </button>
                                     <button
                                       type="button"
-                                      disabled={isBase || idx === langs.length - 1}
+                                      disabled={isBase || idx === langs.length - 1 || langSaving}
                                       onClick={() => moveLang(item.code, 1)}
                                       className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
                                       title="Move Down"
@@ -8875,7 +9562,7 @@ export function AdminDashboard({
                                       const next = langs.map((l) =>
                                         l.code === item.code ? { ...l, label: e.target.value } : l,
                                       );
-                                      setLangs(next);
+                                      setSettingsDraft({ ...settingsDraft, languages: normalizeLanguages(next) });
                                     }}
                                     className="w-full px-2 py-1 rounded border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900"
                                   />
@@ -8888,7 +9575,7 @@ export function AdminDashboard({
                                       const next = langs.map((l) =>
                                         l.code === item.code ? { ...l, englishName: e.target.value } : l,
                                       );
-                                      setLangs(next);
+                                      setSettingsDraft({ ...settingsDraft, languages: normalizeLanguages(next) });
                                     }}
                                     className="w-full px-2 py-1 rounded border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900"
                                   />
@@ -8901,7 +9588,7 @@ export function AdminDashboard({
                                       const next = langs.map((l) =>
                                         l.code === item.code ? { ...l, speechLang: e.target.value } : l,
                                       );
-                                      setLangs(next);
+                                      setSettingsDraft({ ...settingsDraft, languages: normalizeLanguages(next) });
                                     }}
                                     className="w-24 px-2 py-1 rounded border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
                                   />
@@ -8914,11 +9601,15 @@ export function AdminDashboard({
                                   ) : (
                                     <button
                                       type="button"
+                                      disabled={langSaving}
                                       onClick={() => {
                                         const next = langs.map((l) =>
                                           l.code === item.code ? { ...l, isActive: !l.isActive } : l,
                                         );
-                                        setLangs(next);
+                                        void persistLanguagesImmediately(
+                                          next,
+                                          `${item.label} (${item.code}) is now ${item.isActive ? 'hidden from' : 'active on'} the header selector.`,
+                                        );
                                       }}
                                       className={`px-2 py-0.5 rounded font-semibold ${
                                         item.isActive
@@ -8936,7 +9627,13 @@ export function AdminDashboard({
                                   ) : (
                                     <button
                                       type="button"
-                                      onClick={() => setLangs(langs.filter((l) => l.code !== item.code))}
+                                      disabled={langSaving}
+                                      onClick={() =>
+                                        void persistLanguagesImmediately(
+                                          langs.filter((l) => l.code !== item.code),
+                                          `Removed "${item.label}" (${item.code}) from translator.`,
+                                        )
+                                      }
                                       className="p-1 text-rose-600 hover:bg-rose-50 rounded"
                                       title={`Delete ${item.label}`}
                                     >
@@ -8949,6 +9646,78 @@ export function AdminDashboard({
                           })}
                         </tbody>
                       </table>
+                    </div>
+
+                    <div className="p-4 rounded-xl border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-800/50 space-y-2.5">
+                      <div className="font-bold text-stone-900 dark:text-white">
+                        Live Translator Verification
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                        <div className="sm:col-span-3">
+                          <label className="block font-semibold mb-1">Target Language</label>
+                          <select
+                            value={resolvedTestCode}
+                            onChange={(e) => setLangTestTarget(e.target.value)}
+                            className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900"
+                          >
+                            {activeNonEnLangs.map((l) => (
+                              <option key={l.code} value={l.code}>
+                                {l.englishName || l.code.toUpperCase()} ({l.label}) [{l.code}]
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="sm:col-span-7">
+                          <label className="block font-semibold mb-1">Sample Phrase (English)</label>
+                          <input
+                            type="text"
+                            value={langTestInput}
+                            onChange={(e) => setLangTestInput(e.target.value)}
+                            className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <button
+                            type="button"
+                            disabled={langTestBusy || activeNonEnLangs.length === 0}
+                            onClick={async () => {
+                              setLangTestBusy(true);
+                              setLangTestResult('');
+                              try {
+                                const resp = await fetch('/api/public/translate', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({
+                                    targetLang: resolvedTestCode,
+                                    texts: [langTestInput.trim() || 'Welcome to Autonomous Engineering Portal'],
+                                  }),
+                                });
+                                const json = (await resp.json()) as {
+                                  targetLang?: string;
+                                  translations?: Record<string, string>;
+                                };
+                                const src = langTestInput.trim() || 'Welcome to Autonomous Engineering Portal';
+                                setLangTestResult(json.translations?.[src] || src);
+                              } catch {
+                                setLangTestResult('Translation test failed — check server network access.');
+                              } finally {
+                                setLangTestBusy(false);
+                              }
+                            }}
+                            className="w-full px-3 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-semibold hover:bg-stone-100"
+                          >
+                            {langTestBusy ? 'Testing...' : 'Test Live'}
+                          </button>
+                        </div>
+                      </div>
+                      {langTestResult && (
+                        <div className="p-2.5 rounded border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-stone-900 dark:text-slate-100">
+                          <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+                            Output ({resolvedTestCode}):
+                          </span>{' '}
+                          {langTestResult}
+                        </div>
+                      )}
                     </div>
                   </div>
                 );

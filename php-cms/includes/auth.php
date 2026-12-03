@@ -3541,6 +3541,7 @@ function ensureCmsSchemaUpgraded(PDO $pdo): void
 
         foreach ([
             "ALTER TABLE pages ADD COLUMN is_shareable TINYINT(1) NOT NULL DEFAULT 1 AFTER show_share_bar",
+            "ALTER TABLE pages ADD COLUMN elements_json LONGTEXT NULL AFTER attached_pdf_label",
             "ALTER TABLE pages ADD COLUMN status ENUM('published','pending_approval','rejected','draft') NOT NULL DEFAULT 'published' AFTER is_published",
             "ALTER TABLE departments ADD COLUMN is_published TINYINT(1) NOT NULL DEFAULT 1",
             "ALTER TABLE departments ADD COLUMN is_shareable TINYINT(1) NOT NULL DEFAULT 1",
@@ -4117,6 +4118,50 @@ function validateExternalUrl(string $url): bool
 function isExternalHttpUrl(?string $url): bool
 {
     return $url !== null && preg_match('#^https?://#i', trim($url)) === 1;
+}
+
+function normalizePhpPageElements($raw): array
+{
+    if (!is_array($raw)) {
+        return ['elements' => [], 'error' => null];
+    }
+    $validTypes = ['highlight_card', 'download_link', 'notice_card', 'metric_row', 'faq_item'];
+    $out = [];
+    foreach (array_values($raw) as $idx => $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        $title = trim((string)($row['title'] ?? ''));
+        if ($title === '') {
+            continue;
+        }
+        $etype = (string)($row['elementType'] ?? 'highlight_card');
+        if (!in_array($etype, $validTypes, true)) {
+            $etype = 'highlight_card';
+        }
+        $url = trim((string)($row['url'] ?? ''));
+        if ($url !== '' && strpos($url, 'uploads/') !== 0 && strpos($url, '/uploads/') !== 0 && !validateExternalUrl($url)) {
+            return ['elements' => [], 'error' => 'Element "' . $title . '": URL must start with https://, http://, or uploads/.'];
+        }
+        $sourceType = '';
+        if ($url !== '') {
+            $sourceType = (($row['sourceType'] ?? '') === 'upload' || strpos($url, 'uploads/') !== false) ? 'upload' : 'external';
+        }
+        $out[] = [
+            'id'          => (isset($row['id']) && (int)$row['id'] > 0) ? (int)$row['id'] : ($idx + 1),
+            'elementType' => $etype,
+            'title'       => $title,
+            'badge'       => trim((string)($row['badge'] ?? '')),
+            'date'        => trim((string)($row['date'] ?? '')),
+            'description' => trim((string)($row['description'] ?? '')),
+            'url'         => $url,
+            'sourceType'  => $sourceType,
+            'linkLabel'   => trim((string)($row['linkLabel'] ?? '')),
+            'isVisible'   => !isset($row['isVisible']) || (bool)$row['isVisible'],
+            'sortOrder'   => $idx + 1,
+        ];
+    }
+    return ['elements' => $out, 'error' => null];
 }
 
 function requireRoleAccess(string $resource, ?int $targetDeptId = null): array

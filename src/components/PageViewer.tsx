@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Award, Briefcase, Calendar, ChevronLeft, ChevronRight, Download, ExternalLink, FlaskConical, Globe2, Mail, MapPin, Phone, Search, Volume2 } from 'lucide-react';
-import { formatCommitteeGroupLabel, sortByOrder } from '../lib/cmsLogic';
+import { Award, Bell, Briefcase, Calendar, ChevronLeft, ChevronRight, Download, ExternalLink, FileText, FlaskConical, Globe2, HelpCircle, Mail, MapPin, Phone, Search, Sparkles, Volume2 } from 'lucide-react';
+import { filterVisibleElements, formatCommitteeGroupLabel, sortByOrder } from '../lib/cmsLogic';
 import {
   filterResearchPatents,
   filterResearchProjects,
@@ -256,6 +256,109 @@ export function PageViewer({
             className="text-stone-700 dark:text-slate-200"
             onNavigate={onNavigate}
           />
+
+          {/* Structured Dynamic Micro-Page Elements (Admin-Manageable: Add, Edit, Swap, Show/Hide, Delete) */}
+          {(() => {
+            const visibleEls = filterVisibleElements(page.elements);
+            if (visibleEls.length === 0) return null;
+            const metricEls = visibleEls.filter((el) => el.elementType === 'metric_row');
+            const cardEls = visibleEls.filter((el) => el.elementType !== 'metric_row');
+            return (
+              <div className="mt-7 pt-6 border-t border-stone-200 dark:border-slate-800 space-y-5">
+                {metricEls.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {metricEls.map((m) => (
+                      <div
+                        key={m.id}
+                        className="p-3.5 rounded-xl border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-800/50"
+                      >
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                          {m.badge || 'Highlight'}
+                        </p>
+                        <p className="text-base font-bold text-stone-900 dark:text-white mt-0.5 tabular-nums">
+                          {m.title}
+                        </p>
+                        {m.description && (
+                          <p className="text-xs text-stone-600 dark:text-slate-300 mt-1">{m.description}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {cardEls.length > 0 && (
+                  <div className="space-y-3">
+                    {cardEls.map((el) => {
+                      const isExt = el.url ? /^https?:\/\//i.test(el.url) : false;
+                      const isNotice = el.elementType === 'notice_card';
+                      const isDownload = el.elementType === 'download_link';
+                      const isFaq = el.elementType === 'faq_item';
+                      return (
+                        <div
+                          key={el.id}
+                          className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                            isNotice
+                              ? 'border-amber-200 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/20'
+                              : 'border-stone-200 dark:border-slate-800 bg-stone-50/70 dark:bg-slate-800/40'
+                          }`}
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 dark:text-slate-400 tabular-nums">
+                              <span
+                                className="inline-flex items-center gap-1 font-bold uppercase tracking-wider"
+                                style={{ color: 'var(--secondary-color)' }}
+                              >
+                                {isNotice ? (
+                                  <Bell className="w-3.5 h-3.5" />
+                                ) : isDownload ? (
+                                  <FileText className="w-3.5 h-3.5" />
+                                ) : isFaq ? (
+                                  <HelpCircle className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                )}
+                                <span>
+                                  {el.badge ||
+                                    (isNotice
+                                      ? 'Notice'
+                                      : isDownload
+                                        ? 'Document'
+                                        : isFaq
+                                          ? 'FAQ'
+                                          : 'Highlight')}
+                                </span>
+                              </span>
+                              {el.date && <span>· {el.date}</span>}
+                            </div>
+                            <h3 className="text-sm sm:text-base font-bold text-stone-900 dark:text-white">
+                              {el.title}
+                            </h3>
+                            {el.description && (
+                              <p className="text-xs sm:text-sm text-stone-600 dark:text-slate-300 leading-relaxed">
+                                {el.description}
+                              </p>
+                            )}
+                          </div>
+                          {el.url && (
+                            <a
+                              href={el.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white shrink-0 self-start sm:self-center"
+                              style={{ backgroundColor: 'var(--primary-color)' }}
+                            >
+                              {isExt ? <ExternalLink className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
+                              <span>{el.linkLabel || (isExt ? 'Open Link' : 'Download PDF')}</span>
+                            </a>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Research Category Dedicated Slider & Live Conferences / Events / Workshops */}
           {page.categorySlug === 'research' && (

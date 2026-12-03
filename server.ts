@@ -18,6 +18,7 @@ import {
   canUserAccessCategory,
   canUserAccessPage,
   canUserAccessResource,
+  normalizePageElements,
   searchCmsContent,
   sortByOrder,
   validateExternalDocumentUrl,
@@ -98,6 +99,7 @@ import { buildZipBuffer, parseZipBuffer, type ZipInputEntry } from './src/lib/zi
 import {
   normalizeLanguages,
   normalizeSupportedLang,
+  resolveLanguageInput,
   translateBatchViaUpstream,
 } from './src/lib/translatorLogic';
 import type {
@@ -816,7 +818,9 @@ async function startServer() {
   app.post('/api/public/translate', async (req, res) => {
     const body = req.body as { targetLang?: unknown; texts?: unknown };
     const configuredLangs = normalizeLanguages(db.settings.languages);
-    const targetLang = normalizeSupportedLang(body?.targetLang, configuredLangs);
+    const resolvedInput = resolveLanguageInput(body?.targetLang);
+    const candidateLang = resolvedInput?.code ?? body?.targetLang;
+    const targetLang = normalizeSupportedLang(candidateLang, configuredLangs);
     const rawTexts = Array.isArray(body?.texts) ? body.texts : [];
 
     if (targetLang === 'en' || rawTexts.length === 0) {
@@ -2149,6 +2153,7 @@ async function startServer() {
       contentHtml,
       attachedPdfUrl,
       attachedPdfLabel,
+      elements,
       showShareBar,
       isShareable,
       metaDescription,
@@ -2170,6 +2175,11 @@ async function startServer() {
         res.status(400).json({ error: urlCheck.reason || 'Invalid attached document URL.' });
         return;
       }
+    }
+    const elementsCheck = normalizePageElements(elements);
+    if (elementsCheck.error) {
+      res.status(400).json({ error: elementsCheck.error });
+      return;
     }
     const cleanSlug = String(slug)
       .toLowerCase()
@@ -2199,6 +2209,7 @@ async function startServer() {
       contentHtml: String(contentHtml || '<p></p>'),
       attachedPdfUrl: attachedPdfUrl ? String(attachedPdfUrl).trim() : undefined,
       attachedPdfLabel: attachedPdfLabel ? String(attachedPdfLabel).trim() : undefined,
+      elements: elementsCheck.elements,
       showShareBar: shareFlag,
       isShareable: shareFlag,
       metaDescription: metaDescription ? String(metaDescription).trim() : undefined,
@@ -2273,6 +2284,7 @@ async function startServer() {
       isPublished,
       attachedPdfUrl,
       attachedPdfLabel,
+      elements,
       showShareBar,
       isShareable,
       metaDescription,
@@ -2291,6 +2303,15 @@ async function startServer() {
         return;
       }
     }
+    let validatedElements: unknown = undefined;
+    if (elements !== undefined) {
+      const elementsCheck = normalizePageElements(elements);
+      if (elementsCheck.error) {
+        res.status(400).json({ error: elementsCheck.error });
+        return;
+      }
+      validatedElements = elementsCheck.elements;
+    }
     const sharePatch =
       isShareable !== undefined
         ? Boolean(isShareable)
@@ -2308,6 +2329,7 @@ async function startServer() {
       ...(sortOrder !== undefined ? { sortOrder: Number(sortOrder) } : {}),
       ...(attachedPdfUrl !== undefined ? { attachedPdfUrl: String(attachedPdfUrl).trim() || undefined } : {}),
       ...(attachedPdfLabel !== undefined ? { attachedPdfLabel: String(attachedPdfLabel).trim() || undefined } : {}),
+      ...(validatedElements !== undefined ? { elements: validatedElements } : {}),
       updatedAt: new Date().toISOString().slice(0, 10),
       updatedBy: actor.fullName,
     };

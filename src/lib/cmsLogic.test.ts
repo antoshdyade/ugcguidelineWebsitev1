@@ -5,10 +5,13 @@ import {
   canUserAccessPage,
   canUserAccessResource,
   filterDocuments,
+  filterVisibleElements,
   formatBytes,
   formatCommitteeGroupLabel,
+  normalizePageElements,
   searchCmsContent,
   sortByOrder,
+  swapArrayItem,
   validateExternalDocumentUrl,
   validateUploadMeta,
 } from './cmsLogic';
@@ -404,4 +407,53 @@ test('searchCmsContent indexes published conferences and excludes unpublished on
   assert.equal(results[0].type, 'conference');
   assert.equal(results[0].url, '/conference/icaest-2026');
 });
+
+test('swapArrayItem and filterVisibleElements handle reordering and visibility controls', () => {
+  const items = [
+    { id: 1, title: 'First', isVisible: true },
+    { id: 2, title: 'Second', isVisible: false },
+    { id: 3, title: 'Third' },
+  ];
+
+  const movedUp = swapArrayItem(items, 2, -1);
+  assert.deepEqual(movedUp.map((i) => i.id), [1, 3, 2]);
+  assert.deepEqual(swapArrayItem(items, 0, -1).map((i) => i.id), [1, 2, 3]);
+  assert.deepEqual(swapArrayItem(items, 2, 1).map((i) => i.id), [1, 2, 3]);
+
+  const visible = filterVisibleElements(items);
+  assert.deepEqual(visible.map((i) => i.id), [1, 3]);
+});
+
+test('normalizePageElements validates download URLs, blocks XSS links, and preserves isVisible flags', () => {
+  const valid = normalizePageElements([
+    {
+      elementType: 'download_link',
+      title: 'Information Brochure 2026',
+      badge: 'PDF',
+      url: 'https://drive.google.com/file/d/abc123/view',
+      isVisible: true,
+    },
+    {
+      elementType: 'metric_row',
+      title: '180',
+      badge: 'Intake',
+      description: 'B.Tech Computer Science',
+      isVisible: false,
+    },
+  ]);
+  assert.equal(valid.error, undefined);
+  assert.equal(valid.elements.length, 2);
+  assert.equal(valid.elements[0].sourceType, 'external');
+  assert.equal(valid.elements[1].isVisible, false);
+
+  const blocked = normalizePageElements([
+    {
+      elementType: 'download_link',
+      title: 'Malicious Link',
+      url: 'javascript:alert(1)',
+    },
+  ]);
+  assert.ok(blocked.error && blocked.error.includes('Malicious Link'));
+});
+
 

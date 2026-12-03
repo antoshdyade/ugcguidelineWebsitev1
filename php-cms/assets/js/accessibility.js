@@ -81,6 +81,7 @@
     mr: { listen: 'ऐका', stop: 'थांबवा' },
     kn: { listen: 'ಆಲಿಸಿ', stop: 'ನಿಲ್ಲಿಸಿ' },
     ta: { listen: 'கேட்கவும்', stop: 'நிறுத்து' },
+    sa: { listen: 'श्रूयताम्', stop: 'विरमतु' },
   };
 
   var STATIC_GLOSSARY = {
@@ -260,6 +261,50 @@
       'View Developers & Contributors': 'உருவாக்குநர்கள் & பங்களிப்பாளர்களைக் காண்க',
       'Search disclosures, faculty, documents...': 'தகவல்கள், ஆசிரியர்கள், ஆவணங்களைத் தேடுங்கள்...',
     },
+    sa: {
+      'Home': 'मुख्यपृष्ठम्',
+      'About HEI': 'संस्थानपरिचयः',
+      'Administration': 'प्रशासनम्',
+      'Academics': 'शैक्षणिकम्',
+      'Admissions & Fee': 'प्रवेशः शुल्कं च',
+      'IQAC / NAAC': 'IQAC / NAAC',
+      'Research': 'अनुसन्धानम्',
+      'Student Life': 'छात्रजीवनम्',
+      'Info & Alumni': 'सूचना पूर्वछात्राश्च',
+      'Information Corner': 'सूचनाकेन्द्रम्',
+      'More Portals': 'अन्ये पोर्टलाः',
+      'Quick Links': 'त्वरितसम्पर्काः',
+      'Gallery': 'चित्रवीथिका',
+      'Contact Us': 'सम्पर्कः',
+      'Contrast': 'वैषम्यम्',
+      'Dark Mode': 'कृष्णपटलम्',
+      'Dyslexia Font': 'डिस्लेक्सिया लिपिः',
+      'Highlight': 'उद्भासयतु',
+      'Listen': 'श्रूयताम्',
+      'Stop Audio': 'श्रवणं विरमतु',
+      'Theme…': 'वर्णविन्यासः…',
+      'CMS Admin': 'CMS प्रबन्धनम्',
+      'Institute Code': 'संस्थानसङ्केतः',
+      'Latest Notices': 'नवीनसूचनाः',
+      'Academic Departments': 'शैक्षणिकविभागाः',
+      'Skip to main content': 'मुख्यविषयं प्रति गच्छतु',
+      'Tenders, Quotations & Purchase Notices': 'निविदाः क्रयसूचनाश्च',
+      'Conferences, Workshops & Events': 'सम्मेलनानि कार्यशालाश्च',
+      'Training & Placement Hub': 'प्रशिक्षण-नियोजनकेन्द्रम्',
+      'Training & Placement (T&P) Hub': 'प्रशिक्षण-नियोजनकेन्द्रम्',
+      'Sports, Athletics & Recreation': 'क्रीडा व्यायामः मनोरञ्जनं च',
+      'Online Grievance Redressal': 'ऑनलाइन-परिवेदननिवारणम्',
+      'Alumni Portal': 'पूर्वछात्रपोर्टल्',
+      'Read More': 'अधिकं पठतु',
+      'View All': 'सर्वं पश्यतु',
+      'Download': 'अवतारयतु',
+      'Website Visit Counter:': 'जालस्थानदर्शकसङ्ख्या:',
+      'Today:': 'अद्य:',
+      'Unique:': 'विशिष्टः:',
+      'Designed & Developed by': 'रचना विकासश्च:',
+      'View Developers & Contributors': 'निर्मातॄन् योगदानकर्तॄंश्च पश्यतु',
+      'Search disclosures, faculty, documents...': 'प्रकटीकरणानि, प्राध्यापकान्, प्रपत्राणि अन्विष्यताम्...',
+    },
   };
 
   function applyPrefs() {
@@ -401,6 +446,7 @@
     return (i18nCache[lang] && i18nCache[lang][core]) || null;
   }
 
+  var attemptedSessionMap = {};
   var domObserver = null;
   var i18nGen = 0;
   var i18nTimer = null;
@@ -435,6 +481,8 @@
 
   function translatePhpDom(lang, gen) {
     if (!originalTextMap || !appliedTextMap || !document.body || lang === 'en') return;
+    if (!attemptedSessionMap[lang]) attemptedSessionMap[lang] = {};
+    var attemptedBucket = attemptedSessionMap[lang];
     var missingMap = {};
     var missingList = [];
 
@@ -464,7 +512,7 @@
           var nextVal = parts.lead + hit + parts.trail;
           if (tn.nodeValue !== nextVal) tn.nodeValue = nextVal;
           appliedTextMap.set(tn, nextVal);
-        } else if (!missingMap[parts.core]) {
+        } else if (!attemptedBucket[parts.core] && !missingMap[parts.core]) {
           missingMap[parts.core] = true;
           missingList.push(parts.core);
         }
@@ -495,7 +543,7 @@
             if (cVal !== nAttr) el.setAttribute(attr, nAttr);
             aAttr[attr] = nAttr;
             aChanged = true;
-          } else if (!missingMap[ap.core]) {
+          } else if (!attemptedBucket[ap.core] && !missingMap[ap.core]) {
             missingMap[ap.core] = true;
             missingList.push(ap.core);
           }
@@ -520,6 +568,7 @@
 
     var chain = Promise.resolve();
     batches.forEach(function (batch) {
+      batch.forEach(function (src) { attemptedBucket[src] = true; });
       chain = chain.then(function () {
         if (i18nGen !== gen) return;
         return fetch(buildUrl('translate.php'), {
@@ -533,6 +582,7 @@
             if (!i18nCache[lang]) i18nCache[lang] = {};
             var changed = false;
             Object.keys(data.translations).forEach(function (src) {
+              attemptedBucket[src] = true;
               var dst = data.translations[src];
               if (dst && dst !== src) {
                 i18nCache[lang][src] = dst;

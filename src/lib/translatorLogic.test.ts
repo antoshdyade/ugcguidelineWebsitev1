@@ -105,6 +105,7 @@ import {
   getSpeechLangForCode,
   isValidLanguageCode,
   normalizeLanguages,
+  resolveLanguageInput,
 } from './translatorLogic';
 
 test('normalizeLanguages protects en as immutable active base and validates custom language entries', () => {
@@ -138,3 +139,31 @@ test('normalizeSupportedLang and getSpeechLangForCode respect active admin-confi
   assert.equal(getSpeechLangForCode('gu', configured), 'gu-IN');
   assert.equal(getSpeechLangForCode('zh-cn'), 'zh-CN');
 });
+
+test('resolveLanguageInput resolves language names and codes including Sanskrit (sa)', () => {
+  const byName = resolveLanguageInput('Sanskrit');
+  assert.ok(byName);
+  assert.equal(byName.code, 'sa');
+  assert.equal(byName.label, 'संस्कृतम्');
+  assert.equal(byName.englishName, 'Sanskrit');
+  assert.equal(byName.speechLang, 'sa-IN');
+
+  const byNative = resolveLanguageInput('संस्कृतम्');
+  assert.ok(byNative);
+  assert.equal(byNative.code, 'sa');
+
+  const byCode = resolveLanguageInput(' SA ');
+  assert.ok(byCode);
+  assert.equal(byCode.code, 'sa');
+  assert.equal(byCode.label, 'संस्कृतम्');
+
+  const configured = normalizeLanguages([
+    ...DEFAULT_LANGUAGES,
+    { code: 'Sanskrit', label: '', speechLang: '', isActive: true, sortOrder: 6 },
+  ]);
+  assert.equal(normalizeSupportedLang('sa', configured), 'sa');
+  assert.equal(normalizeSupportedLang('Sanskrit', configured), 'sa');
+  assert.equal(lookupStaticTranslation('sa', 'Home'), 'मुख्यपृष्ठम्');
+  assert.equal(lookupStaticTranslation('sa', 'Academics'), 'शैक्षणिकम्');
+});
+
