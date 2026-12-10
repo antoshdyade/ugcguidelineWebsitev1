@@ -123,6 +123,9 @@ export function normalizeAssetUrlForPhpSql(rawUrl?: string | null, fallback = ''
     [/leadership_principal[^/]*\.(jpg|jpeg|png|webp)$/i, 'assets/images/principal.jpg'],
     [/poster_session[^/]*\.(jpg|jpeg|png|webp)$/i, 'assets/images/poster_session.jpg'],
     [/sports_complex[^/]*\.(jpg|jpeg|png|webp)$/i, 'assets/images/sports_complex.jpg'],
+    [/press_cutout_naac_award[^/]*\.(jpg|jpeg|png|webp)$/i, 'assets/images/press_naac_award.jpg'],
+    [/press_cutout_placement_drive[^/]*\.(jpg|jpeg|png|webp)$/i, 'assets/images/press_placement_drive.jpg'],
+    [/press_cutout_research_patent[^/]*\.(jpg|jpeg|png|webp)$/i, 'assets/images/press_research_patent.jpg'],
   ];
   for (const [rx, target] of bundledMap) {
     if (rx.test(url)) return target;
@@ -1084,6 +1087,35 @@ export function buildMySqlDumpFromCmsDatabase(
     })),
   );
 
+  // press_cutouts
+  emitTable(
+    'press_cutouts',
+    (db.pressCoverage?.items || []).map((pc) => ({
+      id: pc.id,
+      title: pc.title,
+      publication_name: pc.publicationName || 'Daily Newspaper',
+      edition_or_location: pc.editionOrLocation || '',
+      publication_date: toMysqlDate(pc.publicationDate),
+      category: pc.category || 'Academic Excellence',
+      description: pc.description || '',
+      thumbnail_url: normalizeAssetUrlForPhpSql(pc.thumbnailUrl, 'assets/images/press_naac_award.jpg'),
+      cutout_source_type: pc.cutoutSourceType === 'external' ? 'external' : 'upload',
+      cutout_url: normalizeAssetUrlForPhpSql(pc.cutoutUrl, ''),
+      cutout_file_name: pc.cutoutFileName || '',
+      external_article_url: normalizeAssetUrlForPhpSql(pc.externalArticleUrl, ''),
+      page_or_column: pc.pageOrColumn || '',
+      journalist_or_byline: pc.journalistOrByline || '',
+      custom_fields_json: toJson(pc.customFields || []),
+      is_pinned: pc.isPinned ? 1 : 0,
+      is_featured: pc.isFeatured ? 1 : 0,
+      is_published: pc.isPublished !== false ? 1 : 0,
+      is_shareable: pc.isShareable !== false ? 1 : 0,
+      moderation_status: mapEnum(pc.moderationStatus, ['published', 'pending_approval', 'rejected', 'draft'] as const, 'published'),
+      submitted_by: pc.submittedBy || '',
+      sort_order: pc.sortOrder ?? pc.id,
+    })),
+  );
+
   // research_projects & research_patents
   emitTable(
     'research_projects',
@@ -1298,6 +1330,7 @@ export function buildMySqlDumpFromCmsDatabase(
     feedback_seeded_v1: 1,
     shareable_synced_v1: 1,
     tenders_seeded_v1: 1,
+    press_cutouts_seeded_v1: 1,
     analytics_seo_seeded_v1: 1,
     academic_programs_v13_seeded: 1,
     admissions_iqac_v14_seeded: 1,
@@ -1336,6 +1369,7 @@ export function buildMySqlDumpFromCmsDatabase(
   if (sp?.config) kvEntries.sports_portal_config = sp.config;
   if (db.facilities?.config) kvEntries.facilities_portal_config = db.facilities.config;
   if (db.tenders?.config) kvEntries.tender_portal_config = db.tenders.config;
+  if (db.pressCoverage?.config) kvEntries.press_coverage_portal_config = db.pressCoverage.config;
   if (db.researchPortfolio?.config) kvEntries.research_portfolio_config = db.researchPortfolio.config;
   if (db.emailPushConfig) kvEntries.email_push_config = db.emailPushConfig;
   if (db.seo) kvEntries.seo_settings = db.seo;

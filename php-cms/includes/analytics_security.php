@@ -110,6 +110,15 @@ function defaultSeoSettings(): array
                 'ogImageUrl'  => 'assets/images/hero_campus.jpg',
                 'noIndex'     => false,
             ],
+            [
+                'id'          => 8,
+                'path'        => 'press-coverage.php',
+                'title'       => 'Press Releases & Newspaper Cutouts Archive | SVCOER Media Cell',
+                'description' => 'Verified newspaper clippings, press releases, academic milestones, placement highlights, and research coverage from leading regional and national dailies.',
+                'keywords'    => 'Newspaper Cutouts, Press Coverage, Media Cell, Clippings, SVCOER News',
+                'ogImageUrl'  => 'assets/images/press_naac_award.jpg',
+                'noIndex'     => false,
+            ],
         ],
     ];
 }
@@ -1068,6 +1077,7 @@ function buildPhpSitemapXml(PDO $pdo, string $baseUrl): string
         ['loc' => $base . '/index.php', 'priority' => '1.0', 'changefreq' => 'daily'],
         ['loc' => $base . '/facilities.php', 'priority' => '0.9', 'changefreq' => 'weekly'],
         ['loc' => $base . '/tenders.php', 'priority' => '0.85', 'changefreq' => 'daily'],
+        ['loc' => $base . '/press-coverage.php', 'priority' => '0.85', 'changefreq' => 'weekly'],
         ['loc' => $base . '/sports.php', 'priority' => '0.85', 'changefreq' => 'weekly'],
         ['loc' => $base . '/placements.php', 'priority' => '0.9', 'changefreq' => 'weekly'],
         ['loc' => $base . '/conferences.php', 'priority' => '0.9', 'changefreq' => 'weekly'],

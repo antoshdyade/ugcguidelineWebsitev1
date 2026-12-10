@@ -22,6 +22,7 @@ import {
   Layers,
   LayoutGrid,
   LogOut,
+  Newspaper,
   Phone,
   Plus,
   Search,
@@ -98,6 +99,7 @@ import { EmailPushManagerPanel, FeedbackManagerPanel } from './FeedbackAndEmailA
 import { ImageUploader } from './ImageUploader';
 import { LogSecurityAdminPanel } from './LogSecurityAdminPanel';
 import { PerPageRbacSelector } from './PerPageRbacSelector';
+import { PressCutoutsAdminPanel } from './PressCutoutsAdminPanel';
 import { RichTextEditor } from './RichTextEditor';
 import { SeoAdminPanel } from './SeoAdminPanel';
 import { SportsAdminPanel } from './SportsAdminPanel';
@@ -144,6 +146,7 @@ import type {
   PageElementType,
   PendingContentRevision,
   PlacementsData,
+  PressCoverageData,
   ResearchPortfolioData,
   SecurityConfig,
   SeoSettings,
@@ -183,6 +186,7 @@ interface AdminStatePayload {
   sports?: SportsData;
   facilities?: FacilitiesData;
   tenders?: TendersData;
+  pressCoverage?: PressCoverageData;
   researchPortfolio?: ResearchPortfolioData;
   feedbackSections?: FeedbackSectionConfig[];
   feedbackEntries?: FeedbackEntry[];
@@ -211,6 +215,7 @@ type AdminTab =
   | 'sports'
   | 'facilities'
   | 'tenders'
+  | 'press_cutouts'
   | 'grievances'
   | 'alumni'
   | 'gallery'
@@ -244,6 +249,7 @@ function resolveInitialAdminTab(u: CmsUser): AdminTab {
     ['sports', 'sports'],
     ['facilities', 'facilities'],
     ['tenders', 'tenders'],
+    ['press_cutouts', 'press_cutouts'],
     ['grievances', 'grievances'],
     ['alumni', 'alumni'],
     ['gallery', 'gallery'],
@@ -279,6 +285,7 @@ function LinkTargetPicker({
     { label: 'Home Page (/)', url: '/' },
     { label: 'Campus Facilities Showcase (/facilities)', url: '/facilities' },
     { label: 'Tenders & Purchase Notices (/tenders)', url: '/tenders' },
+    { label: 'Newspaper Cutouts & Media (/press-coverage)', url: '/press-coverage' },
     { label: 'Sports, Athletics & Gymkhana (/sports)', url: '/sports' },
     { label: 'Research Conferences, Workshops & Events (/conferences)', url: '/conferences' },
     { label: 'Training & Placement (T&P) Hub (/placements)', url: '/placements' },
@@ -1042,6 +1049,7 @@ export function AdminDashboard({
   const canSports = canUserAccessResource(user, 'sports');
   const canFacilities = canUserAccessResource(user, 'facilities');
   const canTenders = canUserAccessResource(user, 'tenders');
+  const canPressCutouts = canUserAccessResource(user, 'press_cutouts');
   const canGrievances = canUserAccessResource(user, 'grievances');
   const canAlumni = canUserAccessResource(user, 'alumni');
   const canGallery = canUserAccessResource(user, 'gallery');
@@ -1074,6 +1082,7 @@ export function AdminDashboard({
     { id: 'sports', label: 'Sports & Gymkhana', icon: <Trophy className="w-4 h-4" />, allowed: canSports },
     { id: 'facilities', label: 'Campus Facilities', icon: <Landmark className="w-4 h-4" />, allowed: canFacilities },
     { id: 'tenders', label: 'Tenders & Purchase', icon: <FolderOpen className="w-4 h-4" />, allowed: canTenders },
+    { id: 'press_cutouts', label: 'Newspaper Cutouts & Media', icon: <Newspaper className="w-4 h-4" />, allowed: canPressCutouts },
     { id: 'grievances', label: 'Grievance, Feedback & Mail', icon: <ShieldAlert className="w-4 h-4" />, allowed: canGrievances },
     { id: 'alumni', label: 'Alumni Network & Jobs', icon: <GraduationCap className="w-4 h-4" />, allowed: canAlumni },
     { id: 'gallery', label: 'Picture Gallery', icon: <ImageIcon className="w-4 h-4" />, allowed: canGallery },
@@ -10282,6 +10291,18 @@ export function AdminDashboard({
           <TendersAdminPanel
             tenders={state.tenders}
             settings={state.settings}
+            adminFetch={adminFetch}
+            uploadBinary={uploadBinaryFile}
+            notify={notify}
+          />
+        )}
+
+        {/* 10B5. NEWSPAPER CUTOUTS & MEDIA COVERAGE ADMIN */}
+        {activeTab === 'press_cutouts' && canPressCutouts && state && state.pressCoverage && (
+          <PressCutoutsAdminPanel
+            pressCoverage={state.pressCoverage}
+            settings={state.settings}
+            userRole={user.role}
             adminFetch={adminFetch}
             uploadBinary={uploadBinaryFile}
             notify={notify}

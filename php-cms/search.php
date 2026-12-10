@@ -90,6 +90,12 @@ if (mb_strlen($q) >= 2) {
             $results[] = ['type' => 'Tender (' . $r['lifecycle_status'] . ') · ' . $r['reference_number'], 'title' => $r['title'], 'url' => 'tenders.php?ref=' . urlencode((string)$r['reference_number'])];
         }
 
+        $pcStmt = $pdo->prepare("SELECT id, title, publication_name, publication_date FROM press_cutouts WHERE is_published = 1 AND moderation_status = 'published' AND (title LIKE ? OR publication_name LIKE ? OR edition_or_location LIKE ? OR category LIKE ? OR description LIKE ? OR journalist_or_byline LIKE ?) ORDER BY is_pinned DESC, publication_date DESC, id DESC LIMIT 6");
+        $pcStmt->execute([$like, $like, $like, $like, $like, $like]);
+        foreach ($pcStmt->fetchAll() as $r) {
+            $results[] = ['type' => 'Newspaper Cutout · ' . $r['publication_name'] . ' (' . $r['publication_date'] . ')', 'title' => $r['title'], 'url' => 'press-coverage.php?id=' . (int)$r['id']];
+        }
+
         if (function_exists('getCreditsPageConfig')) {
             $cpCfg = getCreditsPageConfig($pdo);
             $ql = strtolower($q);

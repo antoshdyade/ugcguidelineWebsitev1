@@ -234,6 +234,7 @@ function canAccessResource(array $user, string $resource, ?int $targetDeptId = n
         case 'sports':
         case 'facilities':
         case 'tenders':
+        case 'press_cutouts':
         case 'seo':
             return in_array($role, ['content_editor', 'iqac_officer'], true);
         case 'grievances':
@@ -262,6 +263,7 @@ function rbacModuleOptions(): array
         'sports'         => 'Student Life — Sports Portal',
         'facilities'     => 'Campus Facilities & Infrastructure',
         'tenders'        => 'Tenders & Purchase Notices',
+        'press_cutouts'  => 'Newspaper Cutouts & Media',
         'grievances'     => 'Grievance Redressal Desk',
         'seo'            => 'SEO Studio & Hit Counter',
         'analytics'      => 'Log Analyzer & Security Shield',
@@ -414,6 +416,72 @@ function saveTenderPortalConfig(PDO $pdo, array $cfg): void
         ->execute([json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
 }
 
+function pressCutoutCategoryPresets(): array
+{
+    return [
+        'Academic Excellence',
+        'Placements & Campus Drives',
+        'Research & Patents',
+        'Accreditation & Rankings',
+        'Student Achievements',
+        'Institutional Events',
+        'Sports & Cultural',
+        'Community Outreach & NSS',
+    ];
+}
+
+function pressPublicationPresets(): array
+{
+    return [
+        'Sakal',
+        'Lokmat',
+        'Times of India',
+        'Indian Express',
+        'Maharashtra Times',
+        'Pudhari',
+        'Divya Marathi',
+        'Sanchar Daily',
+    ];
+}
+
+function defaultPressCoveragePortalConfig(): array
+{
+    return [
+        'heroBadge'            => 'Media & Public Relations Cell · Newspaper Clippings Archive',
+        'heroTitle'            => 'Press Releases & Newspaper Cutouts',
+        'heroSubtitle'         => 'Verified regional and national print media coverage featuring academic milestones, campus placement drives, funded research patents, student awards, and institutional recognitions.',
+        'coordinatorName'      => 'Prof. S. S. Kulkarni',
+        'coordinatorTitle'     => 'Public Relations Officer (PRO) & Media Coordinator',
+        'coordinatorEmail'     => 'pro@coe.sveri.ac.in',
+        'coordinatorPhone'     => '+91-02186-216063',
+        'officeAddress'        => 'Public Relations & Media Documentation Desk, Administrative Wing, Pandharpur - 413304',
+        'submissionGuidelines' => 'Assigned media coordinators may upload scanned newspaper cutouts (JPG/PNG/PDF) with a clear preview thumbnail or attach a verified Google Drive / download link. Submissions by non-Super Admin users remain queued until approved by the Super Admin.',
+        'customFieldPresets'   => ['Circulation Edition', 'Headline Language', 'Event Tie-in', 'Archive Box / Ref'],
+    ];
+}
+
+function getPressCoveragePortalConfig(PDO $pdo): array
+{
+    $def = defaultPressCoveragePortalConfig();
+    try {
+        $raw = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'press_coverage_portal_config' LIMIT 1")->fetchColumn();
+        if ($raw) {
+            $dec = json_decode((string)$raw, true);
+            if (is_array($dec)) {
+                return array_merge($def, $dec);
+            }
+        }
+    } catch (Throwable $ignored) {
+    }
+    return $def;
+}
+
+function savePressCoveragePortalConfig(PDO $pdo, array $cfg): void
+{
+    $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('press_coverage_portal_config', ?) ON DUPLICATE KEY UPDATE val_json = VALUES(val_json)")
+        ->execute([json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+}
+
 function conferenceModePresets(): array
 {
     return [
@@ -538,11 +606,12 @@ function defaultPortalMenuItems(): array
         ['id' => 'placements',  'label' => 'Placements',  'href' => 'placements.php',  'matchScripts' => ['placements.php'], 'menuLocation' => 'main', 'sortOrder' => 3, 'isSystem' => true, 'openInNewTab' => false],
         ['id' => 'grievance',   'label' => 'Grievance & Anti-Ragging', 'href' => 'grievance.php', 'matchScripts' => ['grievance.php'], 'menuLocation' => 'main', 'sortOrder' => 4, 'isSystem' => true, 'openInNewTab' => false],
         ['id' => 'feedback',    'label' => 'Feedback Cell', 'href' => 'feedback.php', 'matchScripts' => ['feedback.php'], 'menuLocation' => 'more', 'sortOrder' => 5, 'isSystem' => true, 'openInNewTab' => false],
-        ['id' => 'tenders',     'label' => 'Tenders & Notices', 'href' => 'tenders.php', 'matchScripts' => ['tenders.php'], 'menuLocation' => 'more', 'sortOrder' => 6, 'isSystem' => true, 'openInNewTab' => false],
-        ['id' => 'alumni',      'label' => 'Alumni',      'href' => 'alumni.php',      'matchScripts' => ['alumni.php'], 'menuLocation' => 'main', 'sortOrder' => 7, 'isSystem' => true, 'openInNewTab' => false],
-        ['id' => 'gallery',     'label' => 'Gallery',     'href' => 'gallery.php',     'matchScripts' => ['gallery.php'], 'menuLocation' => 'more', 'sortOrder' => 8, 'isSystem' => true, 'openInNewTab' => false],
-        ['id' => 'contact',     'label' => 'Contact Us',  'href' => 'contact.php',     'matchScripts' => ['contact.php'], 'menuLocation' => 'more', 'sortOrder' => 9, 'isSystem' => true, 'openInNewTab' => false],
-        ['id' => 'quick-links', 'label' => 'Quick Links & Disclosures', 'href' => 'quick-links.php', 'matchScripts' => ['quick-links.php'], 'menuLocation' => 'more', 'sortOrder' => 10, 'isSystem' => true, 'openInNewTab' => false],
+        ['id' => 'tenders',        'label' => 'Tenders & Notices',         'href' => 'tenders.php',        'matchScripts' => ['tenders.php'],        'menuLocation' => 'more', 'sortOrder' => 6, 'isSystem' => true, 'openInNewTab' => false],
+        ['id' => 'press-coverage', 'label' => 'Newspaper Cutouts & Media', 'href' => 'press-coverage.php', 'matchScripts' => ['press-coverage.php'], 'menuLocation' => 'more', 'sortOrder' => 7, 'isSystem' => true, 'openInNewTab' => false],
+        ['id' => 'alumni',         'label' => 'Alumni',                    'href' => 'alumni.php',         'matchScripts' => ['alumni.php'],         'menuLocation' => 'main', 'sortOrder' => 8, 'isSystem' => true, 'openInNewTab' => false],
+        ['id' => 'gallery',        'label' => 'Gallery',                   'href' => 'gallery.php',        'matchScripts' => ['gallery.php'],        'menuLocation' => 'more', 'sortOrder' => 9, 'isSystem' => true, 'openInNewTab' => false],
+        ['id' => 'contact',        'label' => 'Contact Us',                'href' => 'contact.php',        'matchScripts' => ['contact.php'],        'menuLocation' => 'more', 'sortOrder' => 10, 'isSystem' => true, 'openInNewTab' => false],
+        ['id' => 'quick-links',    'label' => 'Quick Links & Disclosures', 'href' => 'quick-links.php',    'matchScripts' => ['quick-links.php'],    'menuLocation' => 'more', 'sortOrder' => 11, 'isSystem' => true, 'openInNewTab' => false],
     ];
 }
 
@@ -1452,9 +1521,10 @@ function resolveConfigurableLinkUrl(string $rawUrl): string
         'credits'     => 'credits.php',
         'developer'   => 'credits.php',
         'developers'  => 'credits.php',
-        'facilities'  => 'facilities.php',
-        'tenders'     => 'tenders.php',
-        'sports'      => 'sports.php',
+        'facilities'     => 'facilities.php',
+        'tenders'        => 'tenders.php',
+        'press-coverage' => 'press-coverage.php',
+        'sports'         => 'sports.php',
         'placements'  => 'placements.php',
         'conferences' => 'conferences.php',
         'grievance'   => 'grievance.php',
@@ -1632,6 +1702,7 @@ function defaultFooterColumns(): array
             'links' => [
                 ['label' => 'Campus Facilities',         'url' => 'facilities.php'],
                 ['label' => 'Tenders & Purchase Notices', 'url' => 'tenders.php'],
+                ['label' => 'Newspaper Cutouts & Media',  'url' => 'press-coverage.php'],
                 ['label' => 'Sports & Gymkhana',         'url' => 'sports.php'],
                 ['label' => 'Downloadable Repository',   'url' => 'quick-links.php'],
                 ['label' => 'Conferences & Events',      'url' => 'conferences.php'],
@@ -3706,14 +3777,113 @@ function ensureCmsSchemaUpgraded(PDO $pdo): void
         } catch (Throwable $ignoredTenders) {
         }
 
+        // Schema v16: Newspaper Cutouts & Media Coverage Portal (non-destructive)
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS press_cutouts (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                title VARCHAR(280) NOT NULL,
+                publication_name VARCHAR(160) NOT NULL DEFAULT 'Daily Newspaper',
+                edition_or_location VARCHAR(160) DEFAULT '',
+                publication_date VARCHAR(40) NOT NULL,
+                category VARCHAR(140) NOT NULL DEFAULT 'Academic Excellence',
+                description TEXT NULL,
+                thumbnail_url VARCHAR(500) DEFAULT '',
+                cutout_source_type ENUM('upload','external') NOT NULL DEFAULT 'upload',
+                cutout_url VARCHAR(500) NOT NULL DEFAULT '',
+                cutout_file_name VARCHAR(240) DEFAULT '',
+                external_article_url VARCHAR(500) DEFAULT '',
+                page_or_column VARCHAR(140) DEFAULT '',
+                journalist_or_byline VARCHAR(180) DEFAULT '',
+                custom_fields_json MEDIUMTEXT NULL,
+                is_pinned TINYINT(1) DEFAULT 0,
+                is_featured TINYINT(1) DEFAULT 0,
+                is_published TINYINT(1) DEFAULT 1,
+                is_shareable TINYINT(1) NOT NULL DEFAULT 1,
+                moderation_status ENUM('published','pending_approval','rejected','draft') NOT NULL DEFAULT 'published',
+                submitted_by VARCHAR(160) DEFAULT '',
+                sort_order INT DEFAULT 1
+            ) ENGINE=InnoDB"
+        );
+        try {
+            $pcChk = $pdo->prepare("SELECT val_json FROM cms_kv_store WHERE key_name = 'press_cutouts_seeded_v1' LIMIT 1");
+            $pcChk->execute();
+            if (!$pcChk->fetchColumn()) {
+                if ((int)$pdo->query('SELECT COUNT(*) FROM press_cutouts')->fetchColumn() === 0) {
+                    $insPc = $pdo->prepare(
+                        'INSERT INTO press_cutouts (title, publication_name, edition_or_location, publication_date, category, description, thumbnail_url, cutout_source_type, cutout_url, cutout_file_name, external_article_url, page_or_column, journalist_or_byline, custom_fields_json, is_pinned, is_featured, is_published, is_shareable, moderation_status, submitted_by, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+                    );
+                    $insPc->execute([
+                        'SVCOER Pandharpur Secures NAAC Grade A+ (CGPA 3.46) & Empowered Autonomous Status',
+                        'Sakal', 'Solapur & Pandharpur Edition', '2026-11-12', 'Accreditation & Rankings',
+                        'Regional broadsheet front-page feature highlighting the institution achieving NAAC A+ accreditation (CGPA 3.46 / 4.00) alongside NBA re-accreditation across core B.Tech departments and autonomous NEP-2020 curriculum rollout.',
+                        'assets/images/press_naac_award.jpg', 'upload', 'assets/images/press_naac_award.jpg',
+                        'Sakal-NAAC-APlus-Autonomous-Cutout.jpg', 'https://www.esakal.com/',
+                        'Page 1 · Main Campus Highlight', 'Sakal Education Bureau, Pandharpur',
+                        json_encode([['label' => 'Headline Language', 'value' => 'Marathi & English Coverage'], ['label' => 'Event Tie-in', 'value' => 'NAAC Cycle-II & UGC Autonomy Felicitation']], JSON_UNESCAPED_UNICODE),
+                        1, 1, 1, 1, 'published', 'superadmin', 1,
+                    ]);
+                    $insPc->execute([
+                        'Record 91.1% Engineering Placement Season: Over 250 Recruiters Visit Gopalpur Campus',
+                        'Lokmat', 'Solapur Main Edition', '2026-10-28', 'Placements & Campus Drives',
+                        'Detailed placement coverage profiling 520+ offers extended to B.Tech, M.Tech, and MCA graduates across IT, Automotive, and Core Manufacturing drives during the 2025-26 academic cycle.',
+                        'assets/images/press_placement_drive.jpg', 'external', 'https://drive.google.com/file/d/1SVCOER-Lokmat-Placement-Cutout/view',
+                        'Lokmat-Campus-Placement-Cutout (Google Drive)', 'https://www.lokmat.com/',
+                        'Page 4 · Career & Youth Supplement', 'Lokmat Campus Correspondent',
+                        json_encode([['label' => 'Circulation Edition', 'value' => 'Solapur & Western Maharashtra'], ['label' => 'Archive Box / Ref', 'value' => 'PR-2026-PL-04']], JSON_UNESCAPED_UNICODE),
+                        1, 1, 1, 1, 'published', 'superadmin', 2,
+                    ]);
+                    $insPc->execute([
+                        'AICTE IDEA Lab & Robotics Patent Portfolio Crosses 35+ Granted Innovations',
+                        'Times of India', 'Pune & Western Maharashtra Desk', '2026-09-19', 'Research & Patents',
+                        'National education feature documenting collaborative faculty-student robotics patents, DST-SERB funded research laboratories, and MSME prototyping support hosted at the central campus.',
+                        'assets/images/press_research_patent.jpg', 'upload', 'assets/images/press_research_patent.jpg',
+                        'TOI-Robotics-Patent-IDEA-Lab-Cutout.jpg', 'https://timesofindia.indiatimes.com/education',
+                        'Page 7 · Higher Education & Innovation', 'TOI Higher Education Desk',
+                        json_encode([['label' => 'Headline Language', 'value' => 'English'], ['label' => 'Event Tie-in', 'value' => 'National Innovation Day & Patent Expo']], JSON_UNESCAPED_UNICODE),
+                        0, 1, 1, 1, 'published', 'superadmin', 3,
+                    ]);
+                    $insPc->execute([
+                        'Annual Convocation & Gold Medalist Felicitation Celebrates 850+ Graduating Engineers',
+                        'Maharashtra Times', 'Pune–Solapur Campus Express', '2026-08-14', 'Institutional Events',
+                        'Coverage of the annual degree conferral ceremony attended by industry leaders, university officials, alumni achievers, and meritorious gold medalists.',
+                        'assets/images/convocation.jpg', 'external', 'https://drive.google.com/file/d/1SVCOER-Convocation-Press-Pack/view',
+                        'Maharashtra-Times-Convocation-Cutout.pdf (Drive)', '',
+                        'Page 3 · Education Focus', 'Staff Reporter',
+                        json_encode([['label' => 'Circulation Edition', 'value' => 'Pune & Solapur Print Edition']], JSON_UNESCAPED_UNICODE),
+                        0, 0, 1, 1, 'published', 'superadmin', 4,
+                    ]);
+                }
+                $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('press_cutouts_seeded_v1', '1') ON DUPLICATE KEY UPDATE val_json = '1'")->execute();
+            }
+            $pmRawPc = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'portal_menu_items' LIMIT 1")->fetchColumn();
+            if (is_string($pmRawPc) && $pmRawPc !== '') {
+                $pmArrPc = json_decode($pmRawPc, true);
+                if (is_array($pmArrPc)) {
+                    $hasPc = false;
+                    foreach ($pmArrPc as $pmRow) {
+                        if (($pmRow['id'] ?? '') === 'press-coverage') {
+                            $hasPc = true;
+                            break;
+                        }
+                    }
+                    if (!$hasPc) {
+                        $pmArrPc[] = ['id' => 'press-coverage', 'label' => 'Newspaper Cutouts & Media', 'href' => 'press-coverage.php', 'menuLocation' => 'more', 'sortOrder' => 7, 'isSystem' => true, 'openInNewTab' => false];
+                        savePortalMenuItems($pdo, $pmArrPc);
+                    }
+                }
+            }
+        } catch (Throwable $ignoredPressCutouts) {
+        }
+
         try {
             $kvSeedPairs = [
-                'header_config'        => json_encode(defaultHeaderConfig(), JSON_UNESCAPED_UNICODE),
-                'top_bar_links'        => json_encode(defaultTopBarLinks(), JSON_UNESCAPED_UNICODE),
-                'footer_columns'       => json_encode(defaultFooterColumns(), JSON_UNESCAPED_UNICODE),
-                'footer_config'        => json_encode(defaultFooterConfig(), JSON_UNESCAPED_UNICODE),
-                'credits_page_config'  => json_encode(defaultCreditsPageConfig(), JSON_UNESCAPED_UNICODE),
-                'tender_portal_config' => json_encode(defaultTenderPortalConfig(), JSON_UNESCAPED_UNICODE),
+                'header_config'                => json_encode(defaultHeaderConfig(), JSON_UNESCAPED_UNICODE),
+                'top_bar_links'                => json_encode(defaultTopBarLinks(), JSON_UNESCAPED_UNICODE),
+                'footer_columns'               => json_encode(defaultFooterColumns(), JSON_UNESCAPED_UNICODE),
+                'footer_config'                => json_encode(defaultFooterConfig(), JSON_UNESCAPED_UNICODE),
+                'credits_page_config'          => json_encode(defaultCreditsPageConfig(), JSON_UNESCAPED_UNICODE),
+                'tender_portal_config'         => json_encode(defaultTenderPortalConfig(), JSON_UNESCAPED_UNICODE),
+                'press_coverage_portal_config' => json_encode(defaultPressCoveragePortalConfig(), JSON_UNESCAPED_UNICODE),
             ];
             $kvCheck = $pdo->prepare('SELECT key_name FROM cms_kv_store WHERE key_name = ? LIMIT 1');
             $kvIns   = $pdo->prepare('INSERT IGNORE INTO cms_kv_store (key_name, val_json) VALUES (?, ?)');
@@ -4052,6 +4222,7 @@ function swapSortOrder(PDO $pdo, string $table, int $id, string $dir, ?string $s
         'sports_notices',
         'facilities',
         'tender_notices',
+        'press_cutouts',
         'social_media_links',
         'research_projects',
         'research_patents',

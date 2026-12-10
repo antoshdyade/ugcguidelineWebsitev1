@@ -323,6 +323,7 @@ export type AdminModuleKey =
   | 'sports'
   | 'facilities'
   | 'tenders'
+  | 'press_cutouts'
   | 'grievances'
   | 'seo'
   | 'analytics';
@@ -1573,6 +1574,56 @@ export interface TendersData {
   items: TenderNotice[];
 }
 
+export type PressCutoutSourceType = 'upload' | 'external';
+
+export interface NewspaperCutoutCustomField {
+  label: string;
+  value: string;
+}
+
+export interface PressCoveragePortalConfig {
+  heroBadge: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  coordinatorName: string;
+  coordinatorTitle: string;
+  coordinatorEmail: string;
+  coordinatorPhone: string;
+  officeAddress: string;
+  submissionGuidelines: string;
+  customFieldPresets: string[];
+}
+
+export interface NewspaperCutoutItem {
+  id: number;
+  title: string;
+  publicationName: string;
+  editionOrLocation: string;
+  publicationDate: string;
+  category: string;
+  description: string;
+  thumbnailUrl: string;
+  cutoutSourceType: PressCutoutSourceType;
+  cutoutUrl: string;
+  cutoutFileName?: string;
+  externalArticleUrl?: string;
+  pageOrColumn?: string;
+  journalistOrByline?: string;
+  customFields: NewspaperCutoutCustomField[];
+  isPinned: boolean;
+  isFeatured: boolean;
+  isPublished: boolean;
+  isShareable?: boolean;
+  moderationStatus?: ContentModerationStatus;
+  submittedBy?: string;
+  sortOrder: number;
+}
+
+export interface PressCoverageData {
+  config: PressCoveragePortalConfig;
+  items: NewspaperCutoutItem[];
+}
+
 export interface CmsDatabase {
   schemaVersion?: number;
   categories: CmsCategory[];
@@ -1593,6 +1644,7 @@ export interface CmsDatabase {
   sports?: SportsData;
   facilities?: FacilitiesData;
   tenders?: TendersData;
+  pressCoverage?: PressCoverageData;
   researchPortfolio?: ResearchPortfolioData;
   grievances?: GrievanceTicket[];
   feedbackSections?: FeedbackSectionConfig[];
@@ -1614,7 +1666,7 @@ export interface CmsDatabase {
 
 export interface SearchResultItem {
   id: string;
-  type: 'page' | 'department' | 'faculty' | 'document' | 'notice' | 'alumni' | 'conference' | 'placement' | 'sports' | 'facility' | 'research' | 'tender';
+  type: 'page' | 'department' | 'faculty' | 'document' | 'notice' | 'alumni' | 'conference' | 'placement' | 'sports' | 'facility' | 'research' | 'tender' | 'press';
   title: string;
   subtitle: string;
   url: string;

@@ -50,6 +50,7 @@ function backupTablesList(): array
         'sports_notices',
         'facilities',
         'tender_notices',
+        'press_cutouts',
         'research_projects',
         'research_patents',
         'social_media_links',

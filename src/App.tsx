@@ -13,10 +13,14 @@ import { GrievancePortal, PlacementsPortal } from './components/EngineeringPorta
 import { SportsPortal } from './components/SportsPortal';
 import { FacilitiesPortal } from './components/FacilitiesPortal';
 import { TendersPortal } from './components/TendersPortal';
+import { PressCoveragePortal } from './components/PressCoveragePortal';
 import { FeedbackPortal, type FeedbackSummaryStats } from './components/FeedbackPortal';
 import { CreditsPage } from './components/CreditsPage';
 import { AdminDashboard } from './components/AdminDashboard';
-import { DEFAULT_TENDER_PORTAL_CONFIG } from './lib/collegeFeaturesLogic';
+import {
+  DEFAULT_PRESS_COVERAGE_PORTAL_CONFIG,
+  DEFAULT_TENDER_PORTAL_CONFIG,
+} from './lib/collegeFeaturesLogic';
 import { DEFAULT_SEO_SETTINGS, resolveRouteSeo } from './lib/securityAndSeoLogic';
 import type {
   AlumniData,
@@ -33,6 +37,7 @@ import type {
   HitCounterStats,
   LeadershipProfile,
   PlacementsData,
+  PressCoverageData,
   ResearchPortfolioData,
   SeoSettings,
   SiteSettings,
@@ -59,6 +64,7 @@ interface PublicBootstrapData {
   sports?: SportsData;
   facilities?: FacilitiesData;
   tenders?: TendersData;
+  pressCoverage?: PressCoverageData;
   researchPortfolio?: ResearchPortfolioData;
   feedbackSections?: FeedbackSectionConfig[];
   feedbackSummary?: FeedbackSummaryStats;
@@ -425,6 +431,23 @@ export default function App() {
           }
           settings={data.settings}
           initialRef={searchParams.get('ref') || undefined}
+          initialCategory={searchParams.get('cat') || undefined}
+          onNavigate={navigate}
+        />
+      );
+    }
+
+    if (pathname === '/press-coverage') {
+      return (
+        <PressCoveragePortal
+          pressCoverage={
+            data.pressCoverage || {
+              config: DEFAULT_PRESS_COVERAGE_PORTAL_CONFIG,
+              items: [],
+            }
+          }
+          settings={data.settings}
+          initialCutoutId={searchParams.get('id') || undefined}
           initialCategory={searchParams.get('cat') || undefined}
           onNavigate={navigate}
         />

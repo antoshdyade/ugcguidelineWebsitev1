@@ -97,6 +97,15 @@ export const DEFAULT_SEO_SETTINGS: SeoSettings = {
         'Official purchase notices (NIT), BOQs, corrigenda, GeM bids, vendor eligibility rules, and contract awards issued by the Central Purchase Cell.',
       keywords: 'SVCOER Tenders, Purchase Notices, GeM Bids, Lab Equipment Tender, Civil Works NIT',
     },
+    {
+      id: 'seo-press-coverage',
+      routePattern: '/press-coverage',
+      title: 'Press Releases & Newspaper Cutouts | SVCOER Pandharpur',
+      description:
+        'Verified print media coverage and newspaper cutouts highlighting NAAC/NBA accolades, campus placement drives, patents, and institutional milestones.',
+      keywords: 'SVCOER Newspaper Cutouts, Press Coverage, Media Clippings, Campus News Pandharpur',
+      ogImageUrl: '/src/assets/images/press_cutout_naac_award_1796910761746.jpg',
+    },
   ],
 };
 
@@ -1030,6 +1039,7 @@ export function buildSitemapXml(baseUrl: string, db: CmsDatabase): string {
     { loc: `${origin}/grievance`, priority: '0.7', changefreq: 'monthly' },
     { loc: `${origin}/feedback`, priority: '0.75', changefreq: 'weekly' },
     { loc: `${origin}/tenders`, priority: '0.85', changefreq: 'daily' },
+    { loc: `${origin}/press-coverage`, priority: '0.85', changefreq: 'weekly' },
     { loc: `${origin}/contact`, priority: '0.7', changefreq: 'monthly' },
     { loc: `${origin}/credits`, priority: '0.6', changefreq: 'monthly' },
   ];

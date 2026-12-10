@@ -31,6 +31,7 @@ $icons = [
     'arrowleft'  => $navSvg('<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>'),
     'logout'     => $navSvg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>'),
     'check'      => $navSvg('<polyline points="20 6 9 17 4 12"/>'),
+    'newspaper'  => $navSvg('<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/>'),
 ];
 $pendingApprovalsCount = (isset($pdo) && $pdo instanceof PDO && function_exists('cmsIsSuperAdmin') && cmsIsSuperAdmin($user ?? null) && function_exists('cmsCountPendingApprovals'))
     ? cmsCountPendingApprovals($pdo)
@@ -156,6 +157,9 @@ $uploadPolicy = isset($pdo)
         <?php endif; ?>
         <?php if (canAccessResource($user, 'tenders')): ?>
           <a href="<?= e(baseUrl('admin/manage_tenders.php')) ?>" class="<?= $activePage === 'manage_tenders.php' ? 'active' : '' ?>"><?= $icons['folder'] ?><span>Tenders &amp; Purchase</span></a>
+        <?php endif; ?>
+        <?php if (canAccessResource($user, 'press_cutouts')): ?>
+          <a href="<?= e(baseUrl('admin/manage_press_cutouts.php')) ?>" class="<?= $activePage === 'manage_press_cutouts.php' ? 'active' : '' ?>"><?= $icons['newspaper'] ?><span>Newspaper Cutouts &amp; Media</span></a>
         <?php endif; ?>
         <?php if (canAccessResource($user, 'gallery')): ?>
           <a href="<?= e(baseUrl('admin/manage_gallery.php')) ?>" class="<?= $activePage === 'manage_gallery.php' ? 'active' : '' ?>"><?= $icons['image'] ?><span>Picture Gallery</span></a>

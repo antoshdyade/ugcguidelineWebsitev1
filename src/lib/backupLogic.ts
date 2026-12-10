@@ -25,6 +25,7 @@ export const BACKUP_DATA_KEYS = [
   'sports',
   'facilities',
   'tenders',
+  'pressCoverage',
   'researchPortfolio',
   'grievances',
   'feedbackSections',
@@ -67,6 +68,7 @@ export function extractSnapshotData(
     sports: db.sports,
     facilities: db.facilities,
     tenders: db.tenders,
+    pressCoverage: db.pressCoverage,
     researchPortfolio: db.researchPortfolio,
     grievances: db.grievances,
     feedbackSections: db.feedbackSections,
@@ -139,7 +141,7 @@ export function countDatabaseEntities(
       } else if (key === 'researchPortfolio' && ('projects' in val || 'patents' in val)) {
         const rp = val as { projects?: unknown[]; patents?: unknown[] };
         counts[key] = (rp.projects?.length ?? 0) + (rp.patents?.length ?? 0);
-      } else if ((key === 'facilities' || key === 'tenders') && 'items' in val && Array.isArray((val as { items?: unknown[] }).items)) {
+      } else if ((key === 'facilities' || key === 'tenders' || key === 'pressCoverage') && 'items' in val && Array.isArray((val as { items?: unknown[] }).items)) {
         counts[key] = (val as { items: unknown[] }).items.length;
       } else {
         counts[key] = 1;

@@ -8,6 +8,7 @@ import {
   createSeedAlumniData,
   createSeedDatabase,
   createSeedFacilitiesData,
+  createSeedPressCoverageData,
   createSeedResearchPortfolio,
   createSeedSportsData,
   createSeedTendersData,
@@ -63,6 +64,7 @@ import {
   DEFAULT_EMAIL_PUSH_CONFIG,
   DEFAULT_FEEDBACK_SECTIONS,
   DEFAULT_GRIEVANCE_PORTAL_CONFIG,
+  DEFAULT_PRESS_COVERAGE_PORTAL_CONFIG,
   canPublishDirectly,
   canUserManageDocumentCategory,
   computeFeedbackMetrics,
@@ -146,10 +148,13 @@ import type {
   GrievanceStatus,
   GrievanceTicket,
   HomeComponentPlacement,
+  NewspaperCutoutCustomField,
+  NewspaperCutoutItem,
   PendingContentRevision,
   PlacementNotice,
   PlacementStory,
   PlacementYearStat,
+  PressCoverageData,
   ResearchPatentItem,
   ResearchPortfolioData,
   ResearchProjectItem,
@@ -876,6 +881,7 @@ async function startServer() {
     const sportsRaw = db.sports ?? createSeedSportsData();
     const facilitiesRaw = db.facilities ?? createSeedFacilitiesData();
     const tendersRaw = db.tenders ?? createSeedTendersData();
+    const pressRaw = db.pressCoverage ?? createSeedPressCoverageData();
     const researchRaw = db.researchPortfolio ?? createSeedResearchPortfolio();
     const placementsRaw = db.placements ?? createSeedDatabase().placements!;
     const publicSettings = {
@@ -935,6 +941,14 @@ async function startServer() {
         config: tendersRaw.config,
         items: sortByOrder(
           (tendersRaw.items ?? []).filter(
+            (item) => item.isPublished && isRecordPublished(item, 'moderationStatus'),
+          ),
+        ),
+      },
+      pressCoverage: {
+        config: pressRaw.config,
+        items: sortByOrder(
+          (pressRaw.items ?? []).filter(
             (item) => item.isPublished && isRecordPublished(item, 'moderationStatus'),
           ),
         ),
@@ -1906,6 +1920,7 @@ async function startServer() {
       sports: ensureSportsState(),
       facilities: ensureFacilitiesState(),
       tenders: ensureTendersState(),
+      pressCoverage: ensurePressCoverageState(),
       researchPortfolio: ensureResearchPortfolioState(),
       grievances: db.grievances ?? [],
       feedbackSections: sortByOrder(db.feedbackSections ?? DEFAULT_FEEDBACK_SECTIONS),
@@ -1971,6 +1986,16 @@ async function startServer() {
     return {
       config: db.tenders.config,
       items: sortByOrder(db.tenders.items ?? []),
+    };
+  }
+
+  function ensurePressCoverageState(): PressCoverageData {
+    if (!db.pressCoverage) {
+      db.pressCoverage = createSeedPressCoverageData();
+    }
+    return {
+      config: { ...DEFAULT_PRESS_COVERAGE_PORTAL_CONFIG, ...(db.pressCoverage.config || {}) },
+      items: sortByOrder(db.pressCoverage.items ?? []),
     };
   }
 
@@ -8205,6 +8230,259 @@ async function startServer() {
   });
 
   // ============================================================================
+  // NEWSPAPER CUTOUTS & MEDIA COVERAGE ADMIN CRUD (WITH RBAC & APPROVAL QUEUE)
+  // ============================================================================
+  app.put('/api/admin/press-coverage/config', requireAdmin('press_cutouts'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const pc = ensurePressCoverageState();
+    const b = req.body as Partial<PressCoverageData['config']>;
+    pc.config = {
+      ...pc.config,
+      ...(b.heroBadge !== undefined ? { heroBadge: String(b.heroBadge).trim() } : {}),
+      ...(b.heroTitle !== undefined ? { heroTitle: String(b.heroTitle).trim() } : {}),
+      ...(b.heroSubtitle !== undefined ? { heroSubtitle: String(b.heroSubtitle).trim() } : {}),
+      ...(b.coordinatorName !== undefined ? { coordinatorName: String(b.coordinatorName).trim() } : {}),
+      ...(b.coordinatorTitle !== undefined ? { coordinatorTitle: String(b.coordinatorTitle).trim() } : {}),
+      ...(b.coordinatorEmail !== undefined ? { coordinatorEmail: String(b.coordinatorEmail).trim() } : {}),
+      ...(b.coordinatorPhone !== undefined ? { coordinatorPhone: String(b.coordinatorPhone).trim() } : {}),
+      ...(b.officeAddress !== undefined ? { officeAddress: String(b.officeAddress).trim() } : {}),
+      ...(b.submissionGuidelines !== undefined ? { submissionGuidelines: String(b.submissionGuidelines).trim() } : {}),
+      ...(Array.isArray(b.customFieldPresets)
+        ? { customFieldPresets: b.customFieldPresets.map((s) => String(s).trim()).filter(Boolean) }
+        : {}),
+    };
+    db.pressCoverage = pc;
+    addAudit(actor, 'UPDATE_PRESS_COVERAGE_CONFIG', 'Press Coverage Portal', pc.config.heroTitle);
+    saveDatabase();
+    res.json(pc.config);
+  });
+
+  app.post('/api/admin/press-coverage/items', requireAdmin('press_cutouts'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const pc = ensurePressCoverageState();
+    const b = req.body as Partial<NewspaperCutoutItem>;
+    if (!b.title?.trim() || !b.publicationName?.trim() || !b.publicationDate?.trim()) {
+      res.status(400).json({ error: 'Headline title, newspaper/publication name, and publication date are required.' });
+      return;
+    }
+
+    const rawCutoutUrl = String(b.cutoutUrl || '').trim();
+    const rawThumbUrl = String(b.thumbnailUrl || '').trim();
+    const rawArticleUrl = String(b.externalArticleUrl || '').trim();
+    if (!rawCutoutUrl) {
+      res.status(400).json({ error: 'Please upload a newspaper cutout file or provide a valid download link.' });
+      return;
+    }
+
+    const cutoutCheck = validateExternalDocumentUrl(rawCutoutUrl);
+    if (!cutoutCheck.valid || !cutoutCheck.normalizedUrl) {
+      res.status(400).json({ error: cutoutCheck.reason || 'Invalid newspaper cutout URL.' });
+      return;
+    }
+
+    let cleanThumb = '';
+    if (rawThumbUrl) {
+      const thumbCheck = validateExternalDocumentUrl(rawThumbUrl);
+      if (!thumbCheck.valid || !thumbCheck.normalizedUrl) {
+        res.status(400).json({ error: thumbCheck.reason || 'Invalid cutout thumbnail URL.' });
+        return;
+      }
+      cleanThumb = thumbCheck.normalizedUrl;
+    } else if (/\.(jpg|jpeg|png|webp)(\?.*)?$/i.test(cutoutCheck.normalizedUrl)) {
+      cleanThumb = cutoutCheck.normalizedUrl;
+    }
+
+    let cleanArticleUrl = '';
+    if (rawArticleUrl) {
+      const artCheck = validateExternalDocumentUrl(rawArticleUrl);
+      if (!artCheck.valid || !artCheck.normalizedUrl) {
+        res.status(400).json({ error: artCheck.reason || 'Invalid external article link.' });
+        return;
+      }
+      cleanArticleUrl = artCheck.normalizedUrl;
+    }
+
+    const sourceType: 'upload' | 'external' =
+      b.cutoutSourceType === 'external' || /^https?:\/\//i.test(cutoutCheck.normalizedUrl)
+        ? 'external'
+        : 'upload';
+
+    const direct = canPublishDirectly(actor.role);
+    const nextId = Math.max(0, ...pc.items.map((x) => x.id)) + 1;
+    const cleanCustomFields: NewspaperCutoutCustomField[] = Array.isArray(b.customFields)
+      ? b.customFields
+          .filter((cf) => cf && String(cf.label || '').trim())
+          .map((cf) => ({ label: String(cf.label).trim(), value: String(cf.value || '').trim() }))
+      : [];
+
+    const item: NewspaperCutoutItem = {
+      id: nextId,
+      title: b.title.trim(),
+      publicationName: b.publicationName.trim(),
+      editionOrLocation: String(b.editionOrLocation || '').trim(),
+      publicationDate: b.publicationDate.trim(),
+      category: String(b.category || 'Academic Excellence').trim(),
+      description: String(b.description || '').trim(),
+      thumbnailUrl: cleanThumb,
+      cutoutSourceType: sourceType,
+      cutoutUrl: cutoutCheck.normalizedUrl,
+      cutoutFileName: b.cutoutFileName ? String(b.cutoutFileName).trim() : '',
+      externalArticleUrl: cleanArticleUrl,
+      pageOrColumn: b.pageOrColumn ? String(b.pageOrColumn).trim() : '',
+      journalistOrByline: b.journalistOrByline ? String(b.journalistOrByline).trim() : '',
+      customFields: cleanCustomFields,
+      isPinned: Boolean(b.isPinned),
+      isFeatured: Boolean(b.isFeatured),
+      isPublished: direct ? b.isPublished !== false : false,
+      isShareable: b.isShareable !== undefined ? Boolean(b.isShareable) : true,
+      moderationStatus: direct ? 'published' : 'pending_approval',
+      submittedBy: actor.email,
+      sortOrder: Number(b.sortOrder ?? pc.items.length + 1),
+    };
+
+    pc.items.push(item);
+    db.pressCoverage = pc;
+    if (!direct) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'pressCoverage',
+        entityId: item.id,
+        actionType: 'create',
+        entityTitle: `${item.publicationName}: ${item.title}`,
+        currentSnapshot: null,
+        proposedPayload: { ...item, isPublished: b.isPublished !== false, moderationStatus: 'published' },
+      });
+      addAudit(actor, 'QUEUE_CREATE_PRESS_CUTOUT', 'Press Coverage', item.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item,
+        message: `Newspaper cutout "${item.title}" submitted for Super Admin approval.`,
+      });
+      return;
+    }
+    addAudit(actor, 'CREATE_PRESS_CUTOUT', 'Press Coverage', `${item.publicationName}: ${item.title}`);
+    saveDatabase();
+    res.status(201).json(item);
+  });
+
+  app.put('/api/admin/press-coverage/items/reorder', requireAdmin('press_cutouts'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const pc = ensurePressCoverageState();
+    const { orderedIds } = req.body as { orderedIds?: number[] };
+    if (!Array.isArray(orderedIds)) {
+      res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
+    }
+    pc.items = applyReorderIds(pc.items, orderedIds);
+    db.pressCoverage = pc;
+    addAudit(actor, 'REORDER_PRESS_CUTOUTS', 'Press Coverage', `${orderedIds.length} cutouts`);
+    saveDatabase();
+    res.json({ ok: true, items: pc.items });
+  });
+
+  app.put('/api/admin/press-coverage/items/:id', requireAdmin('press_cutouts'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const pc = ensurePressCoverageState();
+    const item = pc.items.find((x) => x.id === Number(req.params.id));
+    if (!item) {
+      res.status(404).json({ error: 'Newspaper cutout not found.' });
+      return;
+    }
+    const { id: _id, ...rawRest } = req.body as Partial<NewspaperCutoutItem>;
+    const rest: Partial<NewspaperCutoutItem> = { ...rawRest };
+    if (rest.cutoutUrl !== undefined && String(rest.cutoutUrl).trim()) {
+      const cutoutCheck = validateExternalDocumentUrl(String(rest.cutoutUrl));
+      if (!cutoutCheck.valid || !cutoutCheck.normalizedUrl) {
+        res.status(400).json({ error: cutoutCheck.reason || 'Invalid newspaper cutout URL.' });
+        return;
+      }
+      rest.cutoutUrl = cutoutCheck.normalizedUrl;
+    }
+    if (rest.thumbnailUrl !== undefined && String(rest.thumbnailUrl).trim()) {
+      const thumbCheck = validateExternalDocumentUrl(String(rest.thumbnailUrl));
+      if (!thumbCheck.valid || !thumbCheck.normalizedUrl) {
+        res.status(400).json({ error: thumbCheck.reason || 'Invalid cutout thumbnail URL.' });
+        return;
+      }
+      rest.thumbnailUrl = thumbCheck.normalizedUrl;
+    }
+    if (rest.externalArticleUrl !== undefined && String(rest.externalArticleUrl).trim()) {
+      const artCheck = validateExternalDocumentUrl(String(rest.externalArticleUrl));
+      if (!artCheck.valid || !artCheck.normalizedUrl) {
+        res.status(400).json({ error: artCheck.reason || 'Invalid external article link.' });
+        return;
+      }
+      rest.externalArticleUrl = artCheck.normalizedUrl;
+    }
+
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(item) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'pressCoverage',
+        entityId: item.id,
+        actionType: 'update',
+        entityTitle: `${String(rest.publicationName || item.publicationName)}: ${String(rest.title || item.title)}`,
+        currentSnapshot: snap,
+        proposedPayload: { ...snap, ...rest, moderationStatus: 'published' },
+      });
+      addAudit(actor, 'QUEUE_UPDATE_PRESS_CUTOUT', 'Press Coverage', item.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item,
+        message: `Updates to "${item.title}" queued for Super Admin approval.`,
+      });
+      return;
+    }
+    Object.assign(item, rest, { moderationStatus: 'published' });
+    db.pressCoverage = pc;
+    addAudit(actor, 'UPDATE_PRESS_CUTOUT', 'Press Coverage', `${item.publicationName}: ${item.title}`);
+    saveDatabase();
+    res.json(item);
+  });
+
+  app.delete('/api/admin/press-coverage/items/:id', requireAdmin('press_cutouts'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const pc = ensurePressCoverageState();
+    const idx = pc.items.findIndex((x) => x.id === Number(req.params.id));
+    if (idx === -1) {
+      res.status(404).json({ error: 'Newspaper cutout not found.' });
+      return;
+    }
+    const target = pc.items[idx];
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(target) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'pressCoverage',
+        entityId: target.id,
+        actionType: 'delete',
+        entityTitle: `${target.publicationName}: ${target.title}`,
+        currentSnapshot: snap,
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_PRESS_CUTOUT', 'Press Coverage', target.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: target,
+        message: `Deletion of "${target.title}" queued for Super Admin approval.`,
+      });
+      return;
+    }
+    const [removed] = pc.items.splice(idx, 1);
+    db.pressCoverage = pc;
+    addAudit(actor, 'DELETE_PRESS_CUTOUT', 'Press Coverage', removed.title);
+    saveDatabase();
+    res.json({ ok: true });
+  });
+
+  // ============================================================================
   // SUPER ADMIN CONTENT APPROVAL & MODERATION WORKFLOW API
   // ============================================================================
   function getModeratedCollectionTarget(entityTable: string): {
@@ -8302,6 +8580,11 @@ async function startServer() {
         const tn = ensureTendersState();
         db.tenders = tn;
         return { list: tn.items, statusField: 'moderationStatus' };
+      }
+      case 'pressCoverage': {
+        const pc = ensurePressCoverageState();
+        db.pressCoverage = pc;
+        return { list: pc.items, statusField: 'moderationStatus' };
       }
       case 'home_components':
         db.settings.customHomeComponents = db.settings.customHomeComponents ?? [];

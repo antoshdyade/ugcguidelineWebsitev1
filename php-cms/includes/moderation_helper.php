@@ -247,6 +247,20 @@ function cmsModerationTableConfig(): array
                 'sort_order', 'moderation_status',
             ],
         ],
+        'press_cutouts' => [
+            'label'      => 'Newspaper Cutout & Media',
+            'status_col' => 'moderation_status',
+            'pub_col'    => 'is_published',
+            'share_col'  => 'is_shareable',
+            'title_cols' => ['publication_name', 'title'],
+            'allowed_cols' => [
+                'title', 'publication_name', 'edition_or_location', 'publication_date', 'category',
+                'description', 'thumbnail_url', 'cutout_source_type', 'cutout_url', 'cutout_file_name',
+                'external_article_url', 'page_or_column', 'journalist_or_byline', 'custom_fields_json',
+                'is_pinned', 'is_featured', 'is_published', 'is_shareable', 'moderation_status',
+                'submitted_by', 'sort_order',
+            ],
+        ],
     ];
 }
 

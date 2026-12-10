@@ -24,12 +24,16 @@ import type {
   GrievanceTicket,
   HeaderConfig,
   HeaderPortalMenuItem,
+  HeroSlide,
   HitCounterStats,
+  NewspaperCutoutItem,
   PendingContentRevision,
   PlacementsData,
   PlacementNotice,
   PlacementStory,
   PlacementYearStat,
+  PressCoverageData,
+  PressCoveragePortalConfig,
   ResearchPatentItem,
   ResearchPortfolioData,
   ResearchProjectItem,
@@ -55,7 +59,7 @@ import {
 } from './securityAndSeoLogic';
 import { normalizeLanguages } from './translatorLogic';
 
-export const CURRENT_SCHEMA_VERSION = 15;
+export const CURRENT_SCHEMA_VERSION = 16;
 
 export const CONTRIBUTOR_ROLE_PRESETS = [
   'Creator',
@@ -85,6 +89,7 @@ export const DEFAULT_FOOTER_CONFIG: FooterConfig = {
   bottomBarLinks: [
     { label: 'Campus Facilities', url: '/facilities' },
     { label: 'Tenders & Notices', url: '/tenders' },
+    { label: 'Press & Newspaper Cutouts', url: '/press-coverage' },
     { label: 'Sports & Gymkhana', url: '/sports' },
     { label: 'Conferences & Events', url: '/conferences' },
     { label: 'Training & Placements', url: '/placements' },
@@ -371,6 +376,43 @@ export const DEFAULT_TENDER_PORTAL_CONFIG: TenderPortalConfig = {
   customFieldPresets: ['Technical Specifications', 'Delivery Period', 'Warranty / DLP', 'Bid Validity', 'Payment Terms'],
 };
 
+export const PRESS_CUTOUT_CATEGORY_PRESETS = [
+  'Academic Excellence',
+  'Placements & Campus Drives',
+  'Research & Patents',
+  'Accreditation & Rankings',
+  'Student Achievements',
+  'Institutional Events',
+  'Sports & Cultural',
+  'Community Outreach & NSS',
+] as const;
+
+export const PRESS_PUBLICATION_PRESETS = [
+  'Sakal',
+  'Lokmat',
+  'Times of India',
+  'Indian Express',
+  'Maharashtra Times',
+  'Pudhari',
+  'Divya Marathi',
+  'Sanchar Daily',
+] as const;
+
+export const DEFAULT_PRESS_COVERAGE_PORTAL_CONFIG: PressCoveragePortalConfig = {
+  heroBadge: 'Media & Public Relations Cell · Newspaper Clippings Archive',
+  heroTitle: 'Press Releases & Newspaper Cutouts',
+  heroSubtitle:
+    'Verified regional and national print media coverage featuring academic milestones, campus placement drives, funded research patents, student awards, and institutional recognitions.',
+  coordinatorName: 'Prof. S. S. Kulkarni',
+  coordinatorTitle: 'Public Relations Officer (PRO) & Media Coordinator',
+  coordinatorEmail: 'pro@coe.sveri.ac.in',
+  coordinatorPhone: '+91-02186-216063',
+  officeAddress: 'Public Relations & Media Documentation Desk, Administrative Wing, Pandharpur - 413304',
+  submissionGuidelines:
+    'Assigned media coordinators may upload scanned newspaper cutouts (JPG/PNG/PDF) with a clear preview thumbnail or attach a verified Google Drive / download link. Submissions by non-Super Admin users remain queued until approved by the Super Admin.',
+  customFieldPresets: ['Circulation Edition', 'Headline Language', 'Event Tie-in', 'Archive Box / Ref'],
+};
+
 export const DEFAULT_PORTAL_MENU_ITEMS: HeaderPortalMenuItem[] = [
   { id: 1, label: 'Conferences', url: '/conferences', menuLocation: 'main', sortOrder: 1 },
   { id: 8, label: 'Facilities', url: '/facilities', menuLocation: 'main', sortOrder: 2 },
@@ -378,10 +420,11 @@ export const DEFAULT_PORTAL_MENU_ITEMS: HeaderPortalMenuItem[] = [
   { id: 3, label: 'Grievance & Anti-Ragging', url: '/grievance', menuLocation: 'main', sortOrder: 4 },
   { id: 4, label: 'Alumni', url: '/alumni', menuLocation: 'main', sortOrder: 5 },
   { id: 10, label: 'Tenders & Notices', url: '/tenders', menuLocation: 'more', sortOrder: 6 },
-  { id: 5, label: 'Gallery', url: '/gallery', menuLocation: 'more', sortOrder: 7 },
-  { id: 6, label: 'Contact Us', url: '/contact', menuLocation: 'more', sortOrder: 8 },
-  { id: 7, label: 'Quick Links & Disclosures', url: '/quick-links', menuLocation: 'more', sortOrder: 9 },
-  { id: 9, label: 'Complaint & Feedback', url: '/feedback', menuLocation: 'more', sortOrder: 10 },
+  { id: 11, label: 'Newspaper Cutouts & Media', url: '/press-coverage', menuLocation: 'more', sortOrder: 7 },
+  { id: 5, label: 'Gallery', url: '/gallery', menuLocation: 'more', sortOrder: 8 },
+  { id: 6, label: 'Contact Us', url: '/contact', menuLocation: 'more', sortOrder: 9 },
+  { id: 7, label: 'Quick Links & Disclosures', url: '/quick-links', menuLocation: 'more', sortOrder: 10 },
+  { id: 9, label: 'Complaint & Feedback', url: '/feedback', menuLocation: 'more', sortOrder: 11 },
 ];
 
 export const FEEDBACK_SUBMISSION_TYPE_PRESETS = [
@@ -1513,6 +1556,25 @@ export function migrateDatabaseInPlace(
         }
       : ((upgraded = true), structuredClone(seed.tenders || { config: DEFAULT_TENDER_PORTAL_CONFIG, items: [] }));
 
+  const mergedPressCoverage: PressCoverageData =
+    existing.pressCoverage && Array.isArray(existing.pressCoverage.items)
+      ? {
+          config: {
+            ...DEFAULT_PRESS_COVERAGE_PORTAL_CONFIG,
+            ...(seed.pressCoverage?.config || {}),
+            ...(existing.pressCoverage.config || {}),
+          },
+          items: existing.pressCoverage.items.map((item) => ({
+            ...item,
+            cutoutSourceType: item.cutoutSourceType === 'external' ? 'external' : 'upload',
+            isShareable: item.isShareable ?? true,
+            moderationStatus: item.moderationStatus || 'published',
+            customFields: Array.isArray(item.customFields) ? item.customFields : [],
+          })),
+        }
+      : ((upgraded = true),
+        structuredClone(seed.pressCoverage || { config: DEFAULT_PRESS_COVERAGE_PORTAL_CONFIG, items: [] }));
+
   const mergedResearchPortfolio: ResearchPortfolioData =
     existing.researchPortfolio && Array.isArray(existing.researchPortfolio.projects)
       ? {
@@ -1794,6 +1856,7 @@ export function migrateDatabaseInPlace(
     sports: mergedSports,
     facilities: mergedFacilities,
     tenders: mergedTenders,
+    pressCoverage: mergedPressCoverage,
     researchPortfolio: mergedResearchPortfolio,
     grievances,
     feedbackSections,
@@ -2117,5 +2180,45 @@ export function buildRevisionDiffRows(
       after,
       changed: rev.actionType !== 'update' || before !== after,
     };
+  });
+}
+
+export function filterPressCutouts(
+  items: NewspaperCutoutItem[] | undefined,
+  category = 'All',
+  publication = 'All',
+  query = '',
+  sortBy: 'latest' | 'order' | 'publication' = 'latest',
+): NewspaperCutoutItem[] {
+  const catNorm = category.trim().toLowerCase();
+  const pubNorm = publication.trim().toLowerCase();
+  const qNorm = query.trim().toLowerCase();
+  const filtered = [...(items || [])].filter((item) => {
+    if (catNorm && catNorm !== 'all' && (item.category || '').trim().toLowerCase() !== catNorm) {
+      return false;
+    }
+    if (pubNorm && pubNorm !== 'all' && (item.publicationName || '').trim().toLowerCase() !== pubNorm) {
+      return false;
+    }
+    if (qNorm) {
+      const cfText = (item.customFields || []).map((f) => `${f.label} ${f.value}`).join(' ');
+      const hay = `${item.title} ${item.publicationName} ${item.editionOrLocation} ${item.publicationDate} ${item.category} ${item.description} ${item.journalistOrByline || ''} ${cfText}`.toLowerCase();
+      if (!hay.includes(qNorm)) return false;
+    }
+    return true;
+  });
+
+  return filtered.sort((a, b) => {
+    const pinDiff = Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned));
+    if (pinDiff !== 0) return pinDiff;
+    if (sortBy === 'publication') {
+      const pCmp = (a.publicationName || '').localeCompare(b.publicationName || '');
+      if (pCmp !== 0) return pCmp;
+    }
+    if (sortBy === 'latest') {
+      const dCmp = (b.publicationDate || '').localeCompare(a.publicationDate || '');
+      if (dCmp !== 0) return dCmp;
+    }
+    return (a.sortOrder ?? 999) - (b.sortOrder ?? 999);
   });
 }

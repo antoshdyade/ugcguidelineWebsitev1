@@ -69,7 +69,12 @@ export function validateExternalDocumentUrl(
   ) {
     return { valid: false, reason: 'Unsafe URL scheme is blocked for security.' };
   }
-  if (trimmed.startsWith('/uploads/') || trimmed.startsWith('/assets/')) {
+  if (
+    !trimmed.includes('..') &&
+    (trimmed.startsWith('/uploads/') ||
+      trimmed.startsWith('/assets/') ||
+      trimmed.startsWith('/src/assets/'))
+  ) {
     return { valid: true, normalizedUrl: trimmed };
   }
   if (!/^https?:\/\//i.test(trimmed)) {
@@ -177,6 +182,7 @@ export type AdminResource =
   | 'sports'
   | 'facilities'
   | 'tenders'
+  | 'press_cutouts'
   | 'grievances'
   | 'seo'
   | 'analytics';
@@ -198,6 +204,7 @@ export const ALL_RBAC_MODULE_OPTIONS: RbacModuleOption[] = [
   { id: 'sports', label: 'Student Life — Sports Portal', description: 'Facilities, events, student medals, gallery & notices' },
   { id: 'facilities', label: 'Campus Facilities & Infrastructure', description: 'Infrastructural, IT, student facilities & custom fields' },
   { id: 'tenders', label: 'Tenders & Purchase Notices', description: 'NITs, BOQs, corrigenda, procurement rules & awards' },
+  { id: 'press_cutouts', label: 'Newspaper Cutouts & Media', description: 'Newspaper clippings, thumbnails, external links & approvals' },
   { id: 'grievances', label: 'Grievance & Anti-Ragging Helpdesk', description: 'Review tickets & post resolution responses' },
   { id: 'alumni', label: 'Alumni Network, Jobs & Forum', description: 'Profiles, jobs, achievers, discussions & pledges' },
   { id: 'gallery', label: 'Picture Gallery', description: 'Campus photo albums & event pictures' },
@@ -277,6 +284,7 @@ export function canUserAccessResource(
     case 'sports':
     case 'facilities':
     case 'tenders':
+    case 'press_cutouts':
     case 'grievances':
       return role === 'content_editor' || role === 'iqac_officer';
     case 'pages':
@@ -494,7 +502,7 @@ export function searchCmsContent(
   query: string,
   db: Pick<
     CmsDatabase,
-    'pages' | 'departments' | 'documents' | 'events' | 'conferences' | 'sports' | 'facilities' | 'tenders' | 'researchPortfolio'
+    'pages' | 'departments' | 'documents' | 'events' | 'conferences' | 'sports' | 'facilities' | 'tenders' | 'pressCoverage' | 'researchPortfolio'
   > & { settings?: CmsDatabase['settings'] },
 ): SearchResultItem[] {
   const q = query.trim().toLowerCase();
@@ -773,6 +781,31 @@ export function searchCmsContent(
         subtitle: `${td.category} · Due ${td.submissionDeadline} · ${td.lifecycleStatus}`,
         url: `/tenders?ref=${encodeURIComponent(td.referenceNumber)}`,
         meta: `${td.procurementMode} · ${td.departmentName}`,
+      });
+    }
+  }
+
+  for (const pc of db.pressCoverage?.items || []) {
+    if (pc.isPublished === false || !isRecordPublished(pc, 'moderationStatus')) continue;
+    const cfMatch = (pc.customFields || []).some(
+      (f: { label: string; value: string }) => f.label.toLowerCase().includes(q) || f.value.toLowerCase().includes(q),
+    );
+    if (
+      pc.title.toLowerCase().includes(q) ||
+      pc.publicationName.toLowerCase().includes(q) ||
+      pc.editionOrLocation.toLowerCase().includes(q) ||
+      pc.category.toLowerCase().includes(q) ||
+      pc.description.toLowerCase().includes(q) ||
+      (pc.journalistOrByline || '').toLowerCase().includes(q) ||
+      cfMatch
+    ) {
+      results.push({
+        id: `press-${pc.id}`,
+        type: 'press',
+        title: pc.title,
+        subtitle: `${pc.publicationName} · ${pc.publicationDate} · ${pc.category}`,
+        url: `/press-coverage?id=${encodeURIComponent(String(pc.id))}`,
+        meta: `${pc.editionOrLocation || 'Press Cutout'}`,
       });
     }
   }
