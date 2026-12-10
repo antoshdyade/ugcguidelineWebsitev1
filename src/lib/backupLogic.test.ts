@@ -87,3 +87,19 @@ test('computeNextRunIso computes hourly, daily, and weekly future timestamps', (
   assert.equal(computeNextRunIso('daily', base), '2026-11-14T00:00:00.000Z');
   assert.equal(computeNextRunIso('weekly', base), '2026-11-20T00:00:00.000Z');
 });
+
+test('extractSnapshotData captures all extended CMS collections without dropping keys', () => {
+  const db = createSeedDatabase();
+  const snap = extractSnapshotData(db);
+  for (const key of [
+    'researchPortfolio',
+    'feedbackSections',
+    'feedbackEntries',
+    'emailPushConfig',
+    'emailDispatchLogs',
+    'pendingContentRevisions',
+  ] as const) {
+    assert.ok(Object.prototype.hasOwnProperty.call(snap, key), `missing key: ${key}`);
+  }
+});
+

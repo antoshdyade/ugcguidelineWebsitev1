@@ -30,11 +30,23 @@ DirectoryIndex index.php index.html
   </IfModule>
 </FilesMatch>
 
+<FilesMatch "^(migration-manifest|migration-data|database-backup)\.json$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
 <IfModule mod_rewrite.c>
   RewriteEngine On
 
-  # Block direct web access to internal config, includes, and SQL backups
+  # Block direct web access to internal config, includes, backups, and root migration snapshots/archives
   RewriteRule ^(config|includes|backups)/ - [F,L]
+  RewriteRule ^(database-dump\.sql|database\.sql|migration-manifest\.json|migration-data\.json|database-backup\.json|DEPLOY_MIGRATION\.md)$ - [F,L,NC]
+  RewriteRule ^[^/]+\.zip$ - [F,L,NC]
 
   # SEO Sitemap & Robots endpoints
   RewriteRule ^sitemap\.xml$ sitemap.php [L,QSA]

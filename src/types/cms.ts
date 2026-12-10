@@ -612,9 +612,11 @@ export interface BackupRecord {
   entityCounts: Record<string, number>;
   changedKeys?: string[];
   remoteStatus?: string;
-  archiveType?: 'json' | 'site-zip';
+  archiveType?: 'json' | 'site-zip' | 'sql';
   mediaCount?: number;
   codeCount?: number;
+  hasSqlDump?: boolean;
+  targetDomainUrl?: string;
 }
 
 export interface BackupPackage {
@@ -625,7 +627,7 @@ export interface BackupPackage {
   baseBackupId?: string | null;
   sha256?: string;
   data: Partial<Omit<CmsDatabase, 'backups' | 'backupSchedule'>>;
-  uploadManifest?: { filename: string; sizeBytes: number; mtimeMs: number }[];
+  uploadManifest?: { filename: string; sizeBytes: number; mtimeMs: number; sha256?: string }[];
 }
 
 export interface SiteMigrationManifest {
@@ -635,8 +637,12 @@ export interface SiteMigrationManifest {
   createdBy: string;
   sourceOrigin: string;
   sourceBaseUrl: string;
+  targetDomainUrl?: string;
+  hasSqlDump?: boolean;
+  sqlDumpFile?: string;
   databaseSummary: Record<string, number>;
   mediaFiles: string[];
+  mediaChecksums?: Record<string, string>;
   codeFilesCount: number;
   sha256: string;
 }

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Archive,
   Clock,
+  Database,
   Download,
   FileUp,
   FolderArchive,
@@ -27,6 +28,7 @@ interface BackupRestorePanelProps {
   shortCode?: string;
   adminFetch: <T = unknown>(url: string, method?: string, body?: unknown) => Promise<T>;
   sessionToken: string | null;
+  csrfToken?: string;
   notify: (type: 'ok' | 'err', text: string) => void;
   onRestored: () => Promise<void>;
 }
@@ -35,6 +37,7 @@ export function BackupRestorePanel({
   shortCode,
   adminFetch,
   sessionToken,
+  csrfToken,
   notify,
   onRestored,
 }: BackupRestorePanelProps) {
@@ -48,16 +51,18 @@ export function BackupRestorePanel({
   const [createDest, setCreateDest] = useState<BackupDestination>('local');
   const [createNotes, setCreateNotes] = useState('');
 
-  // Selective Complete Website Export checkboxes
+  // Selective Complete Website Export checkboxes & target domain migration options
   const [exportData, setExportData] = useState<boolean>(true);
   const [exportMedia, setExportMedia] = useState<boolean>(true);
   const [exportCode, setExportCode] = useState<boolean>(true);
+  const [targetDomainUrl, setTargetDomainUrl] = useState<string>('');
+  const [portableRelativeUrls, setPortableRelativeUrls] = useState<boolean>(true);
 
   // Import & Restore state (.json OR full-site .zip)
   const [restoreFileName, setRestoreFileName] = useState('');
   const [restoreKind, setRestoreKind] = useState<'json' | 'zip' | null>(null);
   const [restorePayload, setRestorePayload] = useState<unknown>(null);
-  const [restoreZipBase64, setRestoreZipBase64] = useState<string>('');
+  const [restoreZipFile, setRestoreZipFile] = useState<File | null>(null);
   const [oldDomainUrl, setOldDomainUrl] = useState<string>('');
   const [newDomainUrl, setNewDomainUrl] = useState<string>(() =>
     typeof window !== 'undefined' ? window.location.origin : '',
@@ -70,6 +75,10 @@ export function BackupRestorePanel({
     mediaCount?: number;
     codeFilesCount?: number;
     sourceOrigin?: string;
+    targetDomainUrl?: string;
+    hasSqlDump?: boolean;
+    sqlDumpFile?: string | null;
+    sqlDumpSizeBytes?: number;
   } | null>(null);
   const [confirmRestoreServerId, setConfirmRestoreServerId] = useState<string | null>(null);
 
@@ -125,64 +134,92 @@ export function BackupRestorePanel({
     }
   };
 
+  const uploadRawZip = async <T = unknown>(url: string, file: File): Promise<T> => {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/zip',
+    };
+    if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`;
+    if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+    const resp = await fetch(url, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: file,
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error((data as { error?: string }).error || 'ZIP upload failed');
+    }
+    return data as T;
+  };
+
   const resetRestoreSelection = () => {
     setRestoreKind(null);
     setRestorePayload(null);
-    setRestoreZipBase64('');
+    setRestoreZipFile(null);
     setRestorePreview(null);
     setRestoreFileName('');
   };
 
-  const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setRestoreFileName(file.name);
 
-    const isZip = file.name.toLowerCase().endsWith('.zip') || file.type === 'application/zip' || file.type === 'application/x-zip-compressed';
-    const reader = new FileReader();
+    const isZip =
+      file.name.toLowerCase().endsWith('.zip') ||
+      file.type === 'application/zip' ||
+      file.type === 'application/x-zip-compressed';
 
     if (isZip) {
-      reader.onload = async () => {
-        const b64 = String(reader.result || '');
-        setBusyAction(true);
-        try {
-          const preview = await adminFetch<{
-            sourceOrigin: string;
-            createdAt: string;
-            databaseSummary: Record<string, number>;
-            mediaCount: number;
-            codeFilesCount: number;
-          }>('/api/admin/backups/inspect-site', 'POST', { base64Zip: b64 });
+      setBusyAction(true);
+      try {
+        const preview = await uploadRawZip<{
+          sourceOrigin: string;
+          targetDomainUrl?: string;
+          createdAt: string;
+          databaseSummary: Record<string, number>;
+          mediaCount: number;
+          codeFilesCount: number;
+          hasSqlDump?: boolean;
+          sqlDumpFile?: string | null;
+          sqlDumpSizeBytes?: number;
+        }>('/api/admin/backups/inspect-site', file);
 
-          setRestoreKind('zip');
-          setRestoreZipBase64(b64);
-          setRestorePayload(null);
-          setOldDomainUrl(preview.sourceOrigin || '');
-          setNewDomainUrl(typeof window !== 'undefined' ? window.location.origin : '');
-          setRestorePreview({
-            mode: 'complete-site-zip',
-            createdAt: preview.createdAt || new Date().toISOString(),
-            counts: preview.databaseSummary || {},
-            mediaCount: preview.mediaCount,
-            codeFilesCount: preview.codeFilesCount,
-            sourceOrigin: preview.sourceOrigin,
-          });
-          notify(
-            'ok',
-            `Verified Site Migration ZIP (${preview.mediaCount} photos/media, ${preview.codeFilesCount} code files). Ready to migrate!`,
-          );
-        } catch (err) {
-          resetRestoreSelection();
-          notify('err', (err as Error).message);
-        } finally {
-          setBusyAction(false);
-        }
-      };
-      reader.readAsDataURL(file);
+        setRestoreKind('zip');
+        setRestoreZipFile(file);
+        setRestorePayload(null);
+        setOldDomainUrl(preview.sourceOrigin || '');
+        setNewDomainUrl(typeof window !== 'undefined' ? window.location.origin : '');
+        setRestorePreview({
+          mode: 'complete-site-zip',
+          createdAt: preview.createdAt || new Date().toISOString(),
+          counts: preview.databaseSummary || {},
+          mediaCount: preview.mediaCount,
+          codeFilesCount: preview.codeFilesCount,
+          sourceOrigin: preview.sourceOrigin,
+          targetDomainUrl: preview.targetDomainUrl,
+          hasSqlDump: preview.hasSqlDump,
+          sqlDumpFile: preview.sqlDumpFile,
+          sqlDumpSizeBytes: preview.sqlDumpSizeBytes,
+        });
+        notify(
+          'ok',
+          `Verified Site Migration ZIP (${preview.mediaCount} uploaded files/media, ${preview.codeFilesCount} code files${
+            preview.hasSqlDump ? ', database-dump.sql included' : ''
+          }). Ready to migrate!`,
+        );
+      } catch (err) {
+        resetRestoreSelection();
+        notify('err', (err as Error).message);
+      } finally {
+        setBusyAction(false);
+      }
       return;
     }
 
+    const reader = new FileReader();
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result || ''));
@@ -193,7 +230,7 @@ export function BackupRestorePanel({
           return;
         }
         setRestoreKind('json');
-        setRestoreZipBase64('');
+        setRestoreZipFile(null);
         setRestorePayload(parsed);
         setRestorePreview({
           mode: check.pkg.mode,
@@ -212,24 +249,23 @@ export function BackupRestorePanel({
   const handleRestoreUploaded = async () => {
     setBusyAction(true);
     try {
-      if (restoreKind === 'zip' && restoreZipBase64) {
-        const res = await adminFetch<{
+      if (restoreKind === 'zip' && restoreZipFile) {
+        const params = new URLSearchParams();
+        if (oldDomainUrl.trim()) params.set('oldDomainUrl', oldDomainUrl.trim());
+        if (newDomainUrl.trim()) params.set('newDomainUrl', newDomainUrl.trim());
+        params.set('restoreMedia', restoreMediaFiles ? 'true' : 'false');
+        const res = await uploadRawZip<{
           restoredMediaCount: number;
           safetyFilename: string;
           rewrittenFrom: string | null;
           rewrittenTo: string | null;
-        }>('/api/admin/backups/import-site', 'POST', {
-          base64Zip: restoreZipBase64,
-          oldDomainUrl,
-          newDomainUrl,
-          restoreMedia: restoreMediaFiles,
-        });
+        }>(`/api/admin/backups/import-site?${params.toString()}`, restoreZipFile);
         resetRestoreSelection();
         await loadBackups();
         await onRestored();
         notify(
           'ok',
-          `Full site migrated! Restored DB + ${res.restoredMediaCount} media/photos${
+          `Full site migrated! Restored DB + ${res.restoredMediaCount} uploaded files/media${
             res.rewrittenFrom && res.rewrittenTo ? ` (${res.rewrittenFrom} -> ${res.rewrittenTo})` : ''
           }. Safety snapshot: ${res.safetyFilename}.`,
         );
@@ -251,12 +287,34 @@ export function BackupRestorePanel({
     }
   };
 
+  const handleDownloadLiveSql = async () => {
+    const trimmedTarget = targetDomainUrl.trim();
+    if (trimmedTarget && !/^https?:\/\/.+/i.test(trimmedTarget)) {
+      notify('err', 'Target production domain URL must start with http:// or https://');
+      return;
+    }
+    const params = new URLSearchParams();
+    if (trimmedTarget) params.set('targetDomain', trimmedTarget);
+    params.set('portable', portableRelativeUrls ? '1' : '0');
+    const brandSlug =
+      (shortCode || 'svcoer').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'svcoer';
+    await downloadAuthenticatedFile(
+      `/api/admin/backups/export-sql?${params.toString()}`,
+      `${brandSlug}-database-${new Date().toISOString().slice(0, 10)}.sql`,
+    );
+  };
+
   const handleCreateCompleteSiteZip = async (
     destination: BackupDestination = 'local',
     downloadToLocal = true,
   ) => {
     if (!exportData && !exportMedia && !exportCode) {
-      notify('err', 'Select at least one export component (Data + Hashed Credentials, Images/Media, or Source Code).');
+      notify('err', 'Select at least one export component (Data + SQL, Images/Uploads, or Source Code).');
+      return;
+    }
+    const trimmedTarget = targetDomainUrl.trim();
+    if (trimmedTarget && !/^https?:\/\/.+/i.test(trimmedTarget)) {
+      notify('err', 'Target production domain URL must start with http:// or https://');
       return;
     }
     setBusyAction(true);
@@ -264,6 +322,8 @@ export function BackupRestorePanel({
       const origin = typeof window !== 'undefined' ? window.location.origin : '';
       const res = await adminFetch<{ record: BackupRecord }>('/api/admin/backups/export-site', 'POST', {
         sourceBaseUrl: origin,
+        targetDomainUrl: trimmedTarget || undefined,
+        portableRelativeUrls,
         includeData: exportData,
         includeMedia: exportMedia,
         includeCode: exportCode,
@@ -272,9 +332,9 @@ export function BackupRestorePanel({
       await loadBackups();
       notify(
         'ok',
-        `Migration ZIP packaged: ${res.record.filename} (${res.record.mediaCount ?? 0} media, ${res.record.codeCount ?? 0} code files)${
-          res.record.remoteStatus ? ` · ${res.record.remoteStatus}` : ''
-        }`,
+        `Migration ZIP packaged: ${res.record.filename} (${res.record.mediaCount ?? 0} uploads/media, ${res.record.codeCount ?? 0} code files${
+          res.record.hasSqlDump ? ', database-dump.sql included' : ''
+        })${res.record.remoteStatus ? ` · ${res.record.remoteStatus}` : ''}`,
       );
       if (downloadToLocal) {
         await downloadAuthenticatedFile(`/api/admin/backups/${res.record.id}/download`, res.record.filename);
@@ -286,18 +346,35 @@ export function BackupRestorePanel({
     }
   };
 
-  const handleRestoreServerBackup = async (backupId: string) => {
+  const handleRestoreServerBackup = async (bk: BackupRecord) => {
     setBusyAction(true);
     try {
-      const res = await adminFetch<{ restoredMode: string; safetyFilename: string }>(
-        '/api/admin/backups/restore',
-        'POST',
-        { backupId },
-      );
-      setConfirmRestoreServerId(null);
-      await loadBackups();
-      await onRestored();
-      notify('ok', `Restored server snapshot (${res.restoredMode}). Pre-restore safety snapshot: ${res.safetyFilename}.`);
+      if (bk.archiveType === 'site-zip') {
+        const res = await adminFetch<{
+          restoredMediaCount: number;
+          safetyFilename: string;
+        }>('/api/admin/backups/import-site', 'POST', {
+          backupId: bk.id,
+          restoreMedia: true,
+        });
+        setConfirmRestoreServerId(null);
+        await loadBackups();
+        await onRestored();
+        notify(
+          'ok',
+          `Restored site migration ZIP (${res.restoredMediaCount} media/uploads). Pre-restore safety snapshot: ${res.safetyFilename}.`,
+        );
+      } else {
+        const res = await adminFetch<{ restoredMode: string; safetyFilename: string }>(
+          '/api/admin/backups/restore',
+          'POST',
+          { backupId: bk.id },
+        );
+        setConfirmRestoreServerId(null);
+        await loadBackups();
+        await onRestored();
+        notify('ok', `Restored server snapshot (${res.restoredMode}). Pre-restore safety snapshot: ${res.safetyFilename}.`);
+      }
     } catch (err) {
       notify('err', (err as Error).message);
     } finally {
@@ -312,10 +389,10 @@ export function BackupRestorePanel({
         <div className="space-y-1">
           <h2 className="text-base font-bold flex items-center gap-2 text-stone-900 dark:text-white">
             <FolderArchive className="w-4 h-4 text-amber-600" />
-            <span>Complete Website Export &amp; Migration Package (.zip)</span>
+            <span>Complete Website Export &amp; Migration Package (.zip + Live .sql)</span>
           </h2>
           <p className="text-xs text-stone-600 dark:text-slate-300 max-w-4xl">
-            Export website structured data, <strong>hashed Staff &amp; Alumni login credentials</strong>, all uploaded images/photographs &amp; PDFs, and optionally the full application codebase into a portable <code>.zip</code> archive. Database secrets (<code>.env</code> / <code>config.local.php</code>) are excluded.
+            Export everything for zero-change deployment from a temporary staging domain/subdomain to your main production domain: full <strong><code>database-dump.sql</code></strong> (complete MySQL <code>CREATE TABLE</code> schema + live data), lossless <code>database-backup.json</code>, <strong>hashed Staff &amp; Alumni credentials</strong>, all uploaded documents/images/links (preserving nested folders), complete source code, and <code>DEPLOY_MIGRATION.md</code>. Private server secrets (<code>.env</code> / <code>config.local.php</code>) are excluded.
           </p>
         </div>
 
@@ -328,9 +405,9 @@ export function BackupRestorePanel({
               className="mt-0.5 shrink-0"
             />
             <span>
-              <strong className="block text-stone-900 dark:text-white">Data &amp; Hashed Credentials</strong>
+              <strong className="block text-stone-900 dark:text-white">Live .sql Dump + JSON &amp; Credentials</strong>
               <span className="text-[11px] text-stone-500 dark:text-slate-400">
-                All pages, departments, alumni &amp; hashed passwords
+                Full MySQL schema + all pages, links, alumni &amp; hashed logins
               </span>
             </span>
           </label>
@@ -342,9 +419,9 @@ export function BackupRestorePanel({
               className="mt-0.5 shrink-0"
             />
             <span>
-              <strong className="block text-stone-900 dark:text-white">Images &amp; Uploaded Files</strong>
+              <strong className="block text-stone-900 dark:text-white">All Uploaded Files &amp; Images</strong>
               <span className="text-[11px] text-stone-500 dark:text-slate-400">
-                Faculty photos, logos, gallery &amp; PDFs ({uploadsCount} uploads)
+                Documents, PDFs, photos, logos &amp; subfolders ({uploadsCount} uploads)
               </span>
             </span>
           </label>
@@ -358,7 +435,43 @@ export function BackupRestorePanel({
             <span>
               <strong className="block text-stone-900 dark:text-white">Full Website Source Code</strong>
               <span className="text-[11px] text-stone-500 dark:text-slate-400">
-                React + Express + PHP/Webmin application files
+                React + Express + PHP/MySQL deployment files
+              </span>
+            </span>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 p-3 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-white dark:bg-slate-900 text-xs">
+          <div>
+            <label className="block font-semibold text-stone-800 dark:text-slate-100 mb-1 flex items-center gap-1.5">
+              <Globe className="w-3.5 h-3.5 text-amber-600" />
+              <span>Target Production Domain URL</span>
+              <span className="font-normal text-stone-500">(Optional)</span>
+            </label>
+            <input
+              type="url"
+              value={targetDomainUrl}
+              onChange={(e) => setTargetDomainUrl(e.target.value)}
+              placeholder="https://www.your-main-domain.ac.in"
+              className="w-full px-3 py-1.5 text-xs rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+            />
+            <p className="text-[11px] text-stone-500 dark:text-slate-400 mt-1">
+              Pre-rewrites any hardcoded temporary-domain URLs and canonical SEO base inside the exported package.
+            </p>
+          </div>
+          <label className="flex items-start gap-2 pt-1 lg:pt-6 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={portableRelativeUrls}
+              onChange={(e) => setPortableRelativeUrls(e.target.checked)}
+              className="mt-0.5 shrink-0"
+            />
+            <span>
+              <strong className="block text-stone-800 dark:text-slate-100">
+                Keep self-hosted upload/image URLs portable (relative)
+              </strong>
+              <span className="text-[11px] text-stone-500 dark:text-slate-400">
+                Ensures documents &amp; images load on any domain or subdomain with zero edits. External links (e.g. Google Drive) are never changed.
               </span>
             </span>
           </label>
@@ -373,7 +486,16 @@ export function BackupRestorePanel({
             style={{ backgroundColor: 'var(--primary-color)' }}
           >
             <Download className="w-3.5 h-3.5" />
-            <span>{busyAction ? 'Packaging ZIP...' : 'Download to Local Computer (.zip)'}</span>
+            <span>{busyAction ? 'Packaging ZIP...' : 'Download Complete Package (.zip)'}</span>
+          </button>
+          <button
+            type="button"
+            disabled={busyAction}
+            onClick={handleDownloadLiveSql}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold border border-sky-300 dark:border-sky-700 text-sky-900 dark:text-sky-200 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/40 disabled:opacity-50"
+          >
+            <Database className="w-3.5 h-3.5" />
+            <span>Download Live .sql Backup</span>
           </button>
           <button
             type="button"
@@ -550,10 +672,24 @@ export function BackupRestorePanel({
 
               {restoreKind === 'zip' && (
                 <div className="space-y-2.5 text-xs border-t border-amber-200 dark:border-amber-800/60 pt-2.5">
-                  <div className="flex flex-wrap gap-3 font-semibold text-stone-700 dark:text-slate-200">
-                    <span>Photos &amp; Media: {restorePreview.mediaCount ?? 0} files</span>
+                  <div className="flex flex-wrap items-center gap-3 font-semibold text-stone-700 dark:text-slate-200">
+                    <span>Uploads &amp; Media: {restorePreview.mediaCount ?? 0} files</span>
                     <span>Bundled Code Files: {restorePreview.codeFilesCount ?? 0} files</span>
+                    {restorePreview.hasSqlDump && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300 text-[11px] font-bold">
+                        <Database className="w-3 h-3" />
+                        <span>
+                          SQL Dump Included ({restorePreview.sqlDumpFile || 'database-dump.sql'}
+                          {restorePreview.sqlDumpSizeBytes ? `, ${formatBytes(restorePreview.sqlDumpSizeBytes)}` : ''})
+                        </span>
+                      </span>
+                    )}
                   </div>
+                  {restorePreview.targetDomainUrl && (
+                    <p className="text-[11px] text-sky-800 dark:text-sky-300">
+                      Pre-configured for target domain: <code>{restorePreview.targetDomainUrl}</code>
+                    </p>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
                       <label className="block text-[11px] font-semibold mb-0.5 flex items-center gap-1">
@@ -888,6 +1024,11 @@ export function BackupRestorePanel({
                     >
                       {bk.archiveType === 'site-zip' ? 'ZIP SITE' : bk.mode}
                     </span>
+                    {bk.hasSqlDump && (
+                      <span className="px-1.5 py-0.5 rounded font-bold uppercase text-[10px] bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
+                        SQL
+                      </span>
+                    )}
                     <span className="font-semibold text-sm text-stone-900 dark:text-white truncate">
                       {bk.filename}
                     </span>
@@ -898,6 +1039,7 @@ export function BackupRestorePanel({
                   </div>
                   <p className="text-stone-500 dark:text-slate-400">
                     {bk.createdAt.slice(0, 19).replace('T', ' ')} · By {bk.createdBy}
+                    {bk.targetDomainUrl ? ` · Target: ${bk.targetDomainUrl}` : ''}
                     {bk.notes ? ` · ${bk.notes}` : ''}
                     {bk.changedKeys && bk.changedKeys.length > 0 ? ` · Changed: ${bk.changedKeys.join(', ')}` : ''}
                   </p>
@@ -969,34 +1111,32 @@ export function BackupRestorePanel({
                   >
                     Push Drive/Hook
                   </button>
-                  {bk.archiveType !== 'site-zip' && (
-                    confirmRestoreServerId === bk.id ? (
-                      <span className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          disabled={busyAction}
-                          onClick={() => handleRestoreServerBackup(bk.id)}
-                          className="px-2.5 py-1 rounded bg-rose-700 text-white font-semibold"
-                        >
-                          Confirm Restore
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmRestoreServerId(null)}
-                          className="px-2 py-1 rounded border border-stone-300 dark:border-slate-700"
-                        >
-                          Cancel
-                        </button>
-                      </span>
-                    ) : (
+                  {confirmRestoreServerId === bk.id ? (
+                    <span className="inline-flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => setConfirmRestoreServerId(bk.id)}
-                        className="px-2.5 py-1 rounded border border-amber-400 text-amber-800 dark:text-amber-300 font-semibold hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                        disabled={busyAction}
+                        onClick={() => handleRestoreServerBackup(bk)}
+                        className="px-2.5 py-1 rounded bg-rose-700 text-white font-semibold"
                       >
-                        Restore
+                        Confirm Restore
                       </button>
-                    )
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRestoreServerId(null)}
+                        className="px-2 py-1 rounded border border-stone-300 dark:border-slate-700"
+                      >
+                        Cancel
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRestoreServerId(bk.id)}
+                      className="px-2.5 py-1 rounded border border-amber-400 text-amber-800 dark:text-amber-300 font-semibold hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                    >
+                      Restore
+                    </button>
                   )}
                   <button
                     type="button"

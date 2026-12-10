@@ -13,14 +13,20 @@ $restorePreview = null;
 
 ensureBackupsStorage();
 
-// Authenticated local download (.json or .zip)
+// Authenticated local download (.json, .zip, or .sql)
 if (isset($_GET['download']) && $_GET['download'] !== '') {
     $file = basename((string)$_GET['download']);
-    $full = dirname(__DIR__) . '/backups/' . $file;
-    if (preg_match('/^svcoer-[a-z0-9-]+\.(json|zip)$/i', $file, $m) === 1 && is_file($full)) {
+    $backupsBase = realpath(dirname(__DIR__) . '/backups');
+    $full = $backupsBase ? realpath($backupsBase . DIRECTORY_SEPARATOR . $file) : false;
+    $inBackups = $backupsBase && $full && str_starts_with(str_replace('\\', '/', $full), rtrim(str_replace('\\', '/', $backupsBase), '/') . '/');
+    if ($inBackups && preg_match('/^svcoer-[a-z0-9-]+\.(json|zip|sql)$/i', $file, $m) === 1 && is_file($full)) {
         $ext = strtolower($m[1]);
-        header('Content-Type: ' . ($ext === 'zip' ? 'application/zip' : 'application/json; charset=utf-8'));
+        $mime = $ext === 'zip'
+            ? 'application/zip'
+            : ($ext === 'sql' ? 'application/sql; charset=utf-8' : 'application/json; charset=utf-8');
+        header('Content-Type: ' . $mime);
         header('Content-Disposition: attachment; filename="' . $file . '"');
+        header('X-Content-Type-Options: nosniff');
         header('Content-Length: ' . filesize($full));
         readfile($full);
         exit;
@@ -36,28 +42,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrfToken($_POST['csrf_token'] ?? null);
     $action = $_POST['action'] ?? '';
 
-    if ($action === 'export_full_site') {
+    if ($action === 'export_sql') {
         $sourceOrigin = trim((string)($_POST['source_origin'] ?? $currentTargetBase));
+        $targetDomainRaw = trim((string)($_POST['target_domain_url'] ?? ''));
+        $portableRel = isset($_POST['portable_relative_urls']);
+        if ($targetDomainRaw !== '' && !isValidHttpOriginUrl($targetDomainRaw)) {
+            $err = 'Target Production Domain URL must start with http:// or https:// (e.g., https://www.college.ac.in).';
+        } else {
+            $sqlDump = buildMigrationSqlDump($pdo, null, $sourceOrigin, $targetDomainRaw, $portableRel);
+            $sqlName = 'svcoer-database-' . gmdate('Ymd-His') . '.sql';
+            logAudit($pdo, $user, 'EXPORT_LIVE_SQL', 'SiteMigration', $sqlName . ($targetDomainRaw !== '' ? (' -> ' . $targetDomainRaw) : ''));
+            header('Content-Type: application/sql; charset=utf-8');
+            header('Content-Disposition: attachment; filename="' . $sqlName . '"');
+            header('X-Content-Type-Options: nosniff');
+            header('Content-Length: ' . strlen($sqlDump));
+            echo $sqlDump;
+            exit;
+        }
+    } elseif ($action === 'export_full_site') {
+        $sourceOrigin = trim((string)($_POST['source_origin'] ?? $currentTargetBase));
+        $targetDomainRaw = trim((string)($_POST['target_domain_url'] ?? ''));
+        $portableRel = isset($_POST['portable_relative_urls']);
         $includeData = isset($_POST['include_data']);
         $includeMedia = isset($_POST['include_media']);
         $includeCode = isset($_POST['include_code']);
         $exportDest = (string)($_POST['export_destination'] ?? 'local');
-        if (!$includeData && !$includeMedia && !$includeCode) {
-            $err = 'Please select at least one export component (Data + Credentials, Media/Photos, or Source Code).';
+        if ($targetDomainRaw !== '' && !isValidHttpOriginUrl($targetDomainRaw)) {
+            $err = 'Target Production Domain URL must start with http:// or https:// (e.g., https://www.college.ac.in).';
+        } elseif (!$includeData && !$includeMedia && !$includeCode) {
+            $err = 'Please select at least one export component (Data + SQL, Media/Uploads, or Source Code).';
         } else {
-            $rec = createFullSiteMigrationZip($pdo, $user['email'], $sourceOrigin, $includeData, $includeMedia, $includeCode, $exportDest);
+            $rec = createFullSiteMigrationZip(
+                $pdo,
+                $user['email'],
+                $sourceOrigin,
+                $includeData,
+                $includeMedia,
+                $includeCode,
+                $exportDest,
+                $targetDomainRaw,
+                $portableRel
+            );
             logAudit($pdo, $user, 'EXPORT_SITE_MIGRATION_ZIP', 'SiteMigration', $rec['fileName'] . ' -> ' . $exportDest);
             if ($exportDest === 'download') {
                 $fullZip = dirname(__DIR__) . '/backups/' . basename($rec['fileName']);
                 if (is_file($fullZip)) {
                     header('Content-Type: application/zip');
                     header('Content-Disposition: attachment; filename="' . basename($rec['fileName']) . '"');
+                    header('X-Content-Type-Options: nosniff');
                     header('Content-Length: ' . filesize($fullZip));
                     readfile($fullZip);
                     exit;
                 }
             }
-            $msg = 'Website Migration Archive created: ' . $rec['fileName'] . ' (' . $rec['transferStatus'] . ').';
+            $msg = 'Complete Website Migration Archive created: ' . $rec['fileName'] . ' (' . $rec['transferStatus'] . ').';
         }
     } elseif ($action === 'push_remote' && !empty($_POST['file_name'])) {
         $target = basename((string)$_POST['file_name']);
@@ -134,7 +172,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'preview_restore') {
         if (!empty($_FILES['backup_file']['tmp_name'])) {
             $origName = (string)($_FILES['backup_file']['name'] ?? '');
-            $isZip = str_ends_with(strtolower($origName), '.zip');
+            $lowerOrig = strtolower($origName);
+            $isZip = str_ends_with($lowerOrig, '.zip');
+            $isSql = str_ends_with($lowerOrig, '.sql');
             if ($isZip) {
                 $pendingName = 'pending-restore-' . bin2hex(random_bytes(6)) . '.zip';
                 $destPath = dirname(__DIR__) . '/backups/' . $pendingName;
@@ -147,13 +187,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'pendingFile' => $pendingName,
                             'validation'  => $val,
                         ];
-                        $msg = 'Site Migration .zip validated (' . (int)$val['mediaCount'] . ' photos/media, ' . (int)$val['codeCount'] . ' code files). Review domain rewrite settings and confirm.';
+                        $sqlNote = !empty($val['hasSqlDump']) ? ', database-dump.sql included' : '';
+                        $msg = 'Site Migration .zip validated (' . (int)$val['mediaCount'] . ' uploaded files/media, ' . (int)$val['codeCount'] . ' code files' . $sqlNote . '). Review domain rewrite settings and confirm.';
                     } else {
                         @unlink($destPath);
                         $err = $val['error'];
                     }
                 } else {
                     $err = 'Could not stage uploaded .zip package.';
+                }
+            } elseif ($isSql) {
+                $rawSql = (string)@file_get_contents($_FILES['backup_file']['tmp_name']);
+                $val = inspectSqlDumpContent($rawSql);
+                if ($val['valid']) {
+                    $pendingName = 'pending-restore-' . bin2hex(random_bytes(6)) . '.sql';
+                    file_put_contents(dirname(__DIR__) . '/backups/' . $pendingName, $rawSql);
+                    $restorePreview = [
+                        'type'        => 'sql',
+                        'fileName'    => $origName,
+                        'pendingFile' => $pendingName,
+                        'validation'  => $val,
+                    ];
+                    $msg = 'MySQL .sql dump validated (' . (int)$val['createTableCount'] . ' table schemas, ' . (int)$val['statementCount'] . ' statements). Review domain rewrite settings and confirm.';
+                } else {
+                    $err = $val['error'];
                 }
             } else {
                 $raw = (string)@file_get_contents($_FILES['backup_file']['tmp_name']);
@@ -174,7 +231,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         } else {
-            $err = 'Please select a valid .zip migration package or .json backup archive.';
+            $err = 'Please select a valid .zip migration package, .sql database dump, or .json backup archive.';
         }
     } elseif ($action === 'confirm_restore') {
         $pending = !empty($_POST['pending_file']) ? basename((string)$_POST['pending_file']) : '';
@@ -191,9 +248,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($targetPath === '') {
             $err = 'Restore source archive could not be located.';
         } else {
-            $isZipTarget = str_ends_with(strtolower($targetPath), '.zip');
-            if ($isZipTarget) {
+            $lowerTarget = strtolower($targetPath);
+            if (str_ends_with($lowerTarget, '.zip')) {
                 $res = restoreFromSiteMigrationZip($pdo, $targetPath, $user['email'], $oldDomainUrl, $newDomainUrl, $restoreMedia);
+            } elseif (str_ends_with($lowerTarget, '.sql')) {
+                $rawSql = (string)file_get_contents($targetPath);
+                $res = restoreFromSqlDump($pdo, $rawSql, $user['email'], $oldDomainUrl, $newDomainUrl, true);
             } else {
                 $decoded = json_decode((string)file_get_contents($targetPath), true);
                 if (!is_array($decoded)) {
@@ -202,6 +262,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($oldDomainUrl !== '' && $newDomainUrl !== '') {
                         $decoded['data'] = rewriteDomainUrlsRecursive($decoded['data'] ?? [], $oldDomainUrl, $newDomainUrl);
                     }
+                    if (isValidHttpOriginUrl($newDomainUrl) && isset($decoded['data']['cms_kv_store']) && is_array($decoded['data']['cms_kv_store'])) {
+                        $decoded['data']['cms_kv_store'] = updateSeoCanonicalInKvRows($decoded['data']['cms_kv_store'], $newDomainUrl);
+                    }
                     $res = restoreFromBackupPackage($pdo, $decoded, $user['email']);
                 }
             }
@@ -209,9 +272,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 @unlink(dirname(__DIR__) . '/backups/' . $pending);
             }
             if (!empty($res['ok'])) {
-                $mediaNote = isset($res['restoredMediaCount']) ? ' and restored ' . (int)$res['restoredMediaCount'] . ' uploaded photos/media files' : '';
+                $mediaNote = isset($res['restoredMediaCount']) ? ' and restored ' . (int)$res['restoredMediaCount'] . ' uploaded files/media' : '';
+                $stmtNote = isset($res['statementsExecuted']) ? ' (' . (int)$res['statementsExecuted'] . ' SQL statements)' : '';
                 logAudit($pdo, $user, 'RESTORE_BACKUP', 'Database', 'Safety snapshot: ' . $res['safetyBackup']);
-                $msg = 'Website restored cleanly across ' . count($res['restoredTables']) . ' tables' . $mediaNote . '! Pre-restore safety snapshot saved: ' . $res['safetyBackup'];
+                $msg = 'Website restored cleanly across ' . count($res['restoredTables']) . ' tables' . $stmtNote . $mediaNote . '! Pre-restore safety snapshot saved: ' . $res['safetyBackup'];
             } else {
                 $err = $res['error'] ?? 'Restore failed.';
             }
@@ -234,20 +298,31 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
       <input type="hidden" name="action" value="export_full_site">
       <input type="hidden" name="source_origin" value="<?= e($currentTargetBase) ?>">
       <div>
-        <small style="text-transform:uppercase;letter-spacing:0.08em;font-weight:700;color:#1D4ED8;display:block;font-size:0.72rem;">Cross-Domain Site Migration &amp; Selective Archive Export</small>
-        <h2 style="margin:0.2rem 0 0.35rem;color:#0F294A;">Export Website Archive (.zip — Data + Credentials + Photos/Media + Code)</h2>
+        <small style="text-transform:uppercase;letter-spacing:0.08em;font-weight:700;color:#1D4ED8;display:block;font-size:0.72rem;">Zero-Change Staging &rarr; Production Site Migration</small>
+        <h2 style="margin:0.2rem 0 0.35rem;color:#0F294A;">Complete Website Export &amp; Migration Package (.zip + Live .sql)</h2>
         <p style="margin:0;font-size:0.84rem;color:#334155;">
-          Choose which parts to include (hashed staff &amp; alumni credentials are preserved securely across migrations; secrets like <code>config.local.php</code> are excluded) and choose local download, server disk, or remote disk destination.
+          Packages the entire flat-root website ready to extract directly onto any domain or subdomain: full <code>database-dump.sql</code> (complete <code>CREATE TABLE</code> schema + live data), lossless <code>migration-data.json</code>, all uploaded documents/images/nested folders, complete source code, hashed accounts, and <code>DEPLOY_MIGRATION.md</code>. Private server credentials (<code>config.local.php</code>, <code>.env*</code>) are excluded.
         </p>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:1.1rem;font-size:0.84rem;font-weight:600;color:#0F294A;">
-        <label><input type="checkbox" name="include_data" checked> Database Snapshot &amp; Hashed Credentials (JSON + SQL)</label>
-        <label><input type="checkbox" name="include_media" checked> Uploaded Images, Photographs &amp; Files</label>
-        <label><input type="checkbox" name="include_code" checked> Complete Website Source Code</label>
+        <label><input type="checkbox" name="include_data" checked> Live MySQL Dump (<code>database-dump.sql</code>) &amp; JSON Snapshot</label>
+        <label><input type="checkbox" name="include_media" checked> All Uploaded Documents, Images &amp; Subfolders</label>
+        <label><input type="checkbox" name="include_code" checked> Complete Website Source Code (Flat Root)</label>
+      </div>
+      <div class="grid-2" style="gap:0.75rem;align-items:end;background:#FFFFFF;border:1px solid #DBEAFE;border-radius:8px;padding:0.75rem;">
+        <label style="font-size:0.82rem;font-weight:600;color:#0F294A;">
+          Target Production Domain URL <span style="font-weight:400;color:#64748B;">(Optional — pre-rewrites any hardcoded links)</span>
+          <input type="url" name="target_domain_url" placeholder="https://www.your-main-domain.ac.in" style="width:100%;padding:0.45rem;margin-top:0.25rem;">
+        </label>
+        <label style="font-size:0.82rem;color:#334155;padding-bottom:0.35rem;">
+          <input type="checkbox" name="portable_relative_urls" checked>
+          <strong>Keep self-hosted upload/image URLs portable (relative)</strong> — works on any domain or subdomain with zero changes (external links like Google Drive are never touched).
+        </label>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:0.55rem;">
-        <button type="submit" name="export_destination" value="download" class="btn-primary">Download to Local Computer (.zip)</button>
-        <button type="submit" name="export_destination" value="local" class="btn-secondary">Save Archive to Server Disk</button>
+        <button type="submit" name="export_destination" value="download" class="btn-primary">Download Complete Package (.zip)</button>
+        <button type="submit" name="action" value="export_sql" class="btn-secondary">Download Live .sql Backup Only</button>
+        <button type="submit" name="export_destination" value="local" class="btn-outline">Save .zip to Server Disk</button>
         <button type="submit" name="export_destination" value="scp" class="btn-outline">Send to Remote Disk (SCP)</button>
         <button type="submit" name="export_destination" value="gdrive_webhook" class="btn-outline">Send to Remote Drive / Webhook</button>
       </div>
@@ -282,14 +357,14 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
     </form>
 
     <div class="card">
-      <h2 style="margin-top:0;">Cross-Domain Migration Import &amp; Restore (.zip / .json)</h2>
+      <h2 style="margin-top:0;">Cross-Domain Migration Import &amp; Restore (.zip / .sql / .json)</h2>
       <p style="font-size:0.85rem;color:var(--text-muted);margin-top:0;">
-        Upload any exported <code>svcoer-site-migration-*.zip</code> or <code>svcoer-*.json</code> archive to restore data, photos, and optionally rewrite URLs from an old domain to this target domain.
+        Upload any exported <code>.zip</code> migration package (including packages exported from staging or preview), standalone <code>.sql</code> database backup, or <code>.json</code> snapshot. Automatically detects the old domain and rewrites hardcoded links cleanly while keeping external links intact.
       </p>
       <form method="post" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
         <input type="hidden" name="action" value="preview_restore">
-        <input type="file" name="backup_file" accept=".zip,.json,application/zip,application/json" required style="display:block;margin-bottom:0.75rem;">
+        <input type="file" name="backup_file" accept=".zip,.sql,.json,application/zip,application/sql,text/plain,application/json" required style="display:block;margin-bottom:0.75rem;">
         <button type="submit" class="btn-secondary">Inspect &amp; Preview Archive</button>
       </form>
 
@@ -299,10 +374,21 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
       ?>
         <div style="margin-top:1rem;padding:0.9rem;border:2px solid var(--secondary-color);border-radius:10px;background:var(--surface-bg);">
           <strong>Ready to Restore: <?= e($restorePreview['fileName']) ?></strong>
+          <?php if (!empty($val['hasSqlDump'])): ?>
+            <span class="badge badge-ok" style="margin-left:6px;">SQL DUMP INCLUDED</span>
+          <?php endif; ?>
           <div style="font-size:0.8rem;color:var(--text-muted);margin:0.35rem 0;">
             Type: <?= strtoupper(e($restorePreview['type'])) ?> · Mode: <?= e($val['mode']) ?> · Created: <?= e($val['createdAt']) ?>
             <?php if ($restorePreview['type'] === 'zip'): ?>
-              <br>Packaged Media/Photos: <strong><?= (int)$val['mediaCount'] ?></strong> · Code Files: <strong><?= (int)$val['codeCount'] ?></strong>
+              <br>Uploaded Media/Documents: <strong><?= (int)$val['mediaCount'] ?></strong> · Code Files: <strong><?= (int)$val['codeCount'] ?></strong>
+              <?php if (!empty($val['restoreSource'])): ?>
+                · Database Source: <strong><?= strtoupper(e((string)$val['restoreSource'])) ?></strong>
+              <?php endif; ?>
+              <?php if (!empty($val['targetDomainUrl'])): ?>
+                <br>Pre-rewritten for: <code><?= e((string)$val['targetDomainUrl']) ?></code>
+              <?php endif; ?>
+            <?php elseif ($restorePreview['type'] === 'sql'): ?>
+              <br>Table Schemas: <strong><?= (int)($val['createTableCount'] ?? 0) ?></strong> · Executable Statements: <strong><?= (int)($val['statementCount'] ?? 0) ?></strong>
             <?php endif; ?>
           </div>
           <div style="font-size:0.78rem;margin-bottom:0.75rem;">
@@ -316,14 +402,14 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
             <input type="hidden" name="pending_file" value="<?= e($restorePreview['pendingFile']) ?>">
             <div class="grid-2" style="gap:0.5rem;">
               <label>Old Domain URL (Rewrite From)
-                <input type="text" name="old_base_url" value="<?= e($defaultOld) ?>" placeholder="https://old-college.edu.in" style="width:100%;">
+                <input type="text" name="old_base_url" value="<?= e($defaultOld) ?>" placeholder="https://temp-staging.domain.com" style="width:100%;">
               </label>
               <label>New Target Domain URL (Rewrite To)
-                <input type="text" name="new_base_url" value="<?= e($currentTargetBase) ?>" placeholder="https://new-college.edu.in" style="width:100%;">
+                <input type="text" name="new_base_url" value="<?= e($currentTargetBase) ?>" placeholder="https://www.college.ac.in" style="width:100%;">
               </label>
             </div>
             <?php if ($restorePreview['type'] === 'zip'): ?>
-              <label style="font-size:0.82rem;"><input type="checkbox" name="restore_media" checked> Extract &amp; restore uploaded photographs &amp; documents safely into <code>uploads/</code> &amp; <code>assets/images/</code></label>
+              <label style="font-size:0.82rem;"><input type="checkbox" name="restore_media" checked> Extract &amp; restore all uploaded documents, photographs &amp; subfolders safely into <code>uploads/</code> &amp; <code>assets/images/</code></label>
             <?php endif; ?>
             <div style="display:flex;gap:0.5rem;">
               <button type="submit" class="btn-primary">Confirm Atomic Migration Restore</button>
@@ -429,6 +515,12 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
               <?php if ($isSiteZip): ?>
                 <span class="badge badge-ok" style="margin-left:4px;">SITE ZIP</span>
               <?php endif; ?>
+              <?php if (!empty($b['hasSqlDump'])): ?>
+                <span class="badge" style="margin-left:4px;background:#DBEAFE;color:#1E40AF;">SQL</span>
+              <?php endif; ?>
+              <?php if (!empty($b['targetDomainUrl'])): ?>
+                <br><small style="color:#1D4ED8;">Target: <code><?= e((string)$b['targetDomainUrl']) ?></code></small>
+              <?php endif; ?>
               <br><small style="color:var(--text-muted);">SHA-256: <code><?= e(substr((string)($b['checksum'] ?? ''), 0, 14)) ?>...</code></small>
             </td>
             <td>
@@ -460,6 +552,9 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
                 <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
                 <input type="hidden" name="action" value="confirm_restore">
                 <input type="hidden" name="existing_backup_file" value="<?= e($b['fileName']) ?>">
+                <?php if ($isSiteZip): ?>
+                  <input type="hidden" name="restore_media" value="1">
+                <?php endif; ?>
                 <button type="submit" class="btn-outline btn-sm">Restore</button>
               </form>
               <form method="post" style="display:inline;" onsubmit="return confirm('Delete this archive?');">

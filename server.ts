@@ -32,10 +32,15 @@ import {
   countDatabaseEntities,
   defaultBackupSchedule,
   extractSnapshotData,
+  makeSelfHostedAssetUrlsRelative,
   rewriteDomainUrlsInValue,
   validateBackupPackage,
   validateSafeRestoreAssetPath,
 } from './src/lib/backupLogic';
+import {
+  buildMigrationDeployReadme,
+  buildMySqlDumpFromCmsDatabase,
+} from './src/lib/sqlDumpGenerator';
 import {
   clampUploadLimitMb,
   getUploadSizeLimitBytes,
@@ -618,11 +623,12 @@ async function startServer() {
         (reqPath.startsWith('/api/alumni/discussions') && hasValidAlumniSession);
       const isBinaryTransferRoute =
         reqPath.includes('upload') ||
+        reqPath.includes('/backups/inspect') ||
         reqPath.includes('/backups/import') ||
         reqPath.includes('/backups/restore');
 
       const bodyInspectStr =
-        !isBinaryTransferRoute && req.body && typeof req.body === 'object'
+        !isBinaryTransferRoute && req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)
           ? JSON.stringify(req.body).slice(0, 24000)
           : '';
 
@@ -4824,20 +4830,30 @@ async function startServer() {
   // ============================================================================
   // BACKUP, INCREMENTAL SNAPSHOT, SCHEDULED AUTO-BACKUP, SCP, WEBHOOK & RESTORE
   // ============================================================================
-  function getUploadInventory(): { filename: string; sizeBytes: number; mtimeMs: number }[] {
-    try {
-      const files = fs.readdirSync(UPLOAD_DIR);
-      return files
-        .map((fn) => {
-          const full = path.join(UPLOAD_DIR, fn);
-          const st = fs.statSync(full);
-          if (!st.isFile()) return null;
-          return { filename: fn, sizeBytes: st.size, mtimeMs: Math.round(st.mtimeMs) };
-        })
-        .filter((x): x is { filename: string; sizeBytes: number; mtimeMs: number } => Boolean(x));
-    } catch {
-      return [];
-    }
+  function getUploadInventory(): { filename: string; sizeBytes: number; mtimeMs: number; sha256: string }[] {
+    const out: { filename: string; sizeBytes: number; mtimeMs: number; sha256: string }[] = [];
+    if (!fs.existsSync(UPLOAD_DIR)) return out;
+    const walk = (absDir: string, relPrefix: string) => {
+      try {
+        const entries = fs.readdirSync(absDir, { withFileTypes: true });
+        for (const entry of entries) {
+          if (entry.name.startsWith('.')) continue;
+          const nextRel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+          const full = path.join(absDir, entry.name);
+          if (entry.isDirectory()) {
+            walk(full, nextRel);
+          } else if (entry.isFile()) {
+            const st = fs.statSync(full);
+            const sha256 = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex');
+            out.push({ filename: nextRel, sizeBytes: st.size, mtimeMs: Math.round(st.mtimeMs), sha256 });
+          }
+        }
+      } catch {
+        // Ignore transient unreadable entries
+      }
+    };
+    walk(UPLOAD_DIR, '');
+    return out;
   }
 
   function loadBackupFilePackage(filename: string): BackupPackage | null {
@@ -5089,6 +5105,37 @@ async function startServer() {
     res.send(finalJson);
   });
 
+  app.get('/api/admin/backups/export-sql', requireAdmin('settings'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const createdAt = new Date().toISOString();
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000').split(',')[0].trim();
+    const sourceBaseUrl = `${proto}://${host}`;
+    const targetDomainUrl = String(req.query.targetDomain || '').trim().replace(/\/+$/, '');
+    const portableRelativeUploads = req.query.portable !== '0';
+
+    const sqlDump = buildMySqlDumpFromCmsDatabase(db, {
+      sourceBaseUrl,
+      targetDomainUrl: targetDomainUrl || undefined,
+      portableRelativeUploads,
+      generatedAt: createdAt,
+      createdBy: actor.email,
+    });
+    const brandSlug =
+      (db.settings?.shortCode || 'svcoer')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'svcoer';
+    addAudit(actor, 'EXPORT_SQL_DUMP', 'Backup', `Downloaded live .sql backup${targetDomainUrl ? ` (target: ${targetDomainUrl})` : ''}`);
+    saveDatabase();
+    res.setHeader('Content-Type', 'application/sql; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${brandSlug}-database-${createdAt.slice(0, 10)}.sql"`,
+    );
+    res.send(sqlDump);
+  });
+
   app.get('/api/admin/backups/:id/download', requireAdmin('settings'), (req, res) => {
     const record = (db.backups ?? []).find((b) => b.id === req.params.id);
     if (!record) {
@@ -5096,15 +5143,22 @@ async function startServer() {
       return;
     }
     const safeName = path.basename(record.filename);
-    const full = path.join(BACKUP_DIR, safeName);
-    if (!fs.existsSync(full)) {
+    const resolvedBase = path.resolve(BACKUP_DIR);
+    const full = path.resolve(resolvedBase, safeName);
+    if (!full.startsWith(resolvedBase + path.sep) || !fs.existsSync(full)) {
       res.status(404).json({ error: 'Backup file no longer exists on disk.' });
       return;
     }
-    const isZip = safeName.toLowerCase().endsWith('.zip') || record.archiveType === 'site-zip';
+    const lowerName = safeName.toLowerCase();
+    const isZip = lowerName.endsWith('.zip') || record.archiveType === 'site-zip';
+    const isSql = lowerName.endsWith('.sql') || record.archiveType === 'sql';
     res.setHeader(
       'Content-Type',
-      isZip ? 'application/zip' : 'application/json; charset=utf-8',
+      isZip
+        ? 'application/zip'
+        : isSql
+          ? 'application/sql; charset=utf-8'
+          : 'application/json; charset=utf-8',
     );
     res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
     res.sendFile(full);
@@ -8436,6 +8490,43 @@ async function startServer() {
     return out;
   }
 
+  const rawZipUploadMiddleware = express.raw({
+    type: ['application/zip', 'application/x-zip-compressed', 'application/octet-stream'],
+    limit: '350mb',
+  });
+
+  function extractZipBufferFromRequest(req: express.Request): Buffer | null {
+    if (Buffer.isBuffer(req.body) && req.body.length > 0) {
+      return req.body;
+    }
+    const bodyObj = req.body as { base64Zip?: string; backupId?: string } | undefined;
+    if (bodyObj?.backupId) {
+      const targetRec = (db.backups ?? []).find((b) => b.id === bodyObj.backupId);
+      if (!targetRec) return null;
+      const resolvedBase = path.resolve(BACKUP_DIR);
+      const full = path.resolve(resolvedBase, path.basename(targetRec.filename));
+      if (!full.startsWith(resolvedBase + path.sep) || !fs.existsSync(full)) return null;
+      return fs.readFileSync(full);
+    }
+    if (bodyObj?.base64Zip) {
+      const cleanB64 = bodyObj.base64Zip.includes(',') ? bodyObj.base64Zip.split(',')[1] : bodyObj.base64Zip;
+      return Buffer.from(cleanB64, 'base64');
+    }
+    return null;
+  }
+
+  function validateOptionalDomainUrl(raw: unknown): string {
+    const trimmed = String(raw ?? '').trim().replace(/\/+$/, '');
+    if (!trimmed) return '';
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+      return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
+    } catch {
+      return '';
+    }
+  }
+
   app.post('/api/admin/backups/export-site', requireAdmin('settings'), async (req, res) => {
     const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
     const rootDir = process.cwd();
@@ -8446,6 +8537,13 @@ async function startServer() {
     const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000').split(',')[0].trim();
     const sourceOrigin = `${proto}://${host}`;
     const sourceBaseUrl = String(req.body?.sourceBaseUrl || sourceOrigin).trim().replace(/\/+$/, '');
+    const rawTargetDomain = String(req.body?.targetDomainUrl || '').trim();
+    const targetDomainUrl = rawTargetDomain ? validateOptionalDomainUrl(rawTargetDomain) : '';
+    if (rawTargetDomain && !targetDomainUrl) {
+      res.status(400).json({ error: 'Target production domain URL must be a valid http:// or https:// URL.' });
+      return;
+    }
+    const portableRelativeUploads = req.body?.portableRelativeUrls !== false;
 
     const includeData = req.body?.includeData !== false;
     const includeMedia = req.body?.includeMedia !== false;
@@ -8455,7 +8553,7 @@ async function startServer() {
       rawDest === 'scp' || rawDest === 'webhook' ? rawDest : 'local';
 
     if (!includeData && !includeMedia && !includeCode) {
-      res.status(400).json({ error: 'Select at least one component (Data/Credentials, Images/Uploads, or Codebase) to package.' });
+      res.status(400).json({ error: 'Select at least one component (Data/SQL/Credentials, Images/Uploads, or Codebase) to package.' });
       return;
     }
 
@@ -8469,7 +8567,9 @@ async function startServer() {
       'php-cms/backups',
       'backups',
       'public/uploads',
+      'public/assets',
       'src/assets/images',
+      'uploads/.sessions',
     ]);
     const excludeFiles = new Set([
       'php-cms/config/config.local.php',
@@ -8477,56 +8577,112 @@ async function startServer() {
     ]);
 
     const entries: ZipInputEntry[] = [];
+    const entryNamesSeen = new Set<string>();
+    const pushUniqueEntry = (name: string, data: Uint8Array) => {
+      if (entryNamesSeen.has(name)) return;
+      entryNamesSeen.add(name);
+      entries.push({ name, data });
+    };
+
     // 1. Source Code Directories & Root Configs (optional)
     if (includeCode) {
       for (const dir of ['src', 'public', 'php-cms']) {
         const prefix = `code/${dir}`;
-        entries.push(...collectFilesForMigrationZip(rootDir, dir, prefix, excludeDirs, excludeFiles));
+        for (const e of collectFilesForMigrationZip(rootDir, dir, prefix, excludeDirs, excludeFiles)) {
+          pushUniqueEntry(e.name, e.data);
+        }
       }
-      for (const rootFile of ['server.ts', 'package.json', 'tsconfig.json', 'vite.config.ts', 'index.html', 'metadata.json', '.env.example']) {
+      for (const rootFile of [
+        'server.ts',
+        'package.json',
+        'package-lock.json',
+        'tsconfig.json',
+        'vite.config.ts',
+        'postcss.config.js',
+        'postcss.config.cjs',
+        'tailwind.config.js',
+        'tailwind.config.ts',
+        'index.html',
+        'metadata.json',
+        '.env.example',
+      ]) {
         const full = path.join(rootDir, rootFile);
         if (fs.existsSync(full) && fs.statSync(full).isFile()) {
-          entries.push({ name: `code/${rootFile}`, data: fs.readFileSync(full) });
+          pushUniqueEntry(`code/${rootFile}`, fs.readFileSync(full));
         }
       }
     }
     const codeFilesCount = entries.length;
 
-    // 2. Uploaded Photos, PDFs & Institutional Media Assets (optional)
+    // 2. Uploaded Photos, Documents, PDFs & Institutional Media Assets (recursive, preserves subfolders!)
     const mediaFiles: string[] = [];
+    const mediaChecksums: Record<string, string> = {};
+    const collectMediaRecursive = (
+      absStartDir: string,
+      archivePrefix: string,
+      alsoSyncIntoPhpUploads = false,
+    ) => {
+      if (!fs.existsSync(absStartDir)) return;
+      const walk = (absDir: string, relPrefix: string) => {
+        for (const item of fs.readdirSync(absDir, { withFileTypes: true })) {
+          if (item.name.startsWith('.')) continue;
+          const nextRel = relPrefix ? `${relPrefix}/${item.name}` : item.name;
+          const full = path.join(absDir, item.name);
+          if (item.isDirectory()) {
+            walk(full, nextRel);
+          } else if (item.isFile()) {
+            const buf = fs.readFileSync(full);
+            const entryName = `${archivePrefix}/${nextRel}`;
+            pushUniqueEntry(entryName, buf);
+            mediaFiles.push(entryName);
+            mediaChecksums[entryName] = crypto.createHash('sha256').update(buf).digest('hex');
+            // Sync live uploads directly into code/php-cms/uploads/ so extracting code/php-cms/ works with zero manual copying
+            if (includeCode && alsoSyncIntoPhpUploads) {
+              pushUniqueEntry(`code/php-cms/uploads/${nextRel}`, buf);
+            }
+          }
+        }
+      };
+      walk(absStartDir, '');
+    };
+
     if (includeMedia) {
-      if (fs.existsSync(UPLOAD_DIR)) {
-        for (const fn of fs.readdirSync(UPLOAD_DIR)) {
-          const full = path.join(UPLOAD_DIR, fn);
-          if (fs.statSync(full).isFile()) {
-            const entryName = `media/uploads/${fn}`;
-            entries.push({ name: entryName, data: fs.readFileSync(full) });
-            mediaFiles.push(entryName);
+      collectMediaRecursive(UPLOAD_DIR, 'media/uploads', true);
+      collectMediaRecursive(path.join(rootDir, 'public', 'assets'), 'media/public-assets', false);
+      // Sync bundled PDFs from public/assets/aistudio into code/php-cms/uploads/ so SQL links resolve cleanly on PHP deploys
+      const aistudioAssetsDir = path.join(rootDir, 'public', 'assets', 'aistudio');
+      if (includeCode && fs.existsSync(aistudioAssetsDir)) {
+        for (const item of fs.readdirSync(aistudioAssetsDir, { withFileTypes: true })) {
+          if (item.isFile() && !item.name.startsWith('.')) {
+            pushUniqueEntry(
+              `code/php-cms/uploads/${item.name}`,
+              fs.readFileSync(path.join(aistudioAssetsDir, item.name)),
+            );
           }
         }
       }
-      const assetsImgDir = path.join(rootDir, 'src', 'assets', 'images');
-      if (fs.existsSync(assetsImgDir)) {
-        for (const fn of fs.readdirSync(assetsImgDir)) {
-          const full = path.join(assetsImgDir, fn);
-          if (fs.statSync(full).isFile()) {
-            const entryName = `media/assets/${fn}`;
-            entries.push({ name: entryName, data: fs.readFileSync(full) });
-            mediaFiles.push(entryName);
-          }
-        }
-      }
+      collectMediaRecursive(path.join(rootDir, 'src', 'assets', 'images'), 'media/assets', false);
     }
 
-    // 3. Structured Database Snapshot JSON (includes hashed user & alumni credentials)
+    // 3. Complete Database Snapshot JSON + Live MySQL/MariaDB .sql Dump (includes hashed credentials)
     let dbSha = crypto.createHash('sha256').update(createdAt).digest('hex');
     let databaseSummary: Record<string, number> = {};
+    let hasSqlDump = false;
     if (includeData) {
-      const snapshotData = extractSnapshotData(db);
+      let snapshotData = structuredClone(extractSnapshotData(db));
+      if (portableRelativeUploads && sourceBaseUrl && !targetDomainUrl) {
+        snapshotData = makeSelfHostedAssetUrlsRelative(snapshotData, sourceBaseUrl);
+      }
+      if (sourceBaseUrl && targetDomainUrl && sourceBaseUrl !== targetDomainUrl) {
+        snapshotData = rewriteDomainUrlsInValue(snapshotData, sourceBaseUrl, targetDomainUrl);
+        if (snapshotData.seo) {
+          snapshotData.seo.canonicalBaseUrl = targetDomainUrl;
+        }
+      }
       databaseSummary = countDatabaseEntities(snapshotData);
       const dbPkg: BackupPackage = {
         format: 'svcoer-cms-backup',
-        version: 1,
+        version: 2,
         mode: 'full',
         createdAt,
         data: snapshotData,
@@ -8536,35 +8692,82 @@ async function startServer() {
       dbSha = crypto.createHash('sha256').update(rawDbJson).digest('hex');
       dbPkg.sha256 = dbSha;
       const finalDbJson = JSON.stringify(dbPkg, null, 2);
-      entries.push({ name: 'database-backup.json', data: Buffer.from(finalDbJson, 'utf-8') });
+      pushUniqueEntry('database-backup.json', Buffer.from(finalDbJson, 'utf-8'));
+
+      // Live portable MySQL/MariaDB .sql backup (full schema DDL + live INSERT INTO rows + KV configs)
+      const sqlDumpStr = buildMySqlDumpFromCmsDatabase(db, {
+        sourceBaseUrl,
+        targetDomainUrl: targetDomainUrl || undefined,
+        portableRelativeUploads,
+        generatedAt: createdAt,
+        createdBy: actor.email,
+      });
+      const sqlBuf = Buffer.from(sqlDumpStr, 'utf-8');
+      pushUniqueEntry('database-dump.sql', sqlBuf);
+      if (includeCode) {
+        pushUniqueEntry('code/php-cms/database-dump.sql', sqlBuf);
+      }
+      hasSqlDump = true;
     }
 
-    // 4. Migration Manifest
+    // 4. Migration Manifest (v2) + Deployment Guide
     const manifest: SiteMigrationManifest & {
-      options?: { includeData: boolean; includeMedia: boolean; includeCode: boolean };
+      options?: {
+        includeData: boolean;
+        includeMedia: boolean;
+        includeCode: boolean;
+        portableRelativeUrls: boolean;
+      };
     } = {
       format: 'svcoer-full-site-migration',
-      version: 1,
+      version: 2,
       createdAt,
       createdBy: actor.email,
       sourceOrigin,
       sourceBaseUrl,
+      targetDomainUrl: targetDomainUrl || undefined,
+      hasSqlDump,
+      sqlDumpFile: hasSqlDump ? 'database-dump.sql' : undefined,
       databaseSummary,
       mediaFiles,
+      mediaChecksums,
       codeFilesCount,
       sha256: dbSha,
-      options: { includeData, includeMedia, includeCode },
+      options: {
+        includeData,
+        includeMedia,
+        includeCode,
+        portableRelativeUrls: portableRelativeUploads,
+      },
     };
-    entries.push({
-      name: 'migration-manifest.json',
-      data: Buffer.from(JSON.stringify(manifest, null, 2), 'utf-8'),
+    const manifestBuf = Buffer.from(JSON.stringify(manifest, null, 2), 'utf-8');
+    pushUniqueEntry('migration-manifest.json', manifestBuf);
+    if (includeCode) {
+      pushUniqueEntry('code/php-cms/migration-manifest.json', manifestBuf);
+    }
+
+    const deployReadme = buildMigrationDeployReadme({
+      shortCode: db.settings?.shortCode || 'SVCOER',
+      createdAt,
+      sourceBaseUrl,
+      targetDomainUrl: targetDomainUrl || undefined,
+      mediaCount: mediaFiles.length,
+      codeFilesCount,
+      hasSqlDump,
+      platform: 'fullstack-node-and-php',
     });
+    pushUniqueEntry('DEPLOY_MIGRATION.md', Buffer.from(deployReadme, 'utf-8'));
 
     const zipBuf = buildZipBuffer(entries);
     const zipSha = crypto.createHash('sha256').update(zipBuf).digest('hex');
     const prefixLabel = includeCode ? 'full-site' : 'data-media';
     const filename = `svcoer-${prefixLabel}-${stamp}.zip`;
-    const filePath = path.join(BACKUP_DIR, filename);
+    const resolvedBackupBase = path.resolve(BACKUP_DIR);
+    const filePath = path.resolve(resolvedBackupBase, path.basename(filename));
+    if (!filePath.startsWith(resolvedBackupBase + path.sep)) {
+      res.status(500).json({ error: 'Invalid backup destination path.' });
+      return;
+    }
     fs.writeFileSync(filePath, zipBuf);
 
     let remoteStatus: string | undefined;
@@ -8589,8 +8792,9 @@ async function startServer() {
 
     const partsSummary = [
       includeCode ? `${codeFilesCount} code files` : null,
-      includeMedia ? `${mediaFiles.length} media/photos` : null,
-      includeData ? 'DB + hashed credentials' : null,
+      includeMedia ? `${mediaFiles.length} uploads/media` : null,
+      includeData ? 'DB (JSON + .sql) + hashed credentials' : null,
+      targetDomainUrl ? `target: ${targetDomainUrl}` : 'portable URLs',
     ]
       .filter(Boolean)
       .join(' + ');
@@ -8610,6 +8814,8 @@ async function startServer() {
       archiveType: 'site-zip',
       mediaCount: mediaFiles.length,
       codeCount: codeFilesCount,
+      hasSqlDump,
+      targetDomainUrl: targetDomainUrl || undefined,
     };
 
     db.backups = [record, ...(db.backups ?? [])];
@@ -8618,157 +8824,225 @@ async function startServer() {
     res.status(201).json({ record, manifest });
   });
 
-  app.post('/api/admin/backups/inspect-site', requireAdmin('settings'), (req, res) => {
-    const { base64Zip } = req.body as { base64Zip?: string };
-    if (!base64Zip) {
-      res.status(400).json({ error: 'Missing ZIP archive payload.' });
-      return;
-    }
-    try {
-      const cleanB64 = base64Zip.includes(',') ? base64Zip.split(',')[1] : base64Zip;
-      const buf = Buffer.from(cleanB64, 'base64');
-      const entries = parseZipBuffer(buf);
-      const manifestEntry = entries.find((e) => e.name === 'migration-manifest.json');
-      const dbEntry = entries.find(
-        (e) => e.name === 'database-backup.json' || e.name === 'migration-data.json',
-      );
-      const manifest = manifestEntry
-        ? (JSON.parse(manifestEntry.data.toString('utf-8')) as Partial<SiteMigrationManifest>)
-        : null;
-      const mediaEntries = entries.filter((e) => validateSafeRestoreAssetPath(e.name).safe);
-      const codeEntries = entries.filter((e) => e.name.startsWith('code/'));
-
-      if (!dbEntry && mediaEntries.length === 0) {
-        res.status(400).json({ error: 'ZIP archive does not contain database-backup.json or restorable media files.' });
+  app.post(
+    '/api/admin/backups/inspect-site',
+    requireAdmin('settings'),
+    rawZipUploadMiddleware,
+    (req, res) => {
+      const buf = extractZipBufferFromRequest(req);
+      if (!buf || buf.length < 22) {
+        res.status(400).json({ error: 'Missing or invalid ZIP archive payload.' });
         return;
       }
-
-      let dbSummary: Record<string, number> = {};
-      let createdAt = manifest?.createdAt || '';
-      if (dbEntry) {
-        const parsedDb = JSON.parse(dbEntry.data.toString('utf-8')) as unknown;
-        const dbValidation = validateBackupPackage(parsedDb);
-        if (!dbValidation.valid) {
-          res.status(400).json({ error: dbValidation.reason || 'Database snapshot inside ZIP is invalid.' });
-          return;
+      try {
+        const entries = parseZipBuffer(buf);
+        const manifestEntry = entries.find((e) => e.name === 'migration-manifest.json');
+        const dbEntry = entries.find(
+          (e) => e.name === 'database-backup.json' || e.name === 'migration-data.json',
+        );
+        const sqlEntry = entries.find(
+          (e) => e.name === 'database-dump.sql' || e.name.endsWith('/database-dump.sql'),
+        );
+        const manifest = manifestEntry
+          ? (JSON.parse(manifestEntry.data.toString('utf-8')) as Partial<SiteMigrationManifest>)
+          : null;
+        const uniqueMediaKeys = new Set<string>();
+        for (const e of entries) {
+          const check = validateSafeRestoreAssetPath(e.name);
+          if (check.safe && check.targetSubdir && check.relativeName) {
+            uniqueMediaKeys.add(`${check.targetSubdir}:${check.relativeName}`);
+          }
         }
-        dbSummary = dbValidation.entityCounts || {};
-        createdAt = createdAt || dbValidation.pkg?.createdAt || '';
-      }
+        const codeEntries = entries.filter((e) => e.name.startsWith('code/'));
 
-      res.json({
-        ok: true,
-        sourceOrigin: manifest?.sourceOrigin || manifest?.sourceBaseUrl || '',
-        createdAt,
-        databaseSummary: dbSummary,
-        mediaCount: mediaEntries.length,
-        codeFilesCount: codeEntries.length,
-        totalEntries: entries.length,
-      });
-    } catch (err) {
-      res.status(400).json({ error: `Failed to inspect ZIP archive: ${(err as Error).message}` });
-    }
-  });
-
-  app.post('/api/admin/backups/import-site', requireAdmin('settings'), async (req, res) => {
-    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
-    const { base64Zip, oldDomainUrl, newDomainUrl, restoreMedia } = req.body as {
-      base64Zip?: string;
-      oldDomainUrl?: string;
-      newDomainUrl?: string;
-      restoreMedia?: boolean;
-    };
-    if (!base64Zip) {
-      res.status(400).json({ error: 'Missing ZIP archive payload.' });
-      return;
-    }
-    try {
-      const cleanB64 = base64Zip.includes(',') ? base64Zip.split(',')[1] : base64Zip;
-      const buf = Buffer.from(cleanB64, 'base64');
-      const entries = parseZipBuffer(buf);
-      const manifestEntry = entries.find((e) => e.name === 'migration-manifest.json');
-      const dbEntry = entries.find(
-        (e) => e.name === 'database-backup.json' || e.name === 'migration-data.json',
-      );
-      const mediaEntries = entries.filter((e) => validateSafeRestoreAssetPath(e.name).safe);
-      if (!dbEntry && mediaEntries.length === 0) {
-        res.status(400).json({ error: 'ZIP archive does not contain database-backup.json or media assets.' });
-        return;
-      }
-
-      const manifest = manifestEntry
-        ? (JSON.parse(manifestEntry.data.toString('utf-8')) as Partial<SiteMigrationManifest>)
-        : null;
-
-      let safetyFilename: string | null = null;
-      let entityCounts: Record<string, number> = {};
-      const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
-      const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000').split(',')[0].trim();
-      const detectedOldUrl = (oldDomainUrl || manifest?.sourceBaseUrl || manifest?.sourceOrigin || '').trim();
-      const targetNewUrl = (newDomainUrl || `${proto}://${host}`).trim();
-
-      if (dbEntry) {
-        const rawDbPayload = JSON.parse(dbEntry.data.toString('utf-8')) as unknown;
-        const validation = validateBackupPackage(rawDbPayload);
-        if (!validation.valid || !validation.pkg) {
-          res.status(400).json({ error: validation.reason || 'Invalid database payload in ZIP.' });
+        if (!dbEntry && uniqueMediaKeys.size === 0 && !sqlEntry) {
+          res.status(400).json({ error: 'ZIP archive does not contain database-backup.json, database-dump.sql, or restorable media files.' });
           return;
         }
 
-        const safetyBackup = await createBackupSnapshot({
-          mode: 'full',
-          destination: 'local',
-          createdBy: actor.email,
-          notes: 'Automatic pre-migration safety snapshot before Site ZIP Import',
+        let dbSummary: Record<string, number> = {};
+        let createdAt = manifest?.createdAt || '';
+        if (dbEntry) {
+          const parsedDb = JSON.parse(dbEntry.data.toString('utf-8')) as unknown;
+          const dbValidation = validateBackupPackage(parsedDb);
+          if (!dbValidation.valid) {
+            res.status(400).json({ error: dbValidation.reason || 'Database snapshot inside ZIP is invalid.' });
+            return;
+          }
+          dbSummary = dbValidation.entityCounts || {};
+          createdAt = createdAt || dbValidation.pkg?.createdAt || '';
+        }
+
+        res.json({
+          ok: true,
+          sourceOrigin: manifest?.targetDomainUrl || manifest?.sourceBaseUrl || manifest?.sourceOrigin || '',
+          targetDomainUrl: manifest?.targetDomainUrl || '',
+          createdAt,
+          databaseSummary: dbSummary,
+          mediaCount: uniqueMediaKeys.size,
+          codeFilesCount: codeEntries.length,
+          hasSqlDump: Boolean(sqlEntry),
+          sqlDumpFile: sqlEntry?.name || null,
+          sqlDumpSizeBytes: sqlEntry?.data.length || 0,
+          totalEntries: entries.length,
         });
-        safetyFilename = safetyBackup.filename;
+      } catch (err) {
+        res.status(400).json({ error: `Failed to inspect ZIP archive: ${(err as Error).message}` });
+      }
+    },
+  );
 
-        let pkgToRestore = validation.pkg;
-        if (detectedOldUrl && targetNewUrl && detectedOldUrl !== targetNewUrl) {
-          pkgToRestore = {
-            ...validation.pkg,
-            data: rewriteDomainUrlsInValue(validation.pkg.data, detectedOldUrl, targetNewUrl),
-          };
+  app.post(
+    '/api/admin/backups/import-site',
+    requireAdmin('settings'),
+    rawZipUploadMiddleware,
+    async (req, res) => {
+      const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+      const bodyObj = Buffer.isBuffer(req.body)
+        ? {}
+        : ((req.body || {}) as {
+            base64Zip?: string;
+            backupId?: string;
+            oldDomainUrl?: string;
+            newDomainUrl?: string;
+            restoreMedia?: boolean;
+          });
+      const oldDomainUrl = String(bodyObj.oldDomainUrl ?? req.query.oldDomainUrl ?? '').trim();
+      const newDomainUrl = String(bodyObj.newDomainUrl ?? req.query.newDomainUrl ?? '').trim();
+      const restoreMedia =
+        bodyObj.restoreMedia !== undefined
+          ? bodyObj.restoreMedia !== false
+          : String(req.query.restoreMedia ?? 'true') !== 'false';
+
+      const buf = extractZipBufferFromRequest(req);
+      if (!buf || buf.length < 22) {
+        res.status(400).json({ error: 'Missing or invalid ZIP archive payload.' });
+        return;
+      }
+      try {
+        const entries = parseZipBuffer(buf);
+        const manifestEntry = entries.find((e) => e.name === 'migration-manifest.json');
+        const dbEntry = entries.find(
+          (e) => e.name === 'database-backup.json' || e.name === 'migration-data.json',
+        );
+        const mediaEntries = entries.filter((e) => validateSafeRestoreAssetPath(e.name).safe);
+        if (!dbEntry && mediaEntries.length === 0) {
+          res.status(400).json({ error: 'ZIP archive does not contain database-backup.json or restorable media assets.' });
+          return;
         }
 
-        db = migrateDatabaseInPlace(applyBackupRestore(db, pkgToRestore), createSeedDatabase()).db;
-        entityCounts = countDatabaseEntities(pkgToRestore.data);
-      }
+        const manifest = manifestEntry
+          ? (JSON.parse(manifestEntry.data.toString('utf-8')) as Partial<SiteMigrationManifest>)
+          : null;
 
-      let restoredMediaCount = 0;
-      if (restoreMedia !== false) {
-        const assetsImgDir = path.join(process.cwd(), 'src', 'assets', 'images');
-        fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-        fs.mkdirSync(assetsImgDir, { recursive: true });
-        for (const entry of entries) {
-          const assetCheck = validateSafeRestoreAssetPath(entry.name);
-          if (!assetCheck.safe || !assetCheck.relativeName || !assetCheck.targetSubdir) continue;
-          const destDir = assetCheck.targetSubdir === 'uploads' ? UPLOAD_DIR : assetsImgDir;
-          fs.writeFileSync(path.join(destDir, path.basename(assetCheck.relativeName)), entry.data);
-          restoredMediaCount += 1;
+        let safetyFilename: string | null = null;
+        let entityCounts: Record<string, number> = {};
+        const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+        const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000').split(',')[0].trim();
+        const detectedOldUrl = (
+          oldDomainUrl ||
+          manifest?.targetDomainUrl ||
+          manifest?.sourceBaseUrl ||
+          manifest?.sourceOrigin ||
+          ''
+        ).trim();
+        const targetNewUrl = (newDomainUrl || `${proto}://${host}`).trim();
+
+        if (dbEntry) {
+          const rawDbPayload = JSON.parse(dbEntry.data.toString('utf-8')) as unknown;
+          const validation = validateBackupPackage(rawDbPayload);
+          if (!validation.valid || !validation.pkg) {
+            res.status(400).json({ error: validation.reason || 'Invalid database payload in ZIP.' });
+            return;
+          }
+
+          const safetyBackup = await createBackupSnapshot({
+            mode: 'full',
+            destination: 'local',
+            createdBy: actor.email,
+            notes: 'Automatic pre-migration safety snapshot before Site ZIP Import',
+          });
+          safetyFilename = safetyBackup.filename;
+
+          let pkgToRestore = validation.pkg;
+          if (detectedOldUrl && targetNewUrl && detectedOldUrl !== targetNewUrl) {
+            const rewrittenData = rewriteDomainUrlsInValue(
+              validation.pkg.data,
+              detectedOldUrl,
+              targetNewUrl,
+            );
+            if (rewrittenData.seo && rewrittenData.seo.canonicalBaseUrl) {
+              const prevCanonical = rewrittenData.seo.canonicalBaseUrl.replace(/\/+$/, '');
+              const oldNorm = detectedOldUrl.replace(/\/+$/, '');
+              if (prevCanonical === oldNorm || !prevCanonical) {
+                rewrittenData.seo.canonicalBaseUrl = targetNewUrl.replace(/\/+$/, '');
+              }
+            }
+            pkgToRestore = {
+              ...validation.pkg,
+              data: rewrittenData,
+            };
+          }
+
+          db = migrateDatabaseInPlace(applyBackupRestore(db, pkgToRestore), createSeedDatabase()).db;
+          entityCounts = countDatabaseEntities(pkgToRestore.data);
         }
+
+        let restoredMediaCount = 0;
+        if (restoreMedia) {
+          const uploadsRoot = path.resolve(UPLOAD_DIR);
+          const assetsImgRoot = path.resolve(process.cwd(), 'src', 'assets', 'images');
+          const publicAssetsRoot = path.resolve(process.cwd(), 'public', 'assets');
+          fs.mkdirSync(uploadsRoot, { recursive: true });
+          fs.mkdirSync(assetsImgRoot, { recursive: true });
+          fs.mkdirSync(publicAssetsRoot, { recursive: true });
+
+          // Prefer canonical media/* entries over code/* synced duplicates when restoring
+          const priority = (name: string) =>
+            name.startsWith('media/') ? 0 : name.startsWith('uploads/') || name.startsWith('public/') ? 1 : 2;
+          const sortedEntries = [...mediaEntries].sort((a, b) => priority(a.name) - priority(b.name));
+          const writtenTargets = new Set<string>();
+
+          for (const entry of sortedEntries) {
+            const assetCheck = validateSafeRestoreAssetPath(entry.name);
+            if (!assetCheck.safe || !assetCheck.relativeName || !assetCheck.targetSubdir) continue;
+            const destBase =
+              assetCheck.targetSubdir === 'uploads'
+                ? uploadsRoot
+                : assetCheck.targetSubdir === 'public-assets'
+                  ? publicAssetsRoot
+                  : assetsImgRoot;
+            const destPath = path.resolve(destBase, assetCheck.relativeName);
+            if (!destPath.startsWith(destBase + path.sep)) continue;
+            if (writtenTargets.has(destPath)) continue;
+            fs.mkdirSync(path.dirname(destPath), { recursive: true });
+            fs.writeFileSync(destPath, entry.data);
+            writtenTargets.add(destPath);
+            restoredMediaCount += 1;
+          }
+        }
+
+        addAudit(
+          actor,
+          'IMPORT_COMPLETE_SITE_ZIP',
+          'Backup',
+          `Migrated site archive (${restoredMediaCount} uploaded/media files${safetyFilename ? `, safety: ${safetyFilename}` : ''})`,
+        );
+        saveDatabase();
+
+        res.json({
+          ok: true,
+          restoredMediaCount,
+          entityCounts,
+          rewrittenFrom: detectedOldUrl || null,
+          rewrittenTo: targetNewUrl || null,
+          safetyFilename,
+        });
+      } catch (err) {
+        res.status(400).json({ error: `Failed to import site migration ZIP: ${(err as Error).message}` });
       }
-
-      addAudit(
-        actor,
-        'IMPORT_COMPLETE_SITE_ZIP',
-        'Backup',
-        `Migrated site archive (${restoredMediaCount} media files${safetyFilename ? `, safety: ${safetyFilename}` : ''})`,
-      );
-      saveDatabase();
-
-      res.json({
-        ok: true,
-        restoredMediaCount,
-        entityCounts,
-        rewrittenFrom: detectedOldUrl || null,
-        rewrittenTo: targetNewUrl || null,
-        safetyFilename,
-      });
-    } catch (err) {
-      res.status(400).json({ error: `Failed to import site migration ZIP: ${(err as Error).message}` });
-    }
-  });
+    },
+  );
 
   app.delete('/api/admin/backups/:id', requireAdmin('settings'), (req, res) => {
     const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;

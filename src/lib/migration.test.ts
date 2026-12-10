@@ -6,9 +6,16 @@ import {
   sanitizeZipEntryPath,
 } from './zipArchive';
 import {
+  makeSelfHostedAssetUrlsRelative,
+  rewriteDomainUrlsInString,
   rewriteDomainUrlsInValue,
   validateSafeRestoreAssetPath,
 } from './backupLogic';
+import {
+  buildMySqlDumpFromCmsDatabase,
+  sqlEscapeValue,
+} from './sqlDumpGenerator';
+import { createSeedDatabase } from '../data/seedDatabase';
 import {
   filterAlumniJobs,
   filterAlumniProfiles,
@@ -320,3 +327,105 @@ test('alumni discussions validation, filtering, and credential stripping work cl
   ]);
   assert.equal('passwordHash' in safeProfiles[0], false);
 });
+
+test('rewriteDomainUrlsInString and rewriteDomainUrlsInValue handle http, https, protocol-relative, JSON-escaped URLs while preserving emails and external links', () => {
+  const raw = [
+    '{"httpLink":"http://temp.staging.edu/uploads/brochure.pdf",',
+    '"httpsLink":"https://temp.staging.edu/page/admissions",',
+    '"protoRel":"//temp.staging.edu/assets/logo.png",',
+    '"escaped":"https:\\/\\/temp.staging.edu\\/uploads\\/notice.pdf",',
+    '"contactEmail":"admissions@temp.staging.edu",',
+    '"driveLink":"https://drive.google.com/file/d/abc123/view",',
+    '"relLink":"/uploads/local.pdf"}',
+  ].join('');
+  const rewritten = rewriteDomainUrlsInString(
+    raw,
+    'https://temp.staging.edu',
+    'https://portal.maincollege.ac.in',
+  );
+  assert.ok(rewritten.includes('https://portal.maincollege.ac.in/uploads/brochure.pdf'));
+  assert.ok(rewritten.includes('https://portal.maincollege.ac.in/page/admissions'));
+  assert.ok(rewritten.includes('//portal.maincollege.ac.in/assets/logo.png'));
+  assert.ok(rewritten.includes('https:\\/\\/portal.maincollege.ac.in\\/uploads\\/notice.pdf'));
+  assert.ok(rewritten.includes('admissions@temp.staging.edu'));
+  assert.ok(rewritten.includes('https://drive.google.com/file/d/abc123/view'));
+  assert.ok(rewritten.includes('/uploads/local.pdf'));
+});
+
+test('makeSelfHostedAssetUrlsRelative converts self-hosted upload/asset URLs to relative paths while keeping external URLs and canonicalBaseUrl', () => {
+  const input = {
+    pdfUrl: 'https://temp.staging.edu/uploads/2026/syllabus.pdf',
+    imgUrl: 'http://temp.staging.edu/assets/hero.webp',
+    externalUrl: 'https://drive.google.com/file/d/xyz/view',
+    canonicalBaseUrl: 'https://temp.staging.edu',
+    passwordHash: 'scrypt:https://temp.staging.edu/uploads/keep',
+  };
+  const out = makeSelfHostedAssetUrlsRelative(input, 'https://temp.staging.edu');
+  assert.equal(out.pdfUrl, '/uploads/2026/syllabus.pdf');
+  assert.equal(out.imgUrl, '/assets/hero.webp');
+  assert.equal(out.externalUrl, input.externalUrl);
+  assert.equal(out.canonicalBaseUrl, input.canonicalBaseUrl);
+  assert.equal(out.passwordHash, input.passwordHash);
+});
+
+test('validateSafeRestoreAssetPath supports nested upload directories and rejects dotfiles, traversal, and double extensions', () => {
+  const nestedPdf = validateSafeRestoreAssetPath('media/uploads/2026/tenders/nit-01.pdf');
+  assert.equal(nestedPdf.safe, true);
+  assert.equal(nestedPdf.targetSubdir, 'uploads');
+  assert.equal(nestedPdf.relativeName, '2026/tenders/nit-01.pdf');
+
+  const phpDoc = validateSafeRestoreAssetPath('code/php-cms/uploads/exam/paper.docx');
+  assert.equal(phpDoc.safe, true);
+  assert.equal(phpDoc.targetSubdir, 'uploads');
+  assert.equal(phpDoc.relativeName, 'exam/paper.docx');
+
+  const pubAsset = validateSafeRestoreAssetPath('media/public-assets/aistudio/guide.pdf');
+  assert.equal(pubAsset.safe, true);
+  assert.equal(pubAsset.targetSubdir, 'public-assets');
+  assert.equal(pubAsset.relativeName, 'aistudio/guide.pdf');
+
+  assert.equal(validateSafeRestoreAssetPath('media/uploads/.htaccess').safe, false);
+  assert.equal(validateSafeRestoreAssetPath('media/uploads/.hidden/file.pdf').safe, false);
+  assert.equal(validateSafeRestoreAssetPath('media/uploads/2026/../../etc/passwd.pdf').safe, false);
+  assert.equal(validateSafeRestoreAssetPath('media/uploads/bad.phtml.png').safe, false);
+  assert.equal(validateSafeRestoreAssetPath('media/uploads/vector.svg').safe, false);
+});
+
+test('buildMySqlDumpFromCmsDatabase emits CREATE TABLE DDL, escaped values, elements_json, site_languages, and target domain rewrite', () => {
+  assert.equal(sqlEscapeValue("O'Reilly\\path\nline\0end"), "'O\\'Reilly\\\\path\\nline\\0end'");
+
+  const db = createSeedDatabase();
+  db.pages[0].contentHtml =
+    '<p>O\'Brien <a href="http://temp.staging.local/uploads/docs/info.pdf">Info</a> <a href="https://drive.google.com/file/d/keep/view">Drive</a></p>';
+
+  const sql = buildMySqlDumpFromCmsDatabase(db, {
+    sourceBaseUrl: 'http://temp.staging.local',
+    targetDomainUrl: 'https://www.prodcollege.ac.in',
+    portableRelativeUploads: false,
+    generatedAt: '2026-12-04T10:00:00.000Z',
+    createdBy: 'admin@svcoer.edu.in',
+  });
+
+  assert.ok(sql.includes('CREATE TABLE IF NOT EXISTS'));
+  assert.ok(sql.includes('INSERT INTO `pages`'));
+  assert.ok(sql.includes('`elements_json`'));
+  assert.ok(sql.includes('INSERT INTO `cms_kv_store`'));
+  assert.ok(sql.includes('site_languages'));
+  assert.ok(sql.includes("O\\'Brien"));
+  assert.ok(sql.includes('https://www.prodcollege.ac.in/uploads/docs/info.pdf'));
+  assert.ok(sql.includes('https://drive.google.com/file/d/keep/view'));
+  assert.ok(sql.includes('SET FOREIGN_KEY_CHECKS = 1;'));
+});
+
+test('parseZipBuffer enforces maxEntries and maxTotalUncompressedBytes zip-bomb limits', () => {
+  const zipBuf = buildZipBuffer([
+    { name: 'a.txt', data: Buffer.from('A'.repeat(1024), 'utf8') },
+    { name: 'b.txt', data: Buffer.from('B'.repeat(1024), 'utf8') },
+    { name: 'c.txt', data: Buffer.from('C'.repeat(1024), 'utf8') },
+  ]);
+
+  assert.throws(() => parseZipBuffer(zipBuf, { maxEntries: 2 }), /entries|limit/i);
+  assert.throws(() => parseZipBuffer(zipBuf, { maxTotalUncompressedBytes: 1500 }), /size|limit|exceed/i);
+  assert.equal(parseZipBuffer(zipBuf, { maxEntries: 10, maxTotalUncompressedBytes: 10000 }).length, 3);
+});
+

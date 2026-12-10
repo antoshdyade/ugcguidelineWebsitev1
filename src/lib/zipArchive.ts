@@ -127,7 +127,17 @@ export function buildZipBuffer(entries: ZipInputEntry[]): Buffer {
   return Buffer.concat([...localChunks, ...centralChunks, eocd]);
 }
 
-export function parseZipBuffer(input: Uint8Array): ZipParsedEntry[] {
+export interface ZipParseLimits {
+  maxEntries?: number;
+  maxTotalUncompressedBytes?: number;
+}
+
+export function parseZipBuffer(
+  input: Uint8Array,
+  limits: ZipParseLimits = {},
+): ZipParsedEntry[] {
+  const maxEntries = limits.maxEntries ?? 15000;
+  const maxTotalBytes = limits.maxTotalUncompressedBytes ?? 600 * 1024 * 1024;
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input);
   if (buf.length < 22) {
     throw new Error('Archive is too small to be a valid ZIP file.');
@@ -152,6 +162,9 @@ export function parseZipBuffer(input: Uint8Array): ZipParsedEntry[] {
   }
 
   const totalEntries = buf.readUInt16LE(eocdOffset + 10);
+  if (totalEntries > maxEntries) {
+    throw new Error(`ZIP archive contains too many entries (${totalEntries} > ${maxEntries}).`);
+  }
   const centralSize = buf.readUInt32LE(eocdOffset + 12);
   const centralOffset = buf.readUInt32LE(eocdOffset + 16);
   if (centralOffset + centralSize > buf.length) {
@@ -159,6 +172,7 @@ export function parseZipBuffer(input: Uint8Array): ZipParsedEntry[] {
   }
 
   const results: ZipParsedEntry[] = [];
+  let totalUncompressed = 0;
   let ptr = centralOffset;
   for (let idx = 0; idx < totalEntries; idx += 1) {
     if (ptr + 46 > buf.length || buf.readUInt32LE(ptr) !== 0x02014b50) {
@@ -199,12 +213,17 @@ export function parseZipBuffer(input: Uint8Array): ZipParsedEntry[] {
       throw new Error(`Truncated data payload for "${safeName}".`);
     }
 
+    totalUncompressed += uncompressedSize;
+    if (totalUncompressed > maxTotalBytes) {
+      throw new Error('ZIP archive exceeds maximum safe uncompressed size limit.');
+    }
+
     const compressedSlice = buf.subarray(dataStart, dataEnd);
     let data: Buffer;
     if (method === 0) {
       data = Buffer.from(compressedSlice);
     } else if (method === 8) {
-      data = inflateRawSync(compressedSlice);
+      data = inflateRawSync(compressedSlice, { maxOutputLength: maxTotalBytes });
     } else {
       throw new Error(`Unsupported ZIP compression method ${method} for "${safeName}".`);
     }

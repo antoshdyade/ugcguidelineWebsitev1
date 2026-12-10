@@ -6,6 +6,34 @@ declare(strict_types=1);
  * IMPORTANT: Delete this file from public_html/ once deployment checks pass!
  */
 require_once __DIR__ . '/config/db.php';
+if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+    @session_start();
+}
+if (empty($_SESSION['setup_csrf'])) {
+    try {
+        $_SESSION['setup_csrf'] = bin2hex(random_bytes(24));
+    } catch (Throwable $ignored) {
+        $_SESSION['setup_csrf'] = hash('sha256', __FILE__ . '|' . microtime(true));
+    }
+}
+$setupCsrf = (string)$_SESSION['setup_csrf'];
+$isSuperAdminSession = is_array($_SESSION['cms_user'] ?? null)
+    && (($_SESSION['cms_user']['role'] ?? '') === 'super_admin')
+    && !empty($_SESSION['cms_user']['email']);
+
+$scheme = ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')) ? 'https' : 'http';
+$currentSiteBase = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . getBaseUrl();
+
+$bundledDumpPath = __DIR__ . '/database-dump.sql';
+$hasBundledDump = is_file($bundledDumpPath) && is_readable($bundledDumpPath) && filesize($bundledDumpPath) > 0;
+$bundledManifest = [];
+if (is_file(__DIR__ . '/migration-manifest.json') && is_readable(__DIR__ . '/migration-manifest.json')) {
+    $decMan = json_decode((string)@file_get_contents(__DIR__ . '/migration-manifest.json'), true);
+    if (is_array($decMan)) {
+        $bundledManifest = $decMan;
+    }
+}
+$actionErr = '';
 
 $phpOk = version_compare(PHP_VERSION, '7.4.0', '>=');
 $pdoOk = extension_loaded('pdo_mysql');
@@ -168,6 +196,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $dbConnected) {
         ensureCmsSchemaUpgraded($pdo);
         $hasHomeComponents = true;
         $actionMsg = 'Database schema upgraded cleanly with new tables (Sports, Facilities, Poster Presentations, DB Sessions) and columns.';
+    } elseif ($act === 'import_bundled_sql') {
+        $postedToken = (string)($_POST['setup_csrf'] ?? '');
+        if ($postedToken === '' || !hash_equals($setupCsrf, $postedToken)) {
+            $actionErr = 'Invalid setup security token. Please reload this page and try again.';
+        } elseif (!$hasBundledDump) {
+            $actionErr = 'Bundled database-dump.sql was not found in the website root.';
+        } elseif ($tablesCount > 0 && !$isSuperAdminSession) {
+            $actionErr = 'Database already contains tables. Sign in as Super Admin first, or use Admin -> Backup & Migration to import safely.';
+        } else {
+            require_once __DIR__ . '/includes/backup_helper.php';
+            $oldUrl = trim((string)($_POST['old_base_url'] ?? ''));
+            $newUrl = trim((string)($_POST['new_base_url'] ?? $currentSiteBase));
+            $cleanupAfter = isset($_POST['cleanup_migration_files']);
+            $rawSql = (string)@file_get_contents($bundledDumpPath);
+            $actor = $isSuperAdminSession ? (string)$_SESSION['cms_user']['email'] : 'setup-wizard';
+            $res = restoreFromSqlDump($pdo, $rawSql, $actor, $oldUrl, $newUrl, $tablesCount > 0);
+            if (!empty($res['ok'])) {
+                $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+                $tablesCount = count($tables);
+                $usersCount = in_array('users', $tables, true)
+                    ? (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn()
+                    : 0;
+                $hasHomeComponents = in_array('custom_home_components', $tables, true)
+                    && in_array('conferences', $tables, true)
+                    && in_array('placement_stats', $tables, true)
+                    && in_array('content_pending_revisions', $tables, true);
+                $cleanupNote = '';
+                if ($cleanupAfter) {
+                    foreach (['database-dump.sql', 'migration-data.json', 'migration-manifest.json', 'database-backup.json'] as $tmpMig) {
+                        $p = __DIR__ . '/' . $tmpMig;
+                        if (is_file($p)) {
+                            @unlink($p);
+                        }
+                    }
+                    $hasBundledDump = false;
+                    $cleanupNote = ' Removed bundled migration dump files from web root.';
+                }
+                $actionMsg = 'Imported bundled database-dump.sql cleanly across ' . count($res['restoredTables']) . ' tables (' . (int)($res['statementsExecuted'] ?? 0) . ' SQL statements).' . $cleanupNote;
+            } else {
+                $actionErr = (string)($res['error'] ?? 'Failed to import database-dump.sql.');
+            }
+        }
     }
 }
 ?>
@@ -185,6 +255,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $dbConnected) {
     <h1 style="margin:0.25rem 0 1rem;">SVCOER UGC CMS Setup Check</h1>
     <?php if ($actionMsg): ?>
       <div class="alert-ok"><?= e($actionMsg) ?></div>
+    <?php endif; ?>
+    <?php if ($actionErr): ?>
+      <div class="alert-err" style="padding:0.75rem 1rem;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:8px;margin-bottom:0.85rem;"><?= e($actionErr) ?></div>
     <?php endif; ?>
 
     <table class="data-table">
@@ -206,6 +279,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $dbConnected) {
         <tr><td>Enhanced Schema (Sports, Facilities, Conferences, Moderation &amp; v11)</td><td><?= $hasHomeComponents ? 'PASS' : 'NEEDS UPGRADE' ?></td><td><?= $hasHomeComponents ? 'All v11 tables present' : 'Click Auto-Upgrade Database Schema below' ?></td></tr>
       </tbody>
     </table>
+
+    <?php if ($dbConnected && $hasBundledDump): ?>
+      <div style="margin-top:1.25rem;padding:1rem;background:#eff6ff;border:1px solid #93c5fd;border-radius:10px;">
+        <h2 style="margin:0 0 0.35rem;font-size:1.05rem;color:#0f294a;">1-Click Import Bundled Migration Database (<code>database-dump.sql</code>)</h2>
+        <p style="margin:0 0 0.65rem;font-size:0.84rem;color:#334155;">
+          Detected extracted <code>database-dump.sql</code> (<?= number_format((int)filesize($bundledDumpPath) / 1024, 1) ?> KB)
+          <?php if (!empty($bundledManifest['createdAt'])): ?>
+            · Exported: <strong><?= e((string)$bundledManifest['createdAt']) ?></strong>
+          <?php endif; ?>
+          <?php if (!empty($bundledManifest['mediaCount'])): ?>
+            · Media files bundled: <strong><?= (int)$bundledManifest['mediaCount'] ?></strong>
+          <?php endif; ?>
+        </p>
+        <?php if ($tablesCount === 0 || $isSuperAdminSession): ?>
+          <form method="post" style="display:grid;gap:0.65rem;" onsubmit="return confirm('Import bundled database-dump.sql into <?= e(DB_NAME) ?>?');">
+            <input type="hidden" name="action" value="import_bundled_sql">
+            <input type="hidden" name="setup_csrf" value="<?= e($setupCsrf) ?>">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0.6rem;">
+              <label style="font-size:0.82rem;font-weight:600;">Old Temporary Domain URL (Optional Rewrite From)
+                <input type="text" name="old_base_url" value="<?= e((string)($bundledManifest['sourceOrigin'] ?? '')) ?>" placeholder="https://temp-staging.domain.com" style="width:100%;padding:0.45rem;margin-top:0.2rem;">
+              </label>
+              <label style="font-size:0.82rem;font-weight:600;">Current Production Domain URL (Rewrite To)
+                <input type="text" name="new_base_url" value="<?= e($currentSiteBase) ?>" placeholder="https://www.college.ac.in" style="width:100%;padding:0.45rem;margin-top:0.2rem;">
+              </label>
+            </div>
+            <label style="font-size:0.82rem;color:#334155;">
+              <input type="checkbox" name="cleanup_migration_files" checked>
+              Delete <code>database-dump.sql</code> and <code>migration-*.json</code> from web root automatically after a successful import (recommended).
+            </label>
+            <div>
+              <button type="submit" class="btn-primary">Import Bundled database-dump.sql Now</button>
+            </div>
+          </form>
+        <?php else: ?>
+          <p style="margin:0;font-size:0.83rem;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:0.6rem;">
+            <strong>Protected:</strong> Database <code><?= e(DB_NAME) ?></code> already has <?= $tablesCount ?> tables. To overwrite an existing site, sign in as <strong>Super Admin</strong> first or upload the archive in <a href="<?= e(baseUrl('admin/manage_backups.php')) ?>">Admin &rarr; Backup &amp; Migration</a>.
+          </p>
+        <?php endif; ?>
+      </div>
+    <?php endif; ?>
 
     <?php if ($dbConnected && $tablesCount > 0): ?>
       <div style="margin-top:1.25rem;display:flex;gap:0.75rem;flex-wrap:wrap;">

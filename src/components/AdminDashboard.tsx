@@ -10369,6 +10369,7 @@ export function AdminDashboard({
             shortCode={state.settings?.shortCode}
             adminFetch={adminFetch}
             sessionToken={sessionToken || getStoredToken()}
+            csrfToken={csrfToken || csrfTokenRef.current}
             notify={notify}
             onRestored={async () => {
               await fetchAdminState();
