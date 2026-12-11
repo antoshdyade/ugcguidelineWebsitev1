@@ -210,11 +210,22 @@ export function AlumniAdminPanel({
     const ids = items.map((x) => x.id);
     [ids[index], ids[target]] = [ids[target], ids[index]];
     try {
-      await adminFetch(endpoint, 'PUT', { orderedIds: ids });
-      notify('ok', `Updated display order for ${label}.`);
+      const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+        endpoint,
+        'PUT',
+        { orderedIds: ids },
+      );
+      notify('ok', res?.queuedForApproval && res.message ? res.message : `Updated display order for ${label}.`);
     } catch (err) {
       notify('err', (err as Error).message);
     }
+  };
+
+  const notifyResult = (
+    res: { queuedForApproval?: boolean; message?: string } | void | null | undefined,
+    fallback: string,
+  ) => {
+    notify('ok', res && res.queuedForApproval && res.message ? res.message : fallback);
   };
 
   const pendingProfiles = alumni.profiles.filter((p) => p.status === 'pending');
@@ -310,12 +321,20 @@ export function AlumniAdminPanel({
                 };
                 if (editingProfileId) {
                   if (pPassword.trim()) payload.newPassword = pPassword.trim();
-                  await adminFetch(`/api/admin/alumni/profiles/${editingProfileId}`, 'PUT', payload);
-                  notify('ok', `Updated alumni profile "${pName}".`);
+                  const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                    `/api/admin/alumni/profiles/${editingProfileId}`,
+                    'PUT',
+                    payload,
+                  );
+                  notifyResult(res, `Updated alumni profile "${pName}".`);
                 } else {
                   if (pPassword.trim()) payload.password = pPassword.trim();
-                  await adminFetch('/api/admin/alumni/profiles', 'POST', payload);
-                  notify('ok', `Added alumni profile "${pName}".`);
+                  const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                    '/api/admin/alumni/profiles',
+                    'POST',
+                    payload,
+                  );
+                  notifyResult(res, `Added alumni profile "${pName}".`);
                 }
                 resetProfileForm();
               } catch (err) {
@@ -526,9 +545,13 @@ export function AlumniAdminPanel({
                       <button
                         type="button"
                         onClick={() =>
-                          adminFetch(`/api/admin/alumni/profiles/${prof.id}/status`, 'PUT', { status: 'approved' }).then(() =>
-                            notify('ok', `Approved ${prof.fullName}.`),
+                          adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                            `/api/admin/alumni/profiles/${prof.id}/status`,
+                            'PUT',
+                            { status: 'approved' },
                           )
+                            .then((res) => notifyResult(res, `Approved ${prof.fullName}.`))
+                            .catch((err) => notify('err', (err as Error).message))
                         }
                         className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-600 text-white font-semibold"
                       >
@@ -539,9 +562,13 @@ export function AlumniAdminPanel({
                       <button
                         type="button"
                         onClick={() =>
-                          adminFetch(`/api/admin/alumni/profiles/${prof.id}/status`, 'PUT', { status: 'rejected' }).then(() =>
-                            notify('ok', `Rejected ${prof.fullName}.`),
+                          adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                            `/api/admin/alumni/profiles/${prof.id}/status`,
+                            'PUT',
+                            { status: 'rejected' },
                           )
+                            .then((res) => notifyResult(res, `Rejected ${prof.fullName}.`))
+                            .catch((err) => notify('err', (err as Error).message))
                         }
                         className="inline-flex items-center gap-1 px-2 py-1 rounded border border-rose-300 text-rose-700 font-semibold"
                       >
@@ -597,9 +624,12 @@ export function AlumniAdminPanel({
                       type="button"
                       aria-label={`Delete ${prof.fullName}`}
                       onClick={() =>
-                        adminFetch(`/api/admin/alumni/profiles/${prof.id}`, 'DELETE').then(() =>
-                          notify('ok', `Deleted ${prof.fullName}.`),
+                        adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                          `/api/admin/alumni/profiles/${prof.id}`,
+                          'DELETE',
                         )
+                          .then((res) => notifyResult(res, `Deleted ${prof.fullName}.`))
+                          .catch((err) => notify('err', (err as Error).message))
                       }
                       className="p-1 text-rose-600 hover:bg-rose-50 rounded"
                     >
@@ -636,11 +666,19 @@ export function AlumniAdminPanel({
                   status: jStatus,
                 };
                 if (editingJobId) {
-                  await adminFetch(`/api/admin/alumni/jobs/${editingJobId}`, 'PUT', payload);
-                  notify('ok', `Updated job "${jTitle}".`);
+                  const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                    `/api/admin/alumni/jobs/${editingJobId}`,
+                    'PUT',
+                    payload,
+                  );
+                  notifyResult(res, `Updated job "${jTitle}".`);
                 } else {
-                  await adminFetch('/api/admin/alumni/jobs', 'POST', payload);
-                  notify('ok', `Published job "${jTitle}".`);
+                  const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                    '/api/admin/alumni/jobs',
+                    'POST',
+                    payload,
+                  );
+                  notifyResult(res, `Published job "${jTitle}".`);
                 }
                 resetJobForm();
               } catch (err) {
@@ -800,9 +838,13 @@ export function AlumniAdminPanel({
                       <button
                         type="button"
                         onClick={() =>
-                          adminFetch(`/api/admin/alumni/jobs/${job.id}/status`, 'PUT', { status: 'open' }).then(() =>
-                            notify('ok', `Published "${job.title}".`),
+                          adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                            `/api/admin/alumni/jobs/${job.id}/status`,
+                            'PUT',
+                            { status: 'open' },
                           )
+                            .then((res) => notifyResult(res, `Published "${job.title}".`))
+                            .catch((err) => notify('err', (err as Error).message))
                         }
                         className="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold"
                       >
@@ -813,9 +855,13 @@ export function AlumniAdminPanel({
                       <button
                         type="button"
                         onClick={() =>
-                          adminFetch(`/api/admin/alumni/jobs/${job.id}/status`, 'PUT', { status: 'closed' }).then(() =>
-                            notify('ok', `Closed "${job.title}".`),
+                          adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                            `/api/admin/alumni/jobs/${job.id}/status`,
+                            'PUT',
+                            { status: 'closed' },
                           )
+                            .then((res) => notifyResult(res, `Closed "${job.title}".`))
+                            .catch((err) => notify('err', (err as Error).message))
                         }
                         className="px-2.5 py-1 rounded border border-stone-300 dark:border-slate-700"
                       >
@@ -848,9 +894,12 @@ export function AlumniAdminPanel({
                       type="button"
                       aria-label={`Delete job ${job.title}`}
                       onClick={() =>
-                        adminFetch(`/api/admin/alumni/jobs/${job.id}`, 'DELETE').then(() =>
-                          notify('ok', `Removed job "${job.title}".`),
+                        adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                          `/api/admin/alumni/jobs/${job.id}`,
+                          'DELETE',
                         )
+                          .then((res) => notifyResult(res, `Removed job "${job.title}".`))
+                          .catch((err) => notify('err', (err as Error).message))
                       }
                       className="p-1 text-rose-600 hover:bg-rose-50 rounded"
                     >
@@ -883,11 +932,19 @@ export function AlumniAdminPanel({
                   isActive: eActive,
                 };
                 if (editingEventId) {
-                  await adminFetch(`/api/admin/alumni/events/${editingEventId}`, 'PUT', payload);
-                  notify('ok', `Updated alumni event "${eTitle}".`);
+                  const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                    `/api/admin/alumni/events/${editingEventId}`,
+                    'PUT',
+                    payload,
+                  );
+                  notifyResult(res, `Updated alumni event "${eTitle}".`);
                 } else {
-                  await adminFetch('/api/admin/alumni/events', 'POST', payload);
-                  notify('ok', `Created alumni event "${eTitle}".`);
+                  const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                    '/api/admin/alumni/events',
+                    'POST',
+                    payload,
+                  );
+                  notifyResult(res, `Created alumni event "${eTitle}".`);
                 }
                 resetEventForm();
               } catch (err) {
@@ -1030,9 +1087,12 @@ export function AlumniAdminPanel({
                       type="button"
                       aria-label={`Delete event ${ev.title}`}
                       onClick={() =>
-                        adminFetch(`/api/admin/alumni/events/${ev.id}`, 'DELETE').then(() =>
-                          notify('ok', `Deleted event "${ev.title}".`),
+                        adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                          `/api/admin/alumni/events/${ev.id}`,
+                          'DELETE',
                         )
+                          .then((res) => notifyResult(res, `Deleted event "${ev.title}".`))
+                          .catch((err) => notify('err', (err as Error).message))
                       }
                       className="p-1 text-rose-600 hover:bg-rose-50 rounded"
                     >
@@ -1060,11 +1120,19 @@ export function AlumniAdminPanel({
                     isActive: tActive,
                   };
                   if (editingTopicId) {
-                    await adminFetch(`/api/admin/alumni/topics/${editingTopicId}`, 'PUT', payload);
-                    notify('ok', `Updated topic "${tTitle}".`);
+                    const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                      `/api/admin/alumni/topics/${editingTopicId}`,
+                      'PUT',
+                      payload,
+                    );
+                    notifyResult(res, `Updated topic "${tTitle}".`);
                   } else {
-                    await adminFetch('/api/admin/alumni/topics', 'POST', payload);
-                    notify('ok', `Created discussion topic "${tTitle}".`);
+                    const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                      '/api/admin/alumni/topics',
+                      'POST',
+                      payload,
+                    );
+                    notifyResult(res, `Created discussion topic "${tTitle}".`);
                   }
                   resetTopicForm();
                 } catch (err) {
@@ -1137,9 +1205,13 @@ export function AlumniAdminPanel({
                       <button
                         type="button"
                         onClick={() =>
-                          adminFetch(`/api/admin/alumni/topics/${topic.id}`, 'PUT', {
-                            isActive: !topic.isActive,
-                          }).then(() => notify('ok', `${topic.isActive ? 'Hid' : 'Activated'} "${topic.title}".`))
+                          adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                            `/api/admin/alumni/topics/${topic.id}`,
+                            'PUT',
+                            { isActive: !topic.isActive },
+                          )
+                            .then((res) => notifyResult(res, `${topic.isActive ? 'Hid' : 'Activated'} "${topic.title}".`))
+                            .catch((err) => notify('err', (err as Error).message))
                         }
                         className="px-2 py-1 rounded border border-stone-300 dark:border-slate-700"
                       >
@@ -1161,9 +1233,12 @@ export function AlumniAdminPanel({
                         type="button"
                         aria-label={`Delete topic ${topic.title}`}
                         onClick={() =>
-                          adminFetch(`/api/admin/alumni/topics/${topic.id}`, 'DELETE').then(() =>
-                            notify('ok', `Deleted topic "${topic.title}".`),
+                          adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                            `/api/admin/alumni/topics/${topic.id}`,
+                            'DELETE',
                           )
+                            .then((res) => notifyResult(res, `Deleted topic "${topic.title}".`))
+                            .catch((err) => notify('err', (err as Error).message))
                         }
                         className="p-1 text-rose-600 hover:bg-rose-50 rounded"
                       >
@@ -1256,9 +1331,13 @@ export function AlumniAdminPanel({
                             <button
                               type="button"
                               onClick={() =>
-                                adminFetch(`/api/admin/alumni/discussions/${post.id}`, 'PUT', {
-                                  status: 'approved',
-                                }).then(() => notify('ok', `Approved post "${post.title}".`))
+                                adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                                  `/api/admin/alumni/discussions/${post.id}`,
+                                  'PUT',
+                                  { status: 'approved' },
+                                )
+                                  .then((res) => notifyResult(res, `Approved post "${post.title}".`))
+                                  .catch((err) => notify('err', (err as Error).message))
                               }
                               className="px-2 py-1 rounded bg-emerald-600 text-white font-semibold"
                             >
@@ -1269,9 +1348,13 @@ export function AlumniAdminPanel({
                             <button
                               type="button"
                               onClick={() =>
-                                adminFetch(`/api/admin/alumni/discussions/${post.id}`, 'PUT', {
-                                  status: 'rejected',
-                                }).then(() => notify('ok', `Hid post "${post.title}".`))
+                                adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                                  `/api/admin/alumni/discussions/${post.id}`,
+                                  'PUT',
+                                  { status: 'rejected' },
+                                )
+                                  .then((res) => notifyResult(res, `Hid post "${post.title}".`))
+                                  .catch((err) => notify('err', (err as Error).message))
                               }
                               className="px-2 py-1 rounded border border-stone-300 dark:border-slate-700"
                             >
@@ -1281,9 +1364,13 @@ export function AlumniAdminPanel({
                           <button
                             type="button"
                             onClick={() =>
-                              adminFetch(`/api/admin/alumni/discussions/${post.id}`, 'PUT', {
-                                isPinned: !post.isPinned,
-                              }).then(() => notify('ok', `${post.isPinned ? 'Unpinned' : 'Pinned'} "${post.title}".`))
+                              adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                                `/api/admin/alumni/discussions/${post.id}`,
+                                'PUT',
+                                { isPinned: !post.isPinned },
+                              )
+                                .then((res) => notifyResult(res, `${post.isPinned ? 'Unpinned' : 'Pinned'} "${post.title}".`))
+                                .catch((err) => notify('err', (err as Error).message))
                             }
                             className="px-2 py-1 rounded border border-stone-300 dark:border-slate-700"
                           >
@@ -1293,9 +1380,12 @@ export function AlumniAdminPanel({
                             type="button"
                             aria-label={`Delete post ${post.title}`}
                             onClick={() =>
-                              adminFetch(`/api/admin/alumni/discussions/${post.id}`, 'DELETE').then(() =>
-                                notify('ok', `Deleted post "${post.title}".`),
+                              adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                                `/api/admin/alumni/discussions/${post.id}`,
+                                'DELETE',
                               )
+                                .then((res) => notifyResult(res, `Deleted post "${post.title}".`))
+                                .catch((err) => notify('err', (err as Error).message))
                             }
                             className="p-1 text-rose-600 hover:bg-rose-50 rounded"
                           >
@@ -1324,10 +1414,12 @@ export function AlumniAdminPanel({
                                 type="button"
                                 aria-label={`Delete reply by ${comment.authorName}`}
                                 onClick={() =>
-                                  adminFetch(
+                                  adminFetch<{ queuedForApproval?: boolean; message?: string }>(
                                     `/api/admin/alumni/discussions/${post.id}/comments/${comment.id}`,
                                     'DELETE',
-                                  ).then(() => notify('ok', 'Deleted reply.'))
+                                  )
+                                    .then((res) => notifyResult(res, 'Deleted reply.'))
+                                    .catch((err) => notify('err', (err as Error).message))
                                 }
                                 className="p-1 text-rose-600 hover:bg-rose-50 rounded shrink-0"
                               >
@@ -1352,22 +1444,27 @@ export function AlumniAdminPanel({
             onSubmit={async (e) => {
               e.preventDefault();
               try {
-                await adminFetch('/api/admin/alumni/achievers', 'POST', {
-                  fullName: achName,
-                  batchYear: Number(achYear),
-                  departmentCode: achDept,
-                  designation: achDesig,
-                  organization: achOrg,
-                  awardTitle: achAward,
-                  citation: achCitation,
-                  photoUrl: achPhoto,
-                });
+                const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                  '/api/admin/alumni/achievers',
+                  'POST',
+                  {
+                    fullName: achName,
+                    batchYear: Number(achYear),
+                    departmentCode: achDept,
+                    designation: achDesig,
+                    organization: achOrg,
+                    awardTitle: achAward,
+                    citation: achCitation,
+                    photoUrl: achPhoto,
+                  },
+                );
+                const createdName = achName;
                 setAchName('');
                 setAchDesig('');
                 setAchOrg('');
                 setAchAward('');
                 setAchCitation('');
-                notify('ok', `Added Distinguished Achiever "${achName}".`);
+                notifyResult(res, `Added Distinguished Achiever "${createdName}".`);
               } catch (err) {
                 notify('err', (err as Error).message);
               }
@@ -1464,9 +1561,12 @@ export function AlumniAdminPanel({
                   <button
                     type="button"
                     onClick={() =>
-                      adminFetch(`/api/admin/alumni/achievers/${ach.id}`, 'DELETE').then(() =>
-                        notify('ok', `Deleted achiever "${ach.fullName}".`),
+                      adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                        `/api/admin/alumni/achievers/${ach.id}`,
+                        'DELETE',
                       )
+                        .then((res) => notifyResult(res, `Deleted achiever "${ach.fullName}".`))
+                        .catch((err) => notify('err', (err as Error).message))
                     }
                     className="p-1.5 text-rose-600 hover:bg-rose-50 rounded shrink-0"
                   >
@@ -1504,9 +1604,13 @@ export function AlumniAdminPanel({
                     <button
                       type="button"
                       onClick={() =>
-                        adminFetch(`/api/admin/alumni/pledges/${pl.id}`, 'PUT', { status: 'acknowledged' }).then(() =>
-                          notify('ok', `Acknowledged pledge from ${pl.fullName}.`),
+                        adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                          `/api/admin/alumni/pledges/${pl.id}`,
+                          'PUT',
+                          { status: 'acknowledged' },
                         )
+                          .then((res) => notifyResult(res, `Acknowledged pledge from ${pl.fullName}.`))
+                          .catch((err) => notify('err', (err as Error).message))
                       }
                       className="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold"
                     >
@@ -1515,9 +1619,13 @@ export function AlumniAdminPanel({
                     <button
                       type="button"
                       onClick={() =>
-                        adminFetch(`/api/admin/alumni/pledges/${pl.id}`, 'PUT', { status: 'fulfilled' }).then(() =>
-                          notify('ok', `Marked pledge from ${pl.fullName} fulfilled.`),
+                        adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                          `/api/admin/alumni/pledges/${pl.id}`,
+                          'PUT',
+                          { status: 'fulfilled' },
                         )
+                          .then((res) => notifyResult(res, `Marked pledge from ${pl.fullName} fulfilled.`))
+                          .catch((err) => notify('err', (err as Error).message))
                       }
                       className="px-2.5 py-1 rounded border border-stone-300 dark:border-slate-700 font-semibold"
                     >
@@ -1526,9 +1634,12 @@ export function AlumniAdminPanel({
                     <button
                       type="button"
                       onClick={() =>
-                        adminFetch(`/api/admin/alumni/pledges/${pl.id}`, 'DELETE').then(() =>
-                          notify('ok', 'Deleted pledge record.'),
+                        adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                          `/api/admin/alumni/pledges/${pl.id}`,
+                          'DELETE',
                         )
+                          .then((res) => notifyResult(res, 'Deleted pledge record.'))
+                          .catch((err) => notify('err', (err as Error).message))
                       }
                       className="p-1.5 text-rose-600 hover:bg-rose-50 rounded"
                     >
@@ -1548,8 +1659,12 @@ export function AlumniAdminPanel({
           onSubmit={async (e) => {
             e.preventDefault();
             try {
-              await adminFetch('/api/admin/alumni/settings', 'PUT', cfg);
-              notify('ok', 'Saved Alumni Portal settings.');
+              const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                '/api/admin/alumni/settings',
+                'PUT',
+                cfg,
+              );
+              notifyResult(res, 'Saved Alumni Portal settings.');
             } catch (err) {
               notify('err', (err as Error).message);
             }

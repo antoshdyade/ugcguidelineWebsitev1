@@ -76,20 +76,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             else $err = $up['error'];
         }
         if ($err === '' && $imgUrl !== '') {
-            $pdo->prepare('INSERT INTO gallery_photos (album_id, image_url, caption, alt_text) VALUES (?, ?, ?, ?)')
-                ->execute([(int)$_POST['album_id'], $imgUrl, trim($_POST['caption']), trim($_POST['caption'])]);
-            $msg = 'Photo uploaded to album.';
+            $albId = (int)$_POST['album_id'];
+            $cap = trim((string)($_POST['caption'] ?? ''));
+            if (cmsIsSuperAdmin($user)) {
+                $pdo->prepare('INSERT INTO gallery_photos (album_id, image_url, caption, alt_text) VALUES (?, ?, ?, ?)')
+                    ->execute([$albId, $imgUrl, $cap, $cap]);
+                $msg = 'Photo uploaded to album.';
+            } else {
+                cmsQueueDeferredCreate($pdo, $user, 'gallery_photos', $cap ?: ('Album #' . $albId . ' Photo'), [
+                    'album_id'  => $albId,
+                    'image_url' => $imgUrl,
+                    'caption'   => $cap,
+                    'alt_text'  => $cap,
+                ]);
+                $msg = 'Photo upload submitted for Super Admin approval before appearing in the live album.';
+            }
         } elseif ($err === '') {
             $err = 'Please select an image file to upload.';
         }
     } elseif ($action === 'delete_photo' && !empty($_POST['photo_id'])) {
-        $pdo->prepare('DELETE FROM gallery_photos WHERE id = ?')->execute([(int)$_POST['photo_id']]);
-        logAudit($pdo, $user, 'DELETE_PHOTO', 'Gallery', 'Photo #' . (int)$_POST['photo_id']);
-        $msg = 'Photo removed from album.';
+        $phId = (int)$_POST['photo_id'];
+        if (cmsIsSuperAdmin($user)) {
+            $pdo->prepare('DELETE FROM gallery_photos WHERE id = ?')->execute([$phId]);
+            logAudit($pdo, $user, 'DELETE_PHOTO', 'Gallery', 'Photo #' . $phId);
+            $msg = 'Photo removed from album.';
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM gallery_photos WHERE id = ? LIMIT 1');
+            $stCur->execute([$phId]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                cmsQueuePendingDelete($pdo, $user, 'gallery_photos', $phId, (string)($cur['caption'] ?: ('Photo #' . $phId)), $cur);
+                $msg = 'Photo deletion submitted for Super Admin approval.';
+            }
+        }
     } elseif ($action === 'move_album' && !empty($_POST['id'])) {
+        $albId = (int)$_POST['id'];
         $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
-        if (swapSortOrder($pdo, 'gallery_albums', (int)$_POST['id'], $dir, null, null, 'event_date DESC, id DESC')) {
-            $msg = 'Gallery album order updated.';
+        if (cmsIsSuperAdmin($user)) {
+            if (swapSortOrder($pdo, 'gallery_albums', $albId, $dir, null, null, 'event_date DESC, id DESC')) {
+                $msg = 'Gallery album order updated.';
+            }
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'gallery_albums', $albId, $dir, 'Reorder Gallery Album #' . $albId, null, null, 'event_date DESC, id DESC');
+            $msg = 'Gallery album reorder submitted for Super Admin approval.';
         }
     } elseif ($action === 'delete_album' && !empty($_POST['id'])) {
         $albId = (int)$_POST['id'];

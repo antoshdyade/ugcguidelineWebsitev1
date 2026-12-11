@@ -70,9 +70,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'move' && !empty($_POST['id'])) {
+        $dirId = (int)$_POST['id'];
         $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
-        if (swapSortOrder($pdo, 'telephone_directory', (int)$_POST['id'], $dir, null, null, 'id ASC')) {
-            $msg = 'Directory order updated.';
+        if ($isSuper) {
+            if (swapSortOrder($pdo, 'telephone_directory', $dirId, $dir, null, null, 'id ASC')) {
+                $msg = 'Directory order updated.';
+            }
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'telephone_directory', $dirId, $dir, 'Reorder Telephone Directory #' . $dirId, null, null, 'id ASC');
+            $msg = 'Directory reorder submitted for Super Admin approval.';
         }
     } elseif ($action === 'delete' && !empty($_POST['id'])) {
         $delId = (int)$_POST['id'];

@@ -15,6 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrfToken($_POST['csrf_token'] ?? null);
     $action = $_POST['action'] ?? '';
     $seo = getSeoSettings($pdo);
+    $isSuper = cmsIsSuperAdmin($user);
 
     if ($action === 'save_global_seo') {
         $next = [
@@ -36,9 +37,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'hitCounterLabel'        => trim((string)($_POST['hit_counter_label'] ?? 'Website Visits')) ?: 'Website Visits',
             'routeOverrides'         => $seo['routeOverrides'] ?? [],
         ];
-        saveSeoSettings($pdo, $next);
-        logAudit($pdo, $user, 'UPDATE_SEO_SETTINGS', 'SEO', 'Global SEO, Schema.org & Hit Counter');
-        $msg = 'Global SEO configuration, Schema.org metadata & Footer Hit Counter settings saved.';
+        if ($isSuper) {
+            saveSeoSettings($pdo, $next);
+            logAudit($pdo, $user, 'UPDATE_SEO_SETTINGS', 'SEO', 'Global SEO, Schema.org & Hit Counter');
+            $msg = 'Global SEO configuration, Schema.org metadata & Footer Hit Counter settings saved.';
+        } else {
+            cmsQueueKvConfigRevision($pdo, $user, 'seo_settings', 'Global SEO & Hit Counter Configuration', $seo, $next);
+            $msg = 'Global SEO & Hit Counter updates submitted for Super Admin approval. Live metadata remains unchanged.';
+        }
     } elseif ($action === 'save_route_override') {
         $path = ltrim(trim((string)($_POST['route_path'] ?? '')), '/');
         $title = trim((string)($_POST['route_title'] ?? ''));
@@ -79,10 +85,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'noIndex'     => $noIndex,
                 ];
             }
-            $seo['routeOverrides'] = array_values($overrides);
-            saveSeoSettings($pdo, $seo);
-            logAudit($pdo, $user, 'SAVE_SEO_OVERRIDE', 'SEO Route', $path);
-            $msg = 'Saved custom SEO meta rule for: ' . $path;
+            $nextSeo = $seo;
+            $nextSeo['routeOverrides'] = array_values($overrides);
+            if ($isSuper) {
+                saveSeoSettings($pdo, $nextSeo);
+                logAudit($pdo, $user, 'SAVE_SEO_OVERRIDE', 'SEO Route', $path);
+                $msg = 'Saved custom SEO meta rule for: ' . $path;
+            } else {
+                cmsQueueKvConfigRevision($pdo, $user, 'seo_settings', 'SEO Route Override: ' . $path, $seo, $nextSeo);
+                $msg = 'SEO route meta rule for "' . $path . '" submitted for Super Admin approval.';
+            }
         }
     } elseif ($action === 'delete_route_override' && !empty($_POST['override_id'])) {
         $delId = (int)$_POST['override_id'];
@@ -90,10 +102,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             is_array($seo['routeOverrides'] ?? null) ? $seo['routeOverrides'] : [],
             static fn($ov) => (int)($ov['id'] ?? 0) !== $delId
         ));
-        $seo['routeOverrides'] = $overrides;
-        saveSeoSettings($pdo, $seo);
-        logAudit($pdo, $user, 'DELETE_SEO_OVERRIDE', 'SEO Route', 'ID #' . $delId);
-        $msg = 'Removed per-route SEO rule.';
+        $nextSeo = $seo;
+        $nextSeo['routeOverrides'] = $overrides;
+        if ($isSuper) {
+            saveSeoSettings($pdo, $nextSeo);
+            logAudit($pdo, $user, 'DELETE_SEO_OVERRIDE', 'SEO Route', 'ID #' . $delId);
+            $msg = 'Removed per-route SEO rule.';
+        } else {
+            cmsQueueKvConfigRevision($pdo, $user, 'seo_settings', 'Delete SEO Route Override #' . $delId, $seo, $nextSeo);
+            $msg = 'SEO route override removal submitted for Super Admin approval.';
+        }
     }
 }
 

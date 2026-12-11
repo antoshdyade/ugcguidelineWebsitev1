@@ -114,6 +114,17 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
     <?php foreach ($revisions as $rev):
       $tbl = (string)$rev['entity_table'];
       $tblLabel = (string)($tableConfigs[$tbl]['label'] ?? $tbl);
+      if ($tbl === 'cms_kv_config') {
+          $propPreview = json_decode((string)($rev['proposed_payload_json'] ?? '{}'), true);
+          if (is_array($propPreview) && !empty($propPreview['_config_key'])) {
+              $tblLabel = 'Config: ' . (string)$propPreview['_config_key'];
+          }
+      } elseif ($tbl === 'cms_collection_reorder') {
+          $propPreview = json_decode((string)($rev['proposed_payload_json'] ?? '{}'), true);
+          if (is_array($propPreview) && !empty($propPreview['_table'])) {
+              $tblLabel = 'Reorder: ' . (string)($tableConfigs[(string)$propPreview['_table']]['label'] ?? $propPreview['_table']);
+          }
+      }
       $act = (string)$rev['action_type'];
       $actBg = $act === 'delete' ? '#FFE4E6' : ($act === 'update' ? '#EFF6FF' : '#ECFDF5');
       $actColor = $act === 'delete' ? '#9F1239' : ($act === 'update' ? '#1D4ED8' : '#065F46');
@@ -127,7 +138,7 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
                 <?= e($act) ?>
               </span>
               <span style="display:inline-block;padding:0.15rem 0.5rem;border-radius:6px;font-size:0.7rem;font-weight:700;background:#F5F5F4;color:#44403C;border:1px solid #E7E5E4;">
-                <?= e($tblLabel) ?> <?= !empty($rev['entity_id']) ? ('#' . (int)$rev['entity_id']) : '' ?>
+                <?= e($tblLabel) ?> <?= ($tbl !== 'cms_kv_config' && !empty($rev['entity_id'])) ? ('#' . (int)$rev['entity_id']) : '' ?>
               </span>
               <?= cmsModerationStatusBadge((string)$rev['status']) ?>
             </div>

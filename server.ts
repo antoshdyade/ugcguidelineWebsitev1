@@ -162,6 +162,7 @@ import type {
   SecurityConfig,
   SeoSettings,
   SiteMigrationManifest,
+  SiteSettings,
   SportsAchievement,
   SportsData,
   SportsEvent,
@@ -1882,6 +1883,75 @@ async function startServer() {
     return res.created;
   }
 
+  function queueSingletonConfigUpdate(
+    actor: CmsUser,
+    params: {
+      configKey: string;
+      entityTitle: string;
+      auditAction: string;
+      auditCategory: string;
+      currentSnapshot: Record<string, unknown>;
+      proposedPayload: Record<string, unknown>;
+    },
+  ) {
+    const revision = recordModerationQueue(actor, {
+      entityTable: 'singleton_config',
+      entityId: 0,
+      actionType: 'update',
+      entityTitle: params.entityTitle,
+      currentSnapshot: params.currentSnapshot,
+      proposedPayload: {
+        ...params.proposedPayload,
+        _configKey: params.configKey,
+      },
+    });
+    addAudit(actor, `QUEUE_${params.auditAction}`, params.auditCategory, params.entityTitle);
+    saveDatabase();
+    return {
+      ok: true,
+      queuedForApproval: true,
+      revision,
+      message: `${params.entityTitle} update queued for Super Admin approval before publishing live.`,
+    };
+  }
+
+  function queueCollectionReorder(
+    actor: CmsUser,
+    params: {
+      targetKey: string;
+      entityTitle: string;
+      orderedIds: number[];
+      currentIds: number[];
+      deptId?: number;
+      auditCategory: string;
+    },
+  ) {
+    const revision = recordModerationQueue(actor, {
+      entityTable: 'collection_reorder',
+      entityId: params.deptId ?? 0,
+      actionType: 'update',
+      entityTitle: params.entityTitle,
+      currentSnapshot: {
+        _target: params.targetKey,
+        ...(params.deptId !== undefined ? { deptId: params.deptId } : {}),
+        orderedIds: params.currentIds,
+      },
+      proposedPayload: {
+        _target: params.targetKey,
+        ...(params.deptId !== undefined ? { deptId: params.deptId } : {}),
+        orderedIds: params.orderedIds.map(Number),
+      },
+    });
+    addAudit(actor, 'QUEUE_REORDER', params.auditCategory, params.entityTitle);
+    saveDatabase();
+    return {
+      ok: true,
+      queuedForApproval: true,
+      revision,
+      message: `${params.entityTitle} order change queued for Super Admin approval.`,
+    };
+  }
+
   // Admin overview data (all pages including unpublished/pending, users, audit logs)
   app.get('/api/admin/state', requireAdmin(), (req, res) => {
     const currentUser = (req as express.Request & { currentUser: CmsUser }).currentUser;
@@ -2068,14 +2138,12 @@ async function startServer() {
       showOnHome: showOnHome !== false,
       menuLocation: loc,
     };
-    db.categories.push(cat);
-
+    let starter: typeof db.pages[number] | null = null;
     if (createDefaultPage !== false) {
       const pageSlug = `${cleanSlug}-overview`;
       if (!db.pages.some((p) => p.slug === pageSlug)) {
         const nextPageId = Math.max(100, ...db.pages.map((p) => p.id)) + 1;
-        const direct = canPublishDirectly(actor.role);
-        const starter = {
+        starter = {
           id: nextPageId,
           categorySlug: cat.slug,
           slug: pageSlug,
@@ -2084,24 +2152,41 @@ async function startServer() {
           contentHtml: `<h2>${cat.name}</h2><p>${cat.description}</p><h3>Highlights &amp; Guidelines</h3><ul><li>Managed dynamically via Admin Dashboard &rarr; Pages &amp; UGC Content.</li><li>Add more micro-pages under the <strong>${cat.name}</strong> category to expand the left sidebar menu automatically.</li></ul>`,
           showShareBar: true,
           isShareable: true,
-          isPublished: direct,
-          status: (direct ? 'published' : 'pending_approval') as ContentModerationStatus,
+          isPublished: true,
+          status: 'published',
           sortOrder: 1,
           updatedAt: new Date().toISOString().slice(0, 10),
           updatedBy: actor.fullName,
         };
-        db.pages.push(starter);
-        if (!direct) {
-          recordModerationQueue(actor, {
-            entityTable: 'pages',
-            entityId: starter.id,
-            actionType: 'create',
-            entityTitle: starter.title,
-            currentSnapshot: null,
-            proposedPayload: { ...starter, isPublished: true, status: 'published' },
-          });
-        }
       }
+    }
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'categories',
+        entityId: cat.id,
+        actionType: 'create',
+        entityTitle: cat.name,
+        currentSnapshot: null,
+        proposedPayload: {
+          ...cat,
+          ...(starter ? { _starterPage: starter } : {}),
+        },
+      });
+      addAudit(actor, 'QUEUE_CREATE_CATEGORY', 'Category', cat.name);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: cat,
+        message: `Navigation category "${cat.name}" submitted for Super Admin approval.`,
+      });
+      return;
+    }
+
+    db.categories.push(cat);
+    if (starter) {
+      db.pages.push(starter);
     }
 
     addAudit(actor, 'CREATE_CATEGORY', 'Category', cat.name);
@@ -2114,6 +2199,16 @@ async function startServer() {
     const { orderedIds } = req.body as { orderedIds?: number[] };
     if (!Array.isArray(orderedIds)) {
       res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
+    }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'categories',
+        entityTitle: 'Navigation Categories',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(db.categories).map((c) => c.id),
+        auditCategory: 'Category',
+      }));
       return;
     }
     orderedIds.forEach((id, idx) => {
@@ -2134,21 +2229,50 @@ async function startServer() {
       return;
     }
     const { name, shortLabel, ugcCode, description, sortOrder, showInMenu, showOnHome, menuLocation } = req.body;
-    if (name !== undefined) cat.name = String(name).trim();
-    if (shortLabel !== undefined) cat.shortLabel = String(shortLabel).trim();
-    if (ugcCode !== undefined) cat.ugcCode = String(ugcCode).trim();
-    if (description !== undefined) cat.description = String(description).trim();
-    if (sortOrder !== undefined) cat.sortOrder = Number(sortOrder);
-    if (menuLocation === 'main' || menuLocation === 'more' || menuLocation === 'hidden') {
-      cat.menuLocation = menuLocation;
-      cat.showInMenu = menuLocation !== 'hidden';
-    } else if (showInMenu !== undefined) {
-      cat.showInMenu = Boolean(showInMenu);
-      cat.menuLocation = Boolean(showInMenu)
-        ? (cat.menuLocation === 'hidden' || !cat.menuLocation ? 'more' : cat.menuLocation)
-        : 'hidden';
+    const nextLoc =
+      menuLocation === 'main' || menuLocation === 'more' || menuLocation === 'hidden'
+        ? menuLocation
+        : showInMenu !== undefined
+          ? (Boolean(showInMenu) ? (cat.menuLocation === 'hidden' || !cat.menuLocation ? 'more' : cat.menuLocation) : 'hidden')
+          : cat.menuLocation;
+    const nextShowInMenu =
+      menuLocation === 'main' || menuLocation === 'more' || menuLocation === 'hidden'
+        ? menuLocation !== 'hidden'
+        : showInMenu !== undefined
+          ? Boolean(showInMenu)
+          : cat.showInMenu;
+    const patch = {
+      ...(name !== undefined ? { name: String(name).trim() } : {}),
+      ...(shortLabel !== undefined ? { shortLabel: String(shortLabel).trim() } : {}),
+      ...(ugcCode !== undefined ? { ugcCode: String(ugcCode).trim() } : {}),
+      ...(description !== undefined ? { description: String(description).trim() } : {}),
+      ...(sortOrder !== undefined ? { sortOrder: Number(sortOrder) } : {}),
+      menuLocation: nextLoc,
+      showInMenu: nextShowInMenu,
+      ...(showOnHome !== undefined ? { showOnHome: Boolean(showOnHome) } : {}),
+    };
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(cat) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'categories',
+        entityId: cat.id,
+        actionType: 'update',
+        entityTitle: String(patch.name || cat.name),
+        currentSnapshot: snap,
+        proposedPayload: { ...snap, ...patch },
+      });
+      addAudit(actor, 'QUEUE_UPDATE_CATEGORY', 'Category', cat.name);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: cat,
+        message: `Updates to category "${cat.name}" queued for Super Admin approval.`,
+      });
+      return;
     }
-    if (showOnHome !== undefined) cat.showOnHome = Boolean(showOnHome);
+    Object.assign(cat, patch);
     db.categories.sort((a, b) => a.sortOrder - b.sortOrder);
     addAudit(actor, 'UPDATE_CATEGORY', 'Category', cat.name);
     saveDatabase();
@@ -2164,6 +2288,27 @@ async function startServer() {
     const idx = db.categories.findIndex((c) => c.id === Number(req.params.id));
     if (idx === -1) {
       res.status(404).json({ error: 'Category not found.' });
+      return;
+    }
+    const target = db.categories[idx];
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(target) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'categories',
+        entityId: target.id,
+        actionType: 'delete',
+        entityTitle: target.name,
+        currentSnapshot: snap,
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_CATEGORY', 'Category', target.name);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        message: `Deletion of category "${target.name}" queued for Super Admin approval.`,
+      });
       return;
     }
     const [removed] = db.categories.splice(idx, 1);
@@ -2281,6 +2426,22 @@ async function startServer() {
     const { orderedIds } = req.body as { orderedIds?: number[] };
     if (!Array.isArray(orderedIds)) {
       res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
+    }
+    if (!canPublishDirectly(actor.role)) {
+      const allowedIds = orderedIds
+        .map(Number)
+        .filter((id) => {
+          const pg = db.pages.find((p) => p.id === id);
+          return Boolean(pg && canUserAccessPage(actor, pg));
+        });
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'pages',
+        entityTitle: 'CMS Pages Order',
+        orderedIds: allowedIds,
+        currentIds: sortByOrder(db.pages).map((p) => p.id),
+        auditCategory: 'Page',
+      }));
       return;
     }
     orderedIds.forEach((id, idx) => {
@@ -2506,6 +2667,17 @@ async function startServer() {
         res.status(400).json({ error: 'Department and orderedIds array are required.' });
         return;
       }
+      if (!canPublishDirectly(actor.role)) {
+        res.status(202).json(queueCollectionReorder(actor, {
+          targetKey: 'department_subpages',
+          entityTitle: `${dept.shortName} Micro-Pages Order`,
+          orderedIds: orderedIds.map(Number),
+          currentIds: sortByOrder(dept.subPages).map((s) => s.id),
+          deptId: dept.id,
+          auditCategory: dept.shortName,
+        }));
+        return;
+      }
       dept.subPages = applyReorderIds(dept.subPages, orderedIds);
       addAudit(actor, 'REORDER_DEPT_SUBPAGES', dept.shortName, 'Updated micro-page menu order');
       saveDatabase();
@@ -2659,6 +2831,26 @@ async function startServer() {
         isHod: Boolean(isHod ?? false),
         sortOrder: sortOrder !== undefined && Number(sortOrder) > 0 ? Number(sortOrder) : maxOrder + 1,
       };
+      if (!canPublishDirectly(actor.role)) {
+        const revision = recordModerationQueue(actor, {
+          entityTable: 'department_faculty',
+          entityId: fac.id,
+          actionType: 'create',
+          entityTitle: `${dept.shortName} · ${fac.name}`,
+          currentSnapshot: null,
+          proposedPayload: fac as unknown as Record<string, unknown>,
+        });
+        addAudit(actor, 'QUEUE_ADD_FACULTY', dept.shortName, fac.name);
+        saveDatabase();
+        res.status(202).json({
+          ok: true,
+          queuedForApproval: true,
+          revision,
+          item: fac,
+          message: `Faculty "${fac.name}" submitted for Super Admin approval.`,
+        });
+        return;
+      }
       dept.faculty.push(fac);
       dept.faculty = sortByOrder(dept.faculty);
       addAudit(actor, 'ADD_FACULTY', dept.shortName, fac.name);
@@ -2676,6 +2868,17 @@ async function startServer() {
       const { orderedIds } = req.body as { orderedIds?: number[] };
       if (!dept || !Array.isArray(orderedIds)) {
         res.status(400).json({ error: 'Department and orderedIds array are required.' });
+        return;
+      }
+      if (!canPublishDirectly(actor.role)) {
+        res.status(202).json(queueCollectionReorder(actor, {
+          targetKey: 'department_faculty',
+          entityTitle: `${dept.shortName} Faculty Order`,
+          orderedIds: orderedIds.map(Number),
+          currentIds: sortByOrder(dept.faculty).map((f) => f.id),
+          deptId: dept.id,
+          auditCategory: dept.shortName,
+        }));
         return;
       }
       dept.faculty = applyReorderIds(dept.faculty, orderedIds);
@@ -2696,25 +2899,48 @@ async function startServer() {
         res.status(404).json({ error: 'Faculty member not found.' });
         return;
       }
-      if (req.body.name !== undefined) fac.name = String(req.body.name);
-      if (req.body.designation !== undefined) fac.designation = String(req.body.designation);
-      if (req.body.qualification !== undefined) fac.qualification = String(req.body.qualification);
-      if (req.body.specialization !== undefined) fac.specialization = String(req.body.specialization);
-      if (req.body.email !== undefined) fac.email = String(req.body.email);
-      if (req.body.phone !== undefined) fac.phone = String(req.body.phone).trim() || undefined;
-      if (req.body.experienceYears !== undefined) fac.experienceYears = Number(req.body.experienceYears);
-      if (req.body.photoUrl !== undefined) fac.photoUrl = String(req.body.photoUrl);
+      const patch: Record<string, unknown> = {};
+      if (req.body.name !== undefined) patch.name = String(req.body.name);
+      if (req.body.designation !== undefined) patch.designation = String(req.body.designation);
+      if (req.body.qualification !== undefined) patch.qualification = String(req.body.qualification);
+      if (req.body.specialization !== undefined) patch.specialization = String(req.body.specialization);
+      if (req.body.email !== undefined) patch.email = String(req.body.email);
+      if (req.body.phone !== undefined) patch.phone = String(req.body.phone).trim() || undefined;
+      if (req.body.experienceYears !== undefined) patch.experienceYears = Number(req.body.experienceYears);
+      if (req.body.photoUrl !== undefined) patch.photoUrl = String(req.body.photoUrl);
       if (req.body.externalProfileUrl !== undefined) {
-        fac.externalProfileUrl = String(req.body.externalProfileUrl).trim() || undefined;
+        patch.externalProfileUrl = String(req.body.externalProfileUrl).trim() || undefined;
       }
       if (req.body.externalProfileLabel !== undefined) {
-        fac.externalProfileLabel = String(req.body.externalProfileLabel).trim() || undefined;
+        patch.externalProfileLabel = String(req.body.externalProfileLabel).trim() || undefined;
       }
-      if (Array.isArray(req.body.customFields)) fac.customFields = req.body.customFields;
-      if (req.body.isHod !== undefined) fac.isHod = Boolean(req.body.isHod);
+      if (Array.isArray(req.body.customFields)) patch.customFields = req.body.customFields;
+      if (req.body.isHod !== undefined) patch.isHod = Boolean(req.body.isHod);
       if (req.body.sortOrder !== undefined && Number(req.body.sortOrder) > 0) {
-        fac.sortOrder = Number(req.body.sortOrder);
+        patch.sortOrder = Number(req.body.sortOrder);
       }
+      if (!canPublishDirectly(actor.role)) {
+        const snap = { ...(structuredClone(fac) as unknown as Record<string, unknown>), departmentId: dept.id };
+        const revision = recordModerationQueue(actor, {
+          entityTable: 'department_faculty',
+          entityId: fac.id,
+          actionType: 'update',
+          entityTitle: `${dept.shortName} · ${String(patch.name || fac.name)}`,
+          currentSnapshot: snap,
+          proposedPayload: { ...snap, ...patch, departmentId: dept.id },
+        });
+        addAudit(actor, 'QUEUE_UPDATE_FACULTY', dept.shortName, fac.name);
+        saveDatabase();
+        res.status(202).json({
+          ok: true,
+          queuedForApproval: true,
+          revision,
+          item: fac,
+          message: `Updates to faculty "${fac.name}" queued for Super Admin approval.`,
+        });
+        return;
+      }
+      Object.assign(fac, patch);
       dept.faculty = sortByOrder(dept.faculty);
       addAudit(actor, 'UPDATE_FACULTY', dept.shortName, fac.name);
       saveDatabase();
@@ -2735,6 +2961,27 @@ async function startServer() {
       const idx = dept.faculty.findIndex((f) => f.id === Number(req.params.facultyId));
       if (idx === -1) {
         res.status(404).json({ error: 'Faculty not found.' });
+        return;
+      }
+      const target = dept.faculty[idx];
+      if (!canPublishDirectly(actor.role)) {
+        const snap = { ...(structuredClone(target) as unknown as Record<string, unknown>), departmentId: dept.id };
+        const revision = recordModerationQueue(actor, {
+          entityTable: 'department_faculty',
+          entityId: target.id,
+          actionType: 'delete',
+          entityTitle: `${dept.shortName} · ${target.name}`,
+          currentSnapshot: snap,
+          proposedPayload: null,
+        });
+        addAudit(actor, 'QUEUE_DELETE_FACULTY', dept.shortName, target.name);
+        saveDatabase();
+        res.status(202).json({
+          ok: true,
+          queuedForApproval: true,
+          revision,
+          message: `Deletion of faculty "${target.name}" queued for Super Admin approval.`,
+        });
         return;
       }
       const [removed] = dept.faculty.splice(idx, 1);
@@ -2773,6 +3020,26 @@ async function startServer() {
         photoUrl: photoUrl ? String(photoUrl) : undefined,
         sortOrder: sortOrder !== undefined ? Number(sortOrder) : maxOrder + 1,
       };
+      if (!canPublishDirectly(actor.role)) {
+        const revision = recordModerationQueue(actor, {
+          entityTable: 'department_labs',
+          entityId: lab.id,
+          actionType: 'create',
+          entityTitle: `${dept.shortName} · ${lab.name}`,
+          currentSnapshot: null,
+          proposedPayload: lab as unknown as Record<string, unknown>,
+        });
+        addAudit(actor, 'QUEUE_ADD_LAB', dept.shortName, lab.name);
+        saveDatabase();
+        res.status(202).json({
+          ok: true,
+          queuedForApproval: true,
+          revision,
+          item: lab,
+          message: `Laboratory "${lab.name}" submitted for Super Admin approval.`,
+        });
+        return;
+      }
       dept.labs.push(lab);
       addAudit(actor, 'ADD_LAB', dept.shortName, lab.name);
       saveDatabase();
@@ -2789,6 +3056,17 @@ async function startServer() {
       const { orderedIds } = req.body as { orderedIds?: number[] };
       if (!dept || !Array.isArray(orderedIds)) {
         res.status(400).json({ error: 'Department and orderedIds array are required.' });
+        return;
+      }
+      if (!canPublishDirectly(actor.role)) {
+        res.status(202).json(queueCollectionReorder(actor, {
+          targetKey: 'department_labs',
+          entityTitle: `${dept.shortName} Labs Order`,
+          orderedIds: orderedIds.map(Number),
+          currentIds: sortByOrder(dept.labs).map((l) => l.id),
+          deptId: dept.id,
+          auditCategory: dept.shortName,
+        }));
         return;
       }
       dept.labs = applyReorderIds(dept.labs, orderedIds);
@@ -2809,12 +3087,35 @@ async function startServer() {
         res.status(404).json({ error: 'Laboratory not found.' });
         return;
       }
-      if (req.body.name !== undefined) lab.name = String(req.body.name);
-      if (req.body.areaSqFt !== undefined) lab.areaSqFt = Number(req.body.areaSqFt);
-      if (req.body.equipmentSummary !== undefined) lab.equipmentSummary = String(req.body.equipmentSummary);
-      if (req.body.incharge !== undefined) lab.incharge = String(req.body.incharge);
-      if (req.body.photoUrl !== undefined) lab.photoUrl = req.body.photoUrl ? String(req.body.photoUrl) : undefined;
-      if (req.body.sortOrder !== undefined) lab.sortOrder = Number(req.body.sortOrder);
+      const patch: Record<string, unknown> = {};
+      if (req.body.name !== undefined) patch.name = String(req.body.name);
+      if (req.body.areaSqFt !== undefined) patch.areaSqFt = Number(req.body.areaSqFt);
+      if (req.body.equipmentSummary !== undefined) patch.equipmentSummary = String(req.body.equipmentSummary);
+      if (req.body.incharge !== undefined) patch.incharge = String(req.body.incharge);
+      if (req.body.photoUrl !== undefined) patch.photoUrl = req.body.photoUrl ? String(req.body.photoUrl) : undefined;
+      if (req.body.sortOrder !== undefined) patch.sortOrder = Number(req.body.sortOrder);
+      if (!canPublishDirectly(actor.role)) {
+        const snap = { ...(structuredClone(lab) as unknown as Record<string, unknown>), departmentId: dept.id };
+        const revision = recordModerationQueue(actor, {
+          entityTable: 'department_labs',
+          entityId: lab.id,
+          actionType: 'update',
+          entityTitle: `${dept.shortName} · ${String(patch.name || lab.name)}`,
+          currentSnapshot: snap,
+          proposedPayload: { ...snap, ...patch, departmentId: dept.id },
+        });
+        addAudit(actor, 'QUEUE_UPDATE_LAB', dept.shortName, lab.name);
+        saveDatabase();
+        res.status(202).json({
+          ok: true,
+          queuedForApproval: true,
+          revision,
+          item: lab,
+          message: `Updates to laboratory "${lab.name}" queued for Super Admin approval.`,
+        });
+        return;
+      }
+      Object.assign(lab, patch);
       addAudit(actor, 'UPDATE_LAB', dept.shortName, lab.name);
       saveDatabase();
       res.json(lab);
@@ -2834,6 +3135,27 @@ async function startServer() {
       const idx = dept.labs.findIndex((l) => l.id === Number(req.params.labId));
       if (idx === -1) {
         res.status(404).json({ error: 'Laboratory not found.' });
+        return;
+      }
+      const target = dept.labs[idx];
+      if (!canPublishDirectly(actor.role)) {
+        const snap = { ...(structuredClone(target) as unknown as Record<string, unknown>), departmentId: dept.id };
+        const revision = recordModerationQueue(actor, {
+          entityTable: 'department_labs',
+          entityId: target.id,
+          actionType: 'delete',
+          entityTitle: `${dept.shortName} · ${target.name}`,
+          currentSnapshot: snap,
+          proposedPayload: null,
+        });
+        addAudit(actor, 'QUEUE_DELETE_LAB', dept.shortName, target.name);
+        saveDatabase();
+        res.status(202).json({
+          ok: true,
+          queuedForApproval: true,
+          revision,
+          message: `Deletion of laboratory "${target.name}" queued for Super Admin approval.`,
+        });
         return;
       }
       const [removed] = dept.labs.splice(idx, 1);
@@ -2871,6 +3193,8 @@ async function startServer() {
       return;
     }
     const nextId = Math.max(1, ...db.departments.map((d) => d.id)) + 1;
+    const directDept = canPublishDirectly(actor.role);
+    const desiredPublished = req.body.isPublished !== undefined ? Boolean(req.body.isPublished) : true;
     const created = {
       id: nextId,
       slug: cleanSlug,
@@ -2887,9 +3211,9 @@ async function startServer() {
       mission: String(mission || 'Prepare industry-ready engineers with strong ethical foundations.'),
       heroImageUrl: String(heroImageUrl || '/src/assets/images/hero_robotics_lab_1794512596365.jpg'),
       isShareable: req.body.isShareable !== undefined ? Boolean(req.body.isShareable) : true,
-      isPublished: req.body.isPublished !== undefined ? Boolean(req.body.isPublished) : true,
+      isPublished: directDept ? desiredPublished : false,
       sortOrder: db.departments.length + 1,
-      status: (canPublishDirectly(actor.role) ? 'published' : 'pending_approval') as ContentModerationStatus,
+      status: (directDept ? 'published' : 'pending_approval') as ContentModerationStatus,
       subPages: [
         {
           id: nextId * 100 + 1,
@@ -2987,6 +3311,26 @@ async function startServer() {
       labs: [],
     };
     db.departments.push(created);
+    if (!directDept) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'departments',
+        entityId: created.id,
+        actionType: 'create',
+        entityTitle: created.name,
+        currentSnapshot: null,
+        proposedPayload: { ...created, isPublished: desiredPublished, status: 'published' },
+      });
+      addAudit(actor, 'QUEUE_CREATE_DEPARTMENT', 'Department', created.name);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: created,
+        message: `Department "${created.name}" submitted for Super Admin approval.`,
+      });
+      return;
+    }
     addAudit(actor, 'CREATE_DEPARTMENT', 'Department', created.name);
     saveDatabase();
     res.status(201).json(created);
@@ -2995,6 +3339,16 @@ async function startServer() {
   app.put('/api/admin/departments/reorder', requireAdmin('settings'), (req, res) => {
     const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
     const orderedIds = Array.isArray(req.body.orderedIds) ? req.body.orderedIds.map(Number) : [];
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'departments',
+        entityTitle: 'Academic Departments Order',
+        orderedIds,
+        currentIds: sortByOrder(db.departments).map((d) => d.id),
+        auditCategory: 'Department',
+      }));
+      return;
+    }
     db.departments = applyReorderIds(db.departments, orderedIds);
     addAudit(actor, 'REORDER_DEPARTMENTS', 'Department', `${orderedIds.length} departments`);
     saveDatabase();
@@ -3201,6 +3555,16 @@ async function startServer() {
       res.status(400).json({ error: 'orderedIds array is required.' });
       return;
     }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'sliders',
+        entityTitle: 'Hero Sliders Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(db.sliders).map((s) => s.id),
+        auditCategory: 'Slider',
+      }));
+      return;
+    }
     db.sliders = applyReorderIds(db.sliders, orderedIds);
     addAudit(actor, 'REORDER_SLIDERS', 'Slider', 'Updated hero slider order');
     saveDatabase();
@@ -3319,6 +3683,16 @@ async function startServer() {
       res.status(400).json({ error: 'orderedIds array is required.' });
       return;
     }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'ticker',
+        entityTitle: 'Scrolling Ticker Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(db.ticker).map((t) => t.id),
+        auditCategory: 'Ticker',
+      }));
+      return;
+    }
     db.ticker = applyReorderIds(db.ticker, orderedIds);
     addAudit(actor, 'REORDER_TICKER', 'Ticker', 'Updated scrolling ticker order');
     saveDatabase();
@@ -3404,6 +3778,16 @@ async function startServer() {
     const { orderedIds } = req.body as { orderedIds?: number[] };
     if (!Array.isArray(orderedIds)) {
       res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
+    }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'campus_events',
+        entityTitle: 'Events & Circulars Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(db.events).map((e) => e.id),
+        auditCategory: 'Event',
+      }));
       return;
     }
     db.events = applyReorderIds(db.events, orderedIds);
@@ -3529,6 +3913,16 @@ async function startServer() {
     const { orderedIds } = req.body as { orderedIds?: number[] };
     if (!Array.isArray(orderedIds)) {
       res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
+    }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'leadership',
+        entityTitle: 'Leadership & Governance Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(db.leadership).map((l) => l.id),
+        auditCategory: 'Leadership',
+      }));
       return;
     }
     db.leadership = applyReorderIds(db.leadership, orderedIds);
@@ -3662,6 +4056,16 @@ async function startServer() {
       res.status(400).json({ error: 'orderedIds array is required.' });
       return;
     }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'gallery_albums',
+        entityTitle: 'Gallery Albums Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(db.gallery).map((g) => g.id),
+        auditCategory: 'Gallery',
+      }));
+      return;
+    }
     db.gallery = applyReorderIds(db.gallery, orderedIds);
     addAudit(actor, 'REORDER_GALLERY', 'Gallery', 'Updated album order');
     saveDatabase();
@@ -3716,6 +4120,26 @@ async function startServer() {
       caption: String(caption || album.title),
       altText: String(altText || caption || album.title),
     };
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'gallery_photos',
+        entityId: photo.id,
+        actionType: 'create',
+        entityTitle: `${album.title}: ${photo.caption}`,
+        currentSnapshot: null,
+        proposedPayload: { ...photo, albumId: album.id, albumTitle: album.title },
+      });
+      addAudit(actor, 'QUEUE_ADD_GALLERY_PHOTO', 'Gallery', `${album.title}: ${photo.caption}`);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: photo,
+        message: `Gallery photo "${photo.caption}" submitted for Super Admin approval.`,
+      });
+      return;
+    }
     album.photos.push(photo);
     addAudit(actor, 'ADD_GALLERY_PHOTO', 'Gallery', `${album.title}: ${photo.caption}`);
     saveDatabase();
@@ -3732,6 +4156,26 @@ async function startServer() {
     const idx = album.photos.findIndex((p) => p.id === Number(req.params.photoId));
     if (idx === -1) {
       res.status(404).json({ error: 'Photo not found.' });
+      return;
+    }
+    const target = album.photos[idx];
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'gallery_photos',
+        entityId: target.id,
+        actionType: 'delete',
+        entityTitle: `${album.title}: ${target.caption}`,
+        currentSnapshot: { ...structuredClone(target), albumId: album.id, albumTitle: album.title },
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_GALLERY_PHOTO', 'Gallery', `${album.title}: ${target.caption}`);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        message: `Deletion of gallery photo "${target.caption}" queued for Super Admin approval.`,
+      });
       return;
     }
     album.photos.splice(idx, 1);
@@ -3787,6 +4231,16 @@ async function startServer() {
     const { orderedIds } = req.body as { orderedIds?: number[] };
     if (!Array.isArray(orderedIds)) {
       res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
+    }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'telephone_directory',
+        entityTitle: 'Telephone Directory Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(db.telephoneDirectory).map((t) => t.id),
+        auditCategory: 'Directory',
+      }));
       return;
     }
     db.telephoneDirectory = applyReorderIds(db.telephoneDirectory, orderedIds);
@@ -3980,6 +4434,16 @@ async function startServer() {
       res.status(400).json({ error: 'orderedIds array is required.' });
       return;
     }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'documents',
+        entityTitle: 'Documents & Circulars Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(db.documents).map((d) => d.id),
+        auditCategory: 'Document',
+      }));
+      return;
+    }
     db.documents = applyReorderIds(db.documents, orderedIds);
     addAudit(actor, 'REORDER_DOCUMENTS', 'Document', 'Updated documents repository order');
     saveDatabase();
@@ -4056,6 +4520,26 @@ async function startServer() {
       isActive: isActive !== false,
       sortOrder: current.length + 1,
     };
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'document_categories',
+        entityId: nextItem.id,
+        actionType: 'create',
+        entityTitle: `${cleanName} (${targetSection})`,
+        currentSnapshot: null,
+        proposedPayload: nextItem as unknown as Record<string, unknown>,
+      });
+      addAudit(actor, 'QUEUE_CREATE_DOCUMENT_CATEGORY', 'DocumentCategory', `${cleanName} (${targetSection})`);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: nextItem,
+        message: `Document category "${cleanName}" submitted for Super Admin approval.`,
+      });
+      return;
+    }
     const updated = normalizeDocumentCategories([...current, nextItem]);
     db.settings = { ...db.settings, documentCategories: updated };
     addAudit(actor, 'CREATE_DOCUMENT_CATEGORY', 'DocumentCategory', `${cleanName} (${targetSection})`);
@@ -4071,6 +4555,16 @@ async function startServer() {
       return;
     }
     const current = normalizeDocumentCategories(db.settings.documentCategories);
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'document_categories',
+        entityTitle: 'Document Categories Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: current.map((c) => c.id),
+        auditCategory: 'DocumentCategory',
+      }));
+      return;
+    }
     const updated = normalizeDocumentCategories(applyReorderIds(current, orderedIds));
     db.settings = { ...db.settings, documentCategories: updated };
     addAudit(actor, 'REORDER_DOCUMENT_CATEGORIES', 'DocumentCategory', 'Reordered repository categories');
@@ -4105,17 +4599,34 @@ async function startServer() {
       return;
     }
     const nextName = body.name !== undefined ? String(body.name).trim() || existing.name : existing.name;
+    const proposedItem: DocumentCategoryItem = {
+      ...existing,
+      name: nextName,
+      section: nextSection,
+      isActive: typeof body.isActive === 'boolean' ? body.isActive : existing.isActive,
+    };
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'document_categories',
+        entityId: existing.id,
+        actionType: 'update',
+        entityTitle: `${nextName} (${nextSection})`,
+        currentSnapshot: structuredClone(existing) as unknown as Record<string, unknown>,
+        proposedPayload: { ...proposedItem, _oldName: existing.name },
+      });
+      addAudit(actor, 'QUEUE_UPDATE_DOCUMENT_CATEGORY', 'DocumentCategory', `${nextName} (${nextSection})`);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: existing,
+        message: `Updates to document category "${existing.name}" queued for Super Admin approval.`,
+      });
+      return;
+    }
     const updated = normalizeDocumentCategories(
-      current.map((c) =>
-        c.id === targetId
-          ? {
-              ...c,
-              name: nextName,
-              section: nextSection,
-              isActive: typeof body.isActive === 'boolean' ? body.isActive : c.isActive,
-            }
-          : c,
-      ),
+      current.map((c) => (c.id === targetId ? proposedItem : c)),
     );
     if (nextName !== existing.name) {
       db.documents = db.documents.map((d) =>
@@ -4140,6 +4651,25 @@ async function startServer() {
     if (!canUserManageDocumentCategory(actor, existing.section, current)) {
       res.status(403).json({
         error: 'Access Denied: Examination Coordinators may only delete Question Papers or Results categories.',
+      });
+      return;
+    }
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'document_categories',
+        entityId: existing.id,
+        actionType: 'delete',
+        entityTitle: existing.name,
+        currentSnapshot: structuredClone(existing) as unknown as Record<string, unknown>,
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_DOCUMENT_CATEGORY', 'DocumentCategory', existing.name);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        message: `Deletion of document category "${existing.name}" queued for Super Admin approval.`,
       });
       return;
     }
@@ -4212,6 +4742,16 @@ async function startServer() {
       return;
     }
     const list = db.settings.customHomeComponents ?? [];
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'home_components',
+        entityTitle: 'Homepage Components Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(list).map((c) => c.id),
+        auditCategory: 'HomeComponent',
+      }));
+      return;
+    }
     orderedIds.forEach((id, idx) => {
       const item = list.find((c) => c.id === Number(id));
       if (item) item.sortOrder = idx + 1;
@@ -4349,6 +4889,18 @@ async function startServer() {
             }))
         : seo.pageOverrides,
     };
+
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueSingletonConfigUpdate(actor, {
+        configKey: 'seo',
+        entityTitle: 'SEO & Discovery Configuration',
+        auditAction: 'UPDATE_SEO_CONFIG',
+        auditCategory: 'SEO',
+        currentSnapshot: structuredClone(seo) as unknown as Record<string, unknown>,
+        proposedPayload: nextSeo as unknown as Record<string, unknown>,
+      }));
+      return;
+    }
 
     const nextOffset = Number(nextSeo.hitCounterStartOffset || 0);
     if (nextOffset !== prevOffset) {
@@ -4778,11 +5330,7 @@ async function startServer() {
       ? normalizeLanguages(incoming.languages)
       : normalizeLanguages(db.settings.languages);
 
-    const nextDocumentCategories = Array.isArray(incoming.documentCategories)
-      ? normalizeDocumentCategories(incoming.documentCategories)
-      : normalizeDocumentCategories(db.settings.documentCategories || DEFAULT_DOCUMENT_CATEGORIES);
-
-    db.settings = {
+    const nextSettings: SiteSettings = {
       ...db.settings,
       ...incoming,
       shortCode: nextShortCode,
@@ -4793,7 +5341,8 @@ async function startServer() {
       footerConfig: nextFooterConfig,
       creditsPage: nextCreditsPage,
       languages: nextLanguages,
-      documentCategories: nextDocumentCategories,
+      documentCategories: normalizeDocumentCategories(db.settings.documentCategories || DEFAULT_DOCUMENT_CATEGORIES),
+      customHomeComponents: db.settings.customHomeComponents,
       socialMediaLinks: nextSocialMediaLinks,
       socialLinks: Array.isArray(nextSocialMediaLinks)
         ? syncLegacySocialLinks(nextSocialMediaLinks)
@@ -4806,6 +5355,22 @@ async function startServer() {
           ? incoming.autoCropImages
           : (db.settings.autoCropImages ?? true),
     };
+
+    if (!canPublishDirectly(actor.role)) {
+      const { documentCategories: _dc1, customHomeComponents: _chc1, ...snapSettings } = db.settings;
+      const { documentCategories: _dc2, customHomeComponents: _chc2, ...propSettings } = nextSettings;
+      res.status(202).json(queueSingletonConfigUpdate(actor, {
+        configKey: 'site_settings',
+        entityTitle: `Site Settings (${nextInstitutionName})`,
+        auditAction: 'UPDATE_SITE_SETTINGS',
+        auditCategory: 'Settings',
+        currentSnapshot: structuredClone(snapSettings) as unknown as Record<string, unknown>,
+        proposedPayload: propSettings as unknown as Record<string, unknown>,
+      }));
+      return;
+    }
+
+    db.settings = nextSettings;
 
     // Sync default SEO & Email Push sender identity when institution shortCode / name changes
     if (nextShortCode !== prevShortCode || nextInstitutionName !== prevInstitutionName) {
@@ -5227,6 +5792,26 @@ async function startServer() {
       sortOrder: Number(body.sortOrder ?? nextSort),
       registeredAt: new Date().toISOString().slice(0, 10),
     };
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_profiles',
+        entityId: profile.id,
+        actionType: 'create',
+        entityTitle: profile.fullName,
+        currentSnapshot: null,
+        proposedPayload: profile as unknown as Record<string, unknown>,
+      });
+      addAudit(actor, 'QUEUE_CREATE_ALUMNI_PROFILE', 'AlumniProfile', profile.fullName);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: sanitizeAlumniProfile(profile),
+        message: `Alumni profile "${profile.fullName}" submitted for Super Admin approval.`,
+      });
+      return;
+    }
     alumniState.profiles.push(profile);
     addAudit(actor, 'CREATE_ALUMNI_PROFILE', 'AlumniProfile', profile.fullName);
     saveDatabase();
@@ -5239,6 +5824,16 @@ async function startServer() {
     const { orderedIds } = req.body as { orderedIds?: number[] };
     if (!Array.isArray(orderedIds)) {
       res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
+    }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'alumni_profiles',
+        entityTitle: 'Alumni Profiles Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(alumniState.profiles).map((p) => p.id),
+        auditCategory: 'AlumniProfile',
+      }));
       return;
     }
     alumniState.profiles = applyReorderIds(alumniState.profiles, orderedIds);
@@ -5258,19 +5853,41 @@ async function startServer() {
     }
     const patch = req.body as Partial<AlumniProfile> & { newPassword?: string; password?: string };
     const { newPassword, password, passwordHash: _ignoredHash, ...restPatch } = patch;
-    Object.assign(prof, restPatch);
+    const nextPatch: Record<string, unknown> = { ...restPatch };
     const nextPw = String(newPassword || password || '').trim();
     if (nextPw) {
       if (nextPw.length < 6) {
         res.status(400).json({ error: 'New alumni password must be at least 6 characters.' });
         return;
       }
-      prof.passwordHash = hashPassword(nextPw);
+      nextPatch.passwordHash = hashPassword(nextPw);
     }
     if (patch.departmentCode) {
       const matchedDept = db.departments.find((d) => d.code === patch.departmentCode);
-      if (matchedDept) prof.departmentName = matchedDept.name;
+      if (matchedDept) nextPatch.departmentName = matchedDept.name;
     }
+    if (!canPublishDirectly(actor.role)) {
+      const safeSnap = sanitizeAlumniProfile(prof) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_profiles',
+        entityId: prof.id,
+        actionType: 'update',
+        entityTitle: String(nextPatch.fullName || prof.fullName),
+        currentSnapshot: safeSnap,
+        proposedPayload: { ...safeSnap, ...nextPatch },
+      });
+      addAudit(actor, 'QUEUE_UPDATE_ALUMNI_PROFILE', 'AlumniProfile', prof.fullName);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: sanitizeAlumniProfile(prof),
+        message: `Updates to alumni profile "${prof.fullName}" queued for Super Admin approval.`,
+      });
+      return;
+    }
+    Object.assign(prof, nextPatch);
     addAudit(actor, 'UPDATE_ALUMNI_PROFILE', 'AlumniProfile', prof.fullName);
     saveDatabase();
     res.json(sanitizeAlumniProfile(prof));
@@ -5290,10 +5907,31 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid status.' });
       return;
     }
+    if (!canPublishDirectly(actor.role)) {
+      const safeSnap = sanitizeAlumniProfile(prof) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_profiles',
+        entityId: prof.id,
+        actionType: 'update',
+        entityTitle: `${prof.fullName} (${status})`,
+        currentSnapshot: safeSnap,
+        proposedPayload: { ...safeSnap, status },
+      });
+      addAudit(actor, `QUEUE_ALUMNI_${status.toUpperCase()}`, 'AlumniProfile', prof.fullName);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: sanitizeAlumniProfile(prof),
+        message: `Status change for "${prof.fullName}" (${status}) queued for Super Admin approval.`,
+      });
+      return;
+    }
     prof.status = status;
     addAudit(actor, `ALUMNI_${status.toUpperCase()}`, 'AlumniProfile', prof.fullName);
     saveDatabase();
-    res.json(prof);
+    res.json(sanitizeAlumniProfile(prof));
   });
 
   app.delete('/api/admin/alumni/profiles/:id', requireAdmin('alumni'), (req, res) => {
@@ -5303,6 +5941,26 @@ async function startServer() {
     const idx = alumniState.profiles.findIndex((p) => p.id === id);
     if (idx === -1) {
       res.status(404).json({ error: 'Alumni profile not found.' });
+      return;
+    }
+    const target = alumniState.profiles[idx];
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_profiles',
+        entityId: target.id,
+        actionType: 'delete',
+        entityTitle: target.fullName,
+        currentSnapshot: sanitizeAlumniProfile(target) as unknown as Record<string, unknown>,
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_ALUMNI_PROFILE', 'AlumniProfile', target.fullName);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        message: `Deletion of alumni profile "${target.fullName}" queued for Super Admin approval.`,
+      });
       return;
     }
     const [removed] = alumniState.profiles.splice(idx, 1);
@@ -5340,6 +5998,26 @@ async function startServer() {
       postedAt: new Date().toISOString().slice(0, 10),
       sortOrder: Number(body.sortOrder ?? nextSort),
     };
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_jobs',
+        entityId: job.id,
+        actionType: 'create',
+        entityTitle: `${job.title} (${job.company})`,
+        currentSnapshot: null,
+        proposedPayload: job as unknown as Record<string, unknown>,
+      });
+      addAudit(actor, 'QUEUE_CREATE_ALUMNI_JOB', 'AlumniJob', `${job.title} (${job.company})`);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: job,
+        message: `Alumni job "${job.title}" submitted for Super Admin approval.`,
+      });
+      return;
+    }
     alumniState.jobs.push(job);
     addAudit(actor, 'CREATE_ALUMNI_JOB', 'AlumniJob', `${job.title} (${job.company})`);
     saveDatabase();
@@ -5355,7 +6033,29 @@ async function startServer() {
       res.status(404).json({ error: 'Alumni job not found.' });
       return;
     }
-    Object.assign(job, req.body);
+    const { id: _id, ...patch } = req.body as Partial<AlumniJob>;
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(job) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_jobs',
+        entityId: job.id,
+        actionType: 'update',
+        entityTitle: String(patch.title || job.title),
+        currentSnapshot: snap,
+        proposedPayload: { ...snap, ...patch },
+      });
+      addAudit(actor, 'QUEUE_UPDATE_ALUMNI_JOB', 'AlumniJob', job.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: job,
+        message: `Updates to alumni job "${job.title}" queued for Super Admin approval.`,
+      });
+      return;
+    }
+    Object.assign(job, patch);
     addAudit(actor, 'UPDATE_ALUMNI_JOB', 'AlumniJob', job.title);
     saveDatabase();
     res.json(job);
@@ -5375,6 +6075,27 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid job status.' });
       return;
     }
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(job) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_jobs',
+        entityId: job.id,
+        actionType: 'update',
+        entityTitle: `${job.title} (${status})`,
+        currentSnapshot: snap,
+        proposedPayload: { ...snap, status },
+      });
+      addAudit(actor, `QUEUE_ALUMNI_JOB_${status.toUpperCase()}`, 'AlumniJob', job.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: job,
+        message: `Status change for alumni job "${job.title}" queued for Super Admin approval.`,
+      });
+      return;
+    }
     job.status = status;
     addAudit(actor, `ALUMNI_JOB_${status.toUpperCase()}`, 'AlumniJob', job.title);
     saveDatabase();
@@ -5388,6 +6109,26 @@ async function startServer() {
     const idx = alumniState.jobs.findIndex((j) => j.id === id);
     if (idx === -1) {
       res.status(404).json({ error: 'Alumni job not found.' });
+      return;
+    }
+    const target = alumniState.jobs[idx];
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_jobs',
+        entityId: target.id,
+        actionType: 'delete',
+        entityTitle: target.title,
+        currentSnapshot: structuredClone(target) as unknown as Record<string, unknown>,
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_ALUMNI_JOB', 'AlumniJob', target.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        message: `Deletion of alumni job "${target.title}" queued for Super Admin approval.`,
+      });
       return;
     }
     const [removed] = alumniState.jobs.splice(idx, 1);
@@ -5420,6 +6161,26 @@ async function startServer() {
       isActive: body.isActive !== false,
       sortOrder: Number(body.sortOrder ?? nextSort),
     };
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_events',
+        entityId: ev.id,
+        actionType: 'create',
+        entityTitle: ev.title,
+        currentSnapshot: null,
+        proposedPayload: ev as unknown as Record<string, unknown>,
+      });
+      addAudit(actor, 'QUEUE_CREATE_ALUMNI_EVENT', 'AlumniEvent', ev.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: ev,
+        message: `Alumni event "${ev.title}" submitted for Super Admin approval.`,
+      });
+      return;
+    }
     alumniState.events.push(ev);
     addAudit(actor, 'CREATE_ALUMNI_EVENT', 'AlumniEvent', ev.title);
     saveDatabase();
@@ -5432,6 +6193,16 @@ async function startServer() {
     const { orderedIds } = req.body as { orderedIds?: number[] };
     if (!Array.isArray(orderedIds)) {
       res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
+    }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'alumni_events',
+        entityTitle: 'Alumni Events Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(alumniState.events).map((e) => e.id),
+        auditCategory: 'AlumniEvent',
+      }));
       return;
     }
     alumniState.events = applyReorderIds(alumniState.events, orderedIds);
@@ -5449,7 +6220,29 @@ async function startServer() {
       res.status(404).json({ error: 'Alumni event not found.' });
       return;
     }
-    Object.assign(ev, req.body);
+    const { id: _id, ...patch } = req.body as Partial<AlumniEventChapter>;
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(ev) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_events',
+        entityId: ev.id,
+        actionType: 'update',
+        entityTitle: String(patch.title || ev.title),
+        currentSnapshot: snap,
+        proposedPayload: { ...snap, ...patch },
+      });
+      addAudit(actor, 'QUEUE_UPDATE_ALUMNI_EVENT', 'AlumniEvent', ev.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: ev,
+        message: `Updates to alumni event "${ev.title}" queued for Super Admin approval.`,
+      });
+      return;
+    }
+    Object.assign(ev, patch);
     addAudit(actor, 'UPDATE_ALUMNI_EVENT', 'AlumniEvent', ev.title);
     saveDatabase();
     res.json(ev);
@@ -5464,6 +6257,26 @@ async function startServer() {
       res.status(404).json({ error: 'Alumni event not found.' });
       return;
     }
+    const target = alumniState.events[idx];
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_events',
+        entityId: target.id,
+        actionType: 'delete',
+        entityTitle: target.title,
+        currentSnapshot: structuredClone(target) as unknown as Record<string, unknown>,
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_ALUMNI_EVENT', 'AlumniEvent', target.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        message: `Deletion of alumni event "${target.title}" queued for Super Admin approval.`,
+      });
+      return;
+    }
     const [removed] = alumniState.events.splice(idx, 1);
     addAudit(actor, 'DELETE_ALUMNI_EVENT', 'AlumniEvent', removed.title);
     saveDatabase();
@@ -5473,10 +6286,22 @@ async function startServer() {
   app.put('/api/admin/alumni/settings', requireAdmin('alumni'), (req, res) => {
     const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
     const alumniState = ensureAlumniState();
-    alumniState.settings = {
+    const nextSettings = {
       ...alumniState.settings,
       ...(req.body as Partial<AlumniData['settings']>),
     };
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueSingletonConfigUpdate(actor, {
+        configKey: 'alumni_settings',
+        entityTitle: 'Alumni Portal Configuration',
+        auditAction: 'UPDATE_ALUMNI_SETTINGS',
+        auditCategory: 'AlumniSettings',
+        currentSnapshot: structuredClone(alumniState.settings) as unknown as Record<string, unknown>,
+        proposedPayload: nextSettings as unknown as Record<string, unknown>,
+      }));
+      return;
+    }
+    alumniState.settings = nextSettings;
     addAudit(actor, 'UPDATE_ALUMNI_SETTINGS', 'AlumniSettings', 'Portal Configuration');
     saveDatabase();
     res.json(alumniState.settings);
@@ -5503,6 +6328,26 @@ async function startServer() {
       isActive: isActive !== false,
       sortOrder: nextSort,
     };
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_topics',
+        entityId: created.id,
+        actionType: 'create',
+        entityTitle: created.title,
+        currentSnapshot: null,
+        proposedPayload: created as unknown as Record<string, unknown>,
+      });
+      addAudit(actor, 'QUEUE_CREATE_ALUMNI_TOPIC', 'AlumniTopic', created.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: created,
+        message: `Alumni topic "${created.title}" submitted for Super Admin approval.`,
+      });
+      return;
+    }
     topics.push(created);
     alumniState.discussionTopics = topics;
     addAudit(actor, 'CREATE_ALUMNI_TOPIC', 'AlumniTopic', created.title);
@@ -5518,10 +6363,33 @@ async function startServer() {
       res.status(404).json({ error: 'Discussion topic not found.' });
       return;
     }
-    if (req.body.title !== undefined) topic.title = String(req.body.title).trim();
-    if (req.body.description !== undefined) topic.description = String(req.body.description).trim();
-    if (req.body.isActive !== undefined) topic.isActive = Boolean(req.body.isActive);
-    if (req.body.sortOrder !== undefined) topic.sortOrder = Number(req.body.sortOrder);
+    const patch: Record<string, unknown> = {};
+    if (req.body.title !== undefined) patch.title = String(req.body.title).trim();
+    if (req.body.description !== undefined) patch.description = String(req.body.description).trim();
+    if (req.body.isActive !== undefined) patch.isActive = Boolean(req.body.isActive);
+    if (req.body.sortOrder !== undefined) patch.sortOrder = Number(req.body.sortOrder);
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(topic) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_topics',
+        entityId: topic.id,
+        actionType: 'update',
+        entityTitle: String(patch.title || topic.title),
+        currentSnapshot: snap,
+        proposedPayload: { ...snap, ...patch },
+      });
+      addAudit(actor, 'QUEUE_UPDATE_ALUMNI_TOPIC', 'AlumniTopic', topic.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: topic,
+        message: `Updates to alumni topic "${topic.title}" queued for Super Admin approval.`,
+      });
+      return;
+    }
+    Object.assign(topic, patch);
     addAudit(actor, 'UPDATE_ALUMNI_TOPIC', 'AlumniTopic', topic.title);
     saveDatabase();
     res.json(topic);
@@ -5534,6 +6402,26 @@ async function startServer() {
     const idx = topics.findIndex((t) => t.id === Number(req.params.id));
     if (idx === -1) {
       res.status(404).json({ error: 'Discussion topic not found.' });
+      return;
+    }
+    const target = topics[idx];
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_topics',
+        entityId: target.id,
+        actionType: 'delete',
+        entityTitle: target.title,
+        currentSnapshot: structuredClone(target) as unknown as Record<string, unknown>,
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_ALUMNI_TOPIC', 'AlumniTopic', target.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        message: `Deletion of alumni topic "${target.title}" queued for Super Admin approval.`,
+      });
       return;
     }
     const [removed] = topics.splice(idx, 1);
@@ -5551,14 +6439,37 @@ async function startServer() {
       res.status(404).json({ error: 'Discussion post not found.' });
       return;
     }
+    const patch: Record<string, unknown> = {};
     if (req.body.status && ['approved', 'pending', 'rejected'].includes(String(req.body.status))) {
-      post.status = req.body.status as AlumniApprovalStatus;
+      patch.status = req.body.status as AlumniApprovalStatus;
     }
-    if (req.body.isPinned !== undefined) post.isPinned = Boolean(req.body.isPinned);
-    if (req.body.title !== undefined) post.title = String(req.body.title).trim();
-    if (req.body.content !== undefined) post.content = String(req.body.content).trim();
-    if (req.body.topicId !== undefined) post.topicId = Number(req.body.topicId);
-    post.updatedAt = new Date().toISOString().replace('T', ' ').slice(0, 16);
+    if (req.body.isPinned !== undefined) patch.isPinned = Boolean(req.body.isPinned);
+    if (req.body.title !== undefined) patch.title = String(req.body.title).trim();
+    if (req.body.content !== undefined) patch.content = String(req.body.content).trim();
+    if (req.body.topicId !== undefined) patch.topicId = Number(req.body.topicId);
+    patch.updatedAt = new Date().toISOString().replace('T', ' ').slice(0, 16);
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(post) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_discussions',
+        entityId: post.id,
+        actionType: 'update',
+        entityTitle: String(patch.title || post.title),
+        currentSnapshot: snap,
+        proposedPayload: { ...snap, ...patch },
+      });
+      addAudit(actor, 'QUEUE_MODERATE_ALUMNI_POST', 'AlumniDiscussion', post.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: post,
+        message: `Moderation update to "${post.title}" queued for Super Admin approval.`,
+      });
+      return;
+    }
+    Object.assign(post, patch);
     addAudit(actor, 'MODERATE_ALUMNI_POST', 'AlumniDiscussion', `${post.title} (${post.status})`);
     saveDatabase();
     res.json(post);
@@ -5571,6 +6482,26 @@ async function startServer() {
     const idx = posts.findIndex((p) => p.id === Number(req.params.id));
     if (idx === -1) {
       res.status(404).json({ error: 'Discussion post not found.' });
+      return;
+    }
+    const target = posts[idx];
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_discussions',
+        entityId: target.id,
+        actionType: 'delete',
+        entityTitle: target.title,
+        currentSnapshot: structuredClone(target) as unknown as Record<string, unknown>,
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_ALUMNI_POST', 'AlumniDiscussion', target.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        message: `Deletion of discussion "${target.title}" queued for Super Admin approval.`,
+      });
       return;
     }
     const [removed] = posts.splice(idx, 1);
@@ -5590,6 +6521,26 @@ async function startServer() {
     const idx = post.comments.findIndex((c) => c.id === Number(req.params.commentId));
     if (idx === -1) {
       res.status(404).json({ error: 'Comment not found.' });
+      return;
+    }
+    const comment = post.comments[idx];
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_discussion_comments',
+        entityId: comment.id,
+        actionType: 'delete',
+        entityTitle: `${post.title} · Comment #${comment.id}`,
+        currentSnapshot: { ...(structuredClone(comment) as unknown as Record<string, unknown>), postId: post.id, postTitle: post.title },
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_ALUMNI_COMMENT', 'AlumniDiscussion', post.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        message: `Deletion of discussion comment on "${post.title}" queued for Super Admin approval.`,
+      });
       return;
     }
     post.comments.splice(idx, 1);
@@ -5623,6 +6574,26 @@ async function startServer() {
       linkedinUrl: b.linkedinUrl ? String(b.linkedinUrl).trim() : '',
       sortOrder: Number(b.sortOrder ?? nextSort),
     };
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_achievers',
+        entityId: created.id,
+        actionType: 'create',
+        entityTitle: `${created.fullName} (${created.awardTitle})`,
+        currentSnapshot: null,
+        proposedPayload: created as unknown as Record<string, unknown>,
+      });
+      addAudit(actor, 'QUEUE_CREATE_ALUMNI_ACHIEVER', 'AlumniAchiever', created.fullName);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: created,
+        message: `Alumni achiever "${created.fullName}" submitted for Super Admin approval.`,
+      });
+      return;
+    }
     alumniState.achievers.push(created);
     addAudit(actor, 'CREATE_ALUMNI_ACHIEVER', 'AlumniAchiever', created.fullName);
     saveDatabase();
@@ -5637,7 +6608,29 @@ async function startServer() {
       res.status(404).json({ error: 'Alumni achiever not found.' });
       return;
     }
-    Object.assign(item, req.body);
+    const { id: _id, ...patch } = req.body as Partial<AlumniAchiever>;
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(item) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_achievers',
+        entityId: item.id,
+        actionType: 'update',
+        entityTitle: String(patch.fullName || item.fullName),
+        currentSnapshot: snap,
+        proposedPayload: { ...snap, ...patch },
+      });
+      addAudit(actor, 'QUEUE_UPDATE_ALUMNI_ACHIEVER', 'AlumniAchiever', item.fullName);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item,
+        message: `Updates to alumni achiever "${item.fullName}" queued for Super Admin approval.`,
+      });
+      return;
+    }
+    Object.assign(item, patch);
     addAudit(actor, 'UPDATE_ALUMNI_ACHIEVER', 'AlumniAchiever', item.fullName);
     saveDatabase();
     res.json(item);
@@ -5650,6 +6643,26 @@ async function startServer() {
     const idx = list.findIndex((a) => a.id === Number(req.params.id));
     if (idx === -1) {
       res.status(404).json({ error: 'Alumni achiever not found.' });
+      return;
+    }
+    const target = list[idx];
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_achievers',
+        entityId: target.id,
+        actionType: 'delete',
+        entityTitle: target.fullName,
+        currentSnapshot: structuredClone(target) as unknown as Record<string, unknown>,
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_ALUMNI_ACHIEVER', 'AlumniAchiever', target.fullName);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        message: `Deletion of alumni achiever "${target.fullName}" queued for Super Admin approval.`,
+      });
       return;
     }
     const [removed] = list.splice(idx, 1);
@@ -5666,9 +6679,32 @@ async function startServer() {
       res.status(404).json({ error: 'Endowment pledge not found.' });
       return;
     }
-    if (req.body.status && ['pending', 'acknowledged', 'fulfilled'].includes(String(req.body.status))) {
-      pledge.status = req.body.status;
+    const nextStatus =
+      req.body.status && ['pending', 'acknowledged', 'fulfilled'].includes(String(req.body.status))
+        ? req.body.status
+        : pledge.status;
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(pledge) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_pledges',
+        entityId: pledge.id,
+        actionType: 'update',
+        entityTitle: `${pledge.fullName} (${nextStatus})`,
+        currentSnapshot: snap,
+        proposedPayload: { ...snap, status: nextStatus },
+      });
+      addAudit(actor, 'QUEUE_UPDATE_ALUMNI_PLEDGE', 'AlumniPledge', `${pledge.fullName} (${nextStatus})`);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: pledge,
+        message: `Endowment pledge update for "${pledge.fullName}" queued for Super Admin approval.`,
+      });
+      return;
     }
+    pledge.status = nextStatus;
     addAudit(actor, 'UPDATE_ALUMNI_PLEDGE', 'AlumniPledge', `${pledge.fullName} (${pledge.status})`);
     saveDatabase();
     res.json(pledge);
@@ -5681,6 +6717,26 @@ async function startServer() {
     const idx = list.findIndex((p) => p.id === Number(req.params.id));
     if (idx === -1) {
       res.status(404).json({ error: 'Endowment pledge not found.' });
+      return;
+    }
+    const target = list[idx];
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'alumni_pledges',
+        entityId: target.id,
+        actionType: 'delete',
+        entityTitle: target.fullName,
+        currentSnapshot: structuredClone(target) as unknown as Record<string, unknown>,
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_ALUMNI_PLEDGE', 'AlumniPledge', target.fullName);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        message: `Deletion of endowment pledge "${target.fullName}" queued for Super Admin approval.`,
+      });
       return;
     }
     const [removed] = list.splice(idx, 1);
@@ -5801,6 +6857,17 @@ async function startServer() {
       ctaLabel: s?.ctaLabel ? String(s.ctaLabel).trim() : '',
       ctaLink: s?.ctaLink ? String(s.ctaLink).trim() : '',
     }));
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueSingletonConfigUpdate(actor, {
+        configKey: 'research_slider',
+        entityTitle: 'Research & Innovation Slider',
+        auditAction: 'UPDATE_RESEARCH_SLIDER',
+        auditCategory: 'Settings',
+        currentSnapshot: { researchSliderSlides: db.settings.researchSliderSlides ?? [] },
+        proposedPayload: { researchSliderSlides: cleanSlides },
+      }));
+      return;
+    }
     db.settings = {
       ...db.settings,
       researchSliderSlides: cleanSlides,
@@ -5947,7 +7014,7 @@ async function startServer() {
     const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
     const rp = ensureResearchPortfolioState();
     const b = req.body || {};
-    rp.config = {
+    const nextConfig = {
       ...rp.config,
       heroBadge: String(b.heroBadge ?? rp.config.heroBadge).trim(),
       heroTitle: String(b.heroTitle ?? rp.config.heroTitle).trim(),
@@ -5960,6 +7027,18 @@ async function startServer() {
       activeLabsHighlight: String(b.activeLabsHighlight ?? rp.config.activeLabsHighlight).trim(),
       consultancyPolicyUrl: String(b.consultancyPolicyUrl ?? rp.config.consultancyPolicyUrl ?? '').trim(),
     };
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueSingletonConfigUpdate(actor, {
+        configKey: 'research_portfolio_config',
+        entityTitle: 'R&D Portfolio Configuration',
+        auditAction: 'UPDATE_RESEARCH_CONFIG',
+        auditCategory: 'ResearchPortfolio',
+        currentSnapshot: structuredClone(rp.config) as unknown as Record<string, unknown>,
+        proposedPayload: nextConfig as unknown as Record<string, unknown>,
+      }));
+      return;
+    }
+    rp.config = nextConfig;
     db.researchPortfolio = rp;
     addAudit(actor, 'UPDATE_RESEARCH_CONFIG', 'ResearchPortfolio', rp.config.heroTitle);
     saveDatabase();
@@ -6021,6 +7100,16 @@ async function startServer() {
     ensureResearchPortfolioState();
     const orderedIds = Array.isArray(req.body?.orderedIds) ? (req.body.orderedIds as number[]).map(Number) : [];
     const list = db.researchPortfolio!.projects;
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'research_projects',
+        entityTitle: 'Research Projects Order',
+        orderedIds,
+        currentIds: sortByOrder(list).map((p) => p.id),
+        auditCategory: 'ResearchProject',
+      }));
+      return;
+    }
     orderedIds.forEach((id, idx) => {
       const target = list.find((p) => p.id === id);
       if (target) target.sortOrder = idx + 1;
@@ -6161,6 +7250,16 @@ async function startServer() {
     ensureResearchPortfolioState();
     const orderedIds = Array.isArray(req.body?.orderedIds) ? (req.body.orderedIds as number[]).map(Number) : [];
     const list = db.researchPortfolio!.patents;
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'research_patents',
+        entityTitle: 'Research Patents & IPR Order',
+        orderedIds,
+        currentIds: sortByOrder(list).map((p) => p.id),
+        auditCategory: 'ResearchPatent',
+      }));
+      return;
+    }
     orderedIds.forEach((id, idx) => {
       const target = list.find((p) => p.id === id);
       if (target) target.sortOrder = idx + 1;
@@ -6260,12 +7359,34 @@ async function startServer() {
     const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
     const pl = ensurePlacementsState();
     const { summaryNote, coordinatorName, coordinatorEmail, coordinatorPhone, brochureUrl, brochureLabel } = req.body;
-    if (summaryNote !== undefined) pl.summaryNote = String(summaryNote);
-    if (coordinatorName !== undefined) pl.coordinatorName = String(coordinatorName);
-    if (coordinatorEmail !== undefined) pl.coordinatorEmail = String(coordinatorEmail);
-    if (coordinatorPhone !== undefined) pl.coordinatorPhone = String(coordinatorPhone);
-    if (brochureUrl !== undefined) pl.brochureUrl = String(brochureUrl).trim();
-    if (brochureLabel !== undefined) pl.brochureLabel = String(brochureLabel).trim();
+    const currentSnapshot = {
+      summaryNote: pl.summaryNote,
+      coordinatorName: pl.coordinatorName,
+      coordinatorEmail: pl.coordinatorEmail,
+      coordinatorPhone: pl.coordinatorPhone,
+      brochureUrl: pl.brochureUrl || '',
+      brochureLabel: pl.brochureLabel || '',
+    };
+    const nextSnapshot = {
+      summaryNote: summaryNote !== undefined ? String(summaryNote) : pl.summaryNote,
+      coordinatorName: coordinatorName !== undefined ? String(coordinatorName) : pl.coordinatorName,
+      coordinatorEmail: coordinatorEmail !== undefined ? String(coordinatorEmail) : pl.coordinatorEmail,
+      coordinatorPhone: coordinatorPhone !== undefined ? String(coordinatorPhone) : pl.coordinatorPhone,
+      brochureUrl: brochureUrl !== undefined ? String(brochureUrl).trim() : pl.brochureUrl || '',
+      brochureLabel: brochureLabel !== undefined ? String(brochureLabel).trim() : pl.brochureLabel || '',
+    };
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueSingletonConfigUpdate(actor, {
+        configKey: 'placements_settings',
+        entityTitle: 'Training & Placement Cell Configuration',
+        auditAction: 'UPDATE_PLACEMENT_INFO',
+        auditCategory: 'Placements',
+        currentSnapshot,
+        proposedPayload: nextSnapshot,
+      }));
+      return;
+    }
+    Object.assign(pl, nextSnapshot);
     addAudit(actor, 'UPDATE_PLACEMENT_INFO', 'Placements', pl.coordinatorName);
     saveDatabase();
     res.json(pl);
@@ -6486,15 +7607,27 @@ async function startServer() {
     const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
     const cur = db.settings.grievancePortal || DEFAULT_GRIEVANCE_PORTAL_CONFIG;
     const incoming = req.body || {};
+    const nextConfig = {
+      ...cur,
+      ...incoming,
+      committeeMembers: Array.isArray(incoming.committeeMembers)
+        ? incoming.committeeMembers
+        : cur.committeeMembers,
+    };
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueSingletonConfigUpdate(actor, {
+        configKey: 'grievance_portal_config',
+        entityTitle: 'SGRC & Anti-Ragging Portal Configuration',
+        auditAction: 'UPDATE_GRIEVANCE_CONFIG',
+        auditCategory: 'Grievance',
+        currentSnapshot: structuredClone(cur) as unknown as Record<string, unknown>,
+        proposedPayload: nextConfig as unknown as Record<string, unknown>,
+      }));
+      return;
+    }
     db.settings = {
       ...db.settings,
-      grievancePortal: {
-        ...cur,
-        ...incoming,
-        committeeMembers: Array.isArray(incoming.committeeMembers)
-          ? incoming.committeeMembers
-          : cur.committeeMembers,
-      },
+      grievancePortal: nextConfig,
     };
     addAudit(actor, 'UPDATE_GRIEVANCE_CONFIG', 'Grievance', 'Updated SGRC & Anti-Ragging Portal Config');
     saveDatabase();
@@ -6743,6 +7876,26 @@ async function startServer() {
       isActive: b.isActive !== false,
       sortOrder: feedbackSections.length + 1,
     };
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'feedback_sections',
+        entityId: created.id,
+        actionType: 'create',
+        entityTitle: created.sectionName,
+        currentSnapshot: null,
+        proposedPayload: created as unknown as Record<string, unknown>,
+      });
+      addAudit(actor, 'QUEUE_CREATE_FEEDBACK_SECTION', 'FeedbackSection', created.sectionName);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: created,
+        message: `Feedback section "${created.sectionName}" submitted for Super Admin approval.`,
+      });
+      return;
+    }
     feedbackSections.push(created);
     addAudit(actor, 'CREATE_FEEDBACK_SECTION', 'FeedbackSection', created.sectionName);
     saveDatabase();
@@ -6750,12 +7903,26 @@ async function startServer() {
   });
 
   app.put('/api/admin/feedback/sections/reorder', requireAdmin('grievances'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
     const { feedbackSections } = ensureFeedbackAndEmailState();
     const { orderedIds } = req.body as { orderedIds?: number[] };
-    if (Array.isArray(orderedIds)) {
-      db.feedbackSections = applyReorderIds(feedbackSections, orderedIds);
-      saveDatabase();
+    if (!Array.isArray(orderedIds)) {
+      res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
     }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'feedback_sections',
+        entityTitle: 'Feedback Sections Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(feedbackSections).map((s) => s.id),
+        auditCategory: 'FeedbackSection',
+      }));
+      return;
+    }
+    db.feedbackSections = applyReorderIds(feedbackSections, orderedIds);
+    addAudit(actor, 'REORDER_FEEDBACK_SECTIONS', 'FeedbackSection', `${orderedIds.length} sections reordered`);
+    saveDatabase();
     res.json({ ok: true, sections: db.feedbackSections });
   });
 
@@ -6768,19 +7935,42 @@ async function startServer() {
       return;
     }
     const b = req.body || {};
-    if (b.sectionName !== undefined) sec.sectionName = String(b.sectionName).trim();
+    const patch: Record<string, unknown> = {};
+    if (b.sectionName !== undefined) patch.sectionName = String(b.sectionName).trim();
     if (b.subsections !== undefined) {
-      sec.subsections = Array.isArray(b.subsections)
+      patch.subsections = Array.isArray(b.subsections)
         ? b.subsections.map((x: string) => String(x).trim()).filter(Boolean)
         : String(b.subsections).split(',').map((x) => x.trim()).filter(Boolean);
     }
-    if (b.recipientEmails !== undefined) sec.recipientEmails = String(b.recipientEmails).trim();
-    if (b.ccEmails !== undefined) sec.ccEmails = String(b.ccEmails).trim();
-    if (b.inchargeName !== undefined) sec.inchargeName = String(b.inchargeName).trim();
-    if (b.inchargeDesignation !== undefined) sec.inchargeDesignation = String(b.inchargeDesignation).trim();
-    if (b.slaDays !== undefined) sec.slaDays = Math.max(1, Number(b.slaDays));
-    if (b.autoEmailEnabled !== undefined) sec.autoEmailEnabled = Boolean(b.autoEmailEnabled);
-    if (b.isActive !== undefined) sec.isActive = Boolean(b.isActive);
+    if (b.recipientEmails !== undefined) patch.recipientEmails = String(b.recipientEmails).trim();
+    if (b.ccEmails !== undefined) patch.ccEmails = String(b.ccEmails).trim();
+    if (b.inchargeName !== undefined) patch.inchargeName = String(b.inchargeName).trim();
+    if (b.inchargeDesignation !== undefined) patch.inchargeDesignation = String(b.inchargeDesignation).trim();
+    if (b.slaDays !== undefined) patch.slaDays = Math.max(1, Number(b.slaDays));
+    if (b.autoEmailEnabled !== undefined) patch.autoEmailEnabled = Boolean(b.autoEmailEnabled);
+    if (b.isActive !== undefined) patch.isActive = Boolean(b.isActive);
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(sec) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'feedback_sections',
+        entityId: sec.id,
+        actionType: 'update',
+        entityTitle: String(patch.sectionName || sec.sectionName),
+        currentSnapshot: snap,
+        proposedPayload: { ...snap, ...patch },
+      });
+      addAudit(actor, 'QUEUE_UPDATE_FEEDBACK_SECTION', 'FeedbackSection', sec.sectionName);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: sec,
+        message: `Updates to feedback section "${sec.sectionName}" queued for Super Admin approval.`,
+      });
+      return;
+    }
+    Object.assign(sec, patch);
     addAudit(actor, 'UPDATE_FEEDBACK_SECTION', 'FeedbackSection', sec.sectionName);
     saveDatabase();
     res.json(sec);
@@ -6792,6 +7982,26 @@ async function startServer() {
     const idx = feedbackSections.findIndex((s) => s.id === Number(req.params.id));
     if (idx === -1) {
       res.status(404).json({ error: 'Feedback section not found.' });
+      return;
+    }
+    const target = feedbackSections[idx];
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'feedback_sections',
+        entityId: target.id,
+        actionType: 'delete',
+        entityTitle: target.sectionName,
+        currentSnapshot: structuredClone(target) as unknown as Record<string, unknown>,
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_FEEDBACK_SECTION', 'FeedbackSection', target.sectionName);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        message: `Deletion of feedback section "${target.sectionName}" queued for Super Admin approval.`,
+      });
       return;
     }
     const [removed] = feedbackSections.splice(idx, 1);
@@ -6913,15 +8123,27 @@ async function startServer() {
     const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
     const pl = ensurePlacementsState();
     const { orderedIds } = req.body as { orderedIds?: number[] };
-    if (Array.isArray(orderedIds)) {
-      orderedIds.forEach((id, idx) => {
-        const s = pl.stats.find((x) => x.id === Number(id));
-        if (s) s.sortOrder = idx + 1;
-      });
-      pl.stats.sort((a, b) => a.sortOrder - b.sortOrder);
-      addAudit(actor, 'REORDER_PLACEMENT_STATS', 'Placements', 'Updated placement stats order');
-      saveDatabase();
+    if (!Array.isArray(orderedIds)) {
+      res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
     }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'placement_stats',
+        entityTitle: 'Placement Stats Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(pl.stats).map((s) => s.id),
+        auditCategory: 'Placements',
+      }));
+      return;
+    }
+    orderedIds.forEach((id, idx) => {
+      const s = pl.stats.find((x) => x.id === Number(id));
+      if (s) s.sortOrder = idx + 1;
+    });
+    pl.stats.sort((a, b) => a.sortOrder - b.sortOrder);
+    addAudit(actor, 'REORDER_PLACEMENT_STATS', 'Placements', 'Updated placement stats order');
+    saveDatabase();
     res.json(pl.stats);
   });
 
@@ -6929,15 +8151,27 @@ async function startServer() {
     const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
     const pl = ensurePlacementsState();
     const { orderedIds } = req.body as { orderedIds?: number[] };
-    if (Array.isArray(orderedIds)) {
-      orderedIds.forEach((id, idx) => {
-        const s = pl.stories.find((x) => x.id === Number(id));
-        if (s) s.sortOrder = idx + 1;
-      });
-      pl.stories.sort((a, b) => a.sortOrder - b.sortOrder);
-      addAudit(actor, 'REORDER_PLACEMENT_STORIES', 'Placements', 'Updated placement stories order');
-      saveDatabase();
+    if (!Array.isArray(orderedIds)) {
+      res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
     }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'placement_stories',
+        entityTitle: 'Placement Stories Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(pl.stories).map((s) => s.id),
+        auditCategory: 'Placements',
+      }));
+      return;
+    }
+    orderedIds.forEach((id, idx) => {
+      const s = pl.stories.find((x) => x.id === Number(id));
+      if (s) s.sortOrder = idx + 1;
+    });
+    pl.stories.sort((a, b) => a.sortOrder - b.sortOrder);
+    addAudit(actor, 'REORDER_PLACEMENT_STORIES', 'Placements', 'Updated placement stories order');
+    saveDatabase();
     res.json(pl.stories);
   });
 
@@ -6974,11 +8208,25 @@ async function startServer() {
   app.put('/api/admin/placements/recruiters', requireAdmin('placements'), (req, res) => {
     const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
     const { recruiters } = req.body as { recruiters?: string[] };
-    if (Array.isArray(recruiters)) {
-      db.settings.recruiters = recruiters.map((r) => String(r).trim()).filter(Boolean);
-      addAudit(actor, 'UPDATE_RECRUITERS', 'Placements', `${db.settings.recruiters.length} recruiters`);
-      saveDatabase();
+    if (!Array.isArray(recruiters)) {
+      res.status(400).json({ error: 'recruiters array is required.' });
+      return;
     }
+    const cleanRecruiters = recruiters.map((r) => String(r).trim()).filter(Boolean);
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueSingletonConfigUpdate(actor, {
+        configKey: 'placements_recruiters',
+        entityTitle: 'Campus Recruiters List',
+        auditAction: 'UPDATE_RECRUITERS',
+        auditCategory: 'Placements',
+        currentSnapshot: { recruiters: db.settings.recruiters || [] },
+        proposedPayload: { recruiters: cleanRecruiters },
+      }));
+      return;
+    }
+    db.settings.recruiters = cleanRecruiters;
+    addAudit(actor, 'UPDATE_RECRUITERS', 'Placements', `${cleanRecruiters.length} recruiters`);
+    saveDatabase();
     res.json({ recruiters: db.settings.recruiters || [] });
   });
 
@@ -7005,6 +8253,26 @@ async function startServer() {
       status: driveStatus,
       sortOrder: pl.upcomingDrives.length + 1,
     };
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'placement_drives',
+        entityId: drive.id,
+        actionType: 'create',
+        entityTitle: `${drive.company}: ${drive.roleTitle}`,
+        currentSnapshot: null,
+        proposedPayload: drive as unknown as Record<string, unknown>,
+      });
+      addAudit(actor, 'QUEUE_CREATE_PLACEMENT_DRIVE', 'Placements', drive.company);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: drive,
+        message: `Placement drive "${drive.company}" submitted for Super Admin approval.`,
+      });
+      return;
+    }
     pl.upcomingDrives.push(drive);
     addAudit(actor, 'CREATE_PLACEMENT_DRIVE', 'Placements', drive.company);
     saveDatabase();
@@ -7016,15 +8284,27 @@ async function startServer() {
     const pl = ensurePlacementsState();
     pl.upcomingDrives = pl.upcomingDrives ?? [];
     const { orderedIds } = req.body as { orderedIds?: number[] };
-    if (Array.isArray(orderedIds)) {
-      orderedIds.forEach((id, idx) => {
-        const d = pl.upcomingDrives!.find((x) => x.id === Number(id));
-        if (d) d.sortOrder = idx + 1;
-      });
-      pl.upcomingDrives.sort((a, b) => a.sortOrder - b.sortOrder);
-      addAudit(actor, 'REORDER_PLACEMENT_DRIVES', 'Placements', 'Updated drives order');
-      saveDatabase();
+    if (!Array.isArray(orderedIds)) {
+      res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
     }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'placement_drives',
+        entityTitle: 'Placement Drives Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(pl.upcomingDrives).map((d) => d.id),
+        auditCategory: 'Placements',
+      }));
+      return;
+    }
+    orderedIds.forEach((id, idx) => {
+      const d = pl.upcomingDrives!.find((x) => x.id === Number(id));
+      if (d) d.sortOrder = idx + 1;
+    });
+    pl.upcomingDrives.sort((a, b) => a.sortOrder - b.sortOrder);
+    addAudit(actor, 'REORDER_PLACEMENT_DRIVES', 'Placements', 'Updated drives order');
+    saveDatabase();
     res.json(pl.upcomingDrives);
   });
 
@@ -7037,7 +8317,29 @@ async function startServer() {
       res.status(404).json({ error: 'Placement drive not found.' });
       return;
     }
-    Object.assign(drive, req.body);
+    const { id: _id, ...patch } = req.body as Record<string, unknown>;
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(drive) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'placement_drives',
+        entityId: drive.id,
+        actionType: 'update',
+        entityTitle: `${String(patch.company || drive.company)}: ${String(patch.roleTitle || drive.roleTitle)}`,
+        currentSnapshot: snap,
+        proposedPayload: { ...snap, ...patch },
+      });
+      addAudit(actor, 'QUEUE_UPDATE_PLACEMENT_DRIVE', 'Placements', drive.company);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: drive,
+        message: `Updates to placement drive "${drive.company}" queued for Super Admin approval.`,
+      });
+      return;
+    }
+    Object.assign(drive, patch);
     addAudit(actor, 'UPDATE_PLACEMENT_DRIVE', 'Placements', drive.company);
     saveDatabase();
     res.json(drive);
@@ -7050,6 +8352,26 @@ async function startServer() {
     const idx = pl.upcomingDrives.findIndex((d) => d.id === Number(req.params.id));
     if (idx === -1) {
       res.status(404).json({ error: 'Placement drive not found.' });
+      return;
+    }
+    const target = pl.upcomingDrives[idx];
+    if (!canPublishDirectly(actor.role)) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'placement_drives',
+        entityId: target.id,
+        actionType: 'delete',
+        entityTitle: `${target.company}: ${target.roleTitle}`,
+        currentSnapshot: structuredClone(target) as unknown as Record<string, unknown>,
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_PLACEMENT_DRIVE', 'Placements', target.company);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        message: `Deletion of placement drive "${target.company}" queued for Super Admin approval.`,
+      });
       return;
     }
     const [removed] = pl.upcomingDrives.splice(idx, 1);
@@ -7108,15 +8430,27 @@ async function startServer() {
     const pl = ensurePlacementsState();
     pl.notices = pl.notices ?? [];
     const { orderedIds } = req.body as { orderedIds?: number[] };
-    if (Array.isArray(orderedIds)) {
-      orderedIds.forEach((id, idx) => {
-        const n = pl.notices!.find((x) => x.id === Number(id));
-        if (n) n.sortOrder = idx + 1;
-      });
-      pl.notices.sort((a, b) => a.sortOrder - b.sortOrder);
-      addAudit(actor, 'REORDER_PLACEMENT_NOTICES', 'Placements', 'Updated placement notices order');
-      saveDatabase();
+    if (!Array.isArray(orderedIds)) {
+      res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
     }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'placement_notices',
+        entityTitle: 'Placement Notices Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(pl.notices).map((n) => n.id),
+        auditCategory: 'Placements',
+      }));
+      return;
+    }
+    orderedIds.forEach((id, idx) => {
+      const n = pl.notices!.find((x) => x.id === Number(id));
+      if (n) n.sortOrder = idx + 1;
+    });
+    pl.notices.sort((a, b) => a.sortOrder - b.sortOrder);
+    addAudit(actor, 'REORDER_PLACEMENT_NOTICES', 'Placements', 'Updated placement notices order');
+    saveDatabase();
     res.json(pl.notices);
   });
 
@@ -7236,15 +8570,27 @@ async function startServer() {
     const pl = ensurePlacementsState();
     pl.customSections = pl.customSections ?? [];
     const { orderedIds } = req.body as { orderedIds?: number[] };
-    if (Array.isArray(orderedIds)) {
-      orderedIds.forEach((id, idx) => {
-        const sec = pl.customSections!.find((x) => x.id === Number(id));
-        if (sec) sec.sortOrder = idx + 1;
-      });
-      pl.customSections.sort((a, b) => a.sortOrder - b.sortOrder);
-      addAudit(actor, 'REORDER_PLACEMENT_SECTIONS', 'Placements', 'Updated custom sections order');
-      saveDatabase();
+    if (!Array.isArray(orderedIds)) {
+      res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
     }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'placement_custom_sections',
+        entityTitle: 'Placement Custom Sections Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(pl.customSections).map((s) => s.id),
+        auditCategory: 'Placements',
+      }));
+      return;
+    }
+    orderedIds.forEach((id, idx) => {
+      const sec = pl.customSections!.find((x) => x.id === Number(id));
+      if (sec) sec.sortOrder = idx + 1;
+    });
+    pl.customSections.sort((a, b) => a.sortOrder - b.sortOrder);
+    addAudit(actor, 'REORDER_PLACEMENT_SECTIONS', 'Placements', 'Updated custom sections order');
+    saveDatabase();
     res.json(pl.customSections);
   });
 
@@ -7316,9 +8662,8 @@ async function startServer() {
   app.put('/api/admin/sports/config', requireAdmin('sports'), (req, res) => {
     const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
     const sp = ensureSportsState();
-    db.sports = sp;
     const b = req.body as Partial<SportsData['config']>;
-    sp.config = {
+    const nextConfig = {
       ...sp.config,
       ...(b.heroBadge !== undefined ? { heroBadge: String(b.heroBadge).trim() } : {}),
       ...(b.heroTitle !== undefined ? { heroTitle: String(b.heroTitle).trim() } : {}),
@@ -7337,6 +8682,19 @@ async function startServer() {
           }
         : {}),
     };
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueSingletonConfigUpdate(actor, {
+        configKey: 'sports_portal_config',
+        entityTitle: 'Sports Portal Configuration',
+        auditAction: 'UPDATE_SPORTS_CONFIG',
+        auditCategory: 'Sports',
+        currentSnapshot: structuredClone(sp.config) as unknown as Record<string, unknown>,
+        proposedPayload: nextConfig as unknown as Record<string, unknown>,
+      }));
+      return;
+    }
+    sp.config = nextConfig;
+    db.sports = sp;
     addAudit(actor, 'UPDATE_SPORTS_CONFIG', 'Sports', sp.config.heroTitle);
     saveDatabase();
     res.json(sp.config);
@@ -7889,7 +9247,7 @@ async function startServer() {
     const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
     const fac = ensureFacilitiesState();
     const b = req.body as Partial<FacilitiesData['config']>;
-    fac.config = {
+    const nextConfig = {
       ...fac.config,
       ...(b.heroBadge !== undefined ? { heroBadge: String(b.heroBadge).trim() } : {}),
       ...(b.heroTitle !== undefined ? { heroTitle: String(b.heroTitle).trim() } : {}),
@@ -7898,6 +9256,18 @@ async function startServer() {
         ? { customFieldPresets: b.customFieldPresets.map((s) => String(s).trim()).filter(Boolean) }
         : {}),
     };
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueSingletonConfigUpdate(actor, {
+        configKey: 'facilities_portal_config',
+        entityTitle: 'Campus Facilities Portal Configuration',
+        auditAction: 'UPDATE_FACILITIES_CONFIG',
+        auditCategory: 'Facilities',
+        currentSnapshot: structuredClone(fac.config) as unknown as Record<string, unknown>,
+        proposedPayload: nextConfig as unknown as Record<string, unknown>,
+      }));
+      return;
+    }
+    fac.config = nextConfig;
     db.facilities = fac;
     addAudit(actor, 'UPDATE_FACILITIES_CONFIG', 'Facilities', fac.config.heroTitle);
     saveDatabase();
@@ -7966,6 +9336,16 @@ async function startServer() {
     const { orderedIds } = req.body as { orderedIds?: number[] };
     if (!Array.isArray(orderedIds)) {
       res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
+    }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'facilities',
+        entityTitle: 'Campus Facilities Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(fac.items).map((x) => x.id),
+        auditCategory: 'Facilities',
+      }));
       return;
     }
     fac.items = applyReorderIds(fac.items, orderedIds);
@@ -8044,7 +9424,7 @@ async function startServer() {
     const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
     const tn = ensureTendersState();
     const b = req.body as Partial<TendersData['config']>;
-    tn.config = {
+    const nextConfig = {
       ...tn.config,
       ...(b.heroBadge !== undefined ? { heroBadge: String(b.heroBadge).trim() } : {}),
       ...(b.heroTitle !== undefined ? { heroTitle: String(b.heroTitle).trim() } : {}),
@@ -8061,6 +9441,18 @@ async function startServer() {
         ? { customFieldPresets: b.customFieldPresets.map((s) => String(s).trim()).filter(Boolean) }
         : {}),
     };
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueSingletonConfigUpdate(actor, {
+        configKey: 'tenders_portal_config',
+        entityTitle: 'Tenders & Purchase Portal Configuration',
+        auditAction: 'UPDATE_TENDERS_CONFIG',
+        auditCategory: 'Tenders Portal',
+        currentSnapshot: structuredClone(tn.config) as unknown as Record<string, unknown>,
+        proposedPayload: nextConfig as unknown as Record<string, unknown>,
+      }));
+      return;
+    }
+    tn.config = nextConfig;
     db.tenders = tn;
     addAudit(actor, 'UPDATE_TENDERS_CONFIG', 'Tenders Portal', tn.config.heroTitle);
     saveDatabase();
@@ -8146,6 +9538,16 @@ async function startServer() {
     const { orderedIds } = req.body as { orderedIds?: number[] };
     if (!Array.isArray(orderedIds)) {
       res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
+    }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'tenders',
+        entityTitle: 'Tenders & Purchase Notices Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(tn.items).map((x) => x.id),
+        auditCategory: 'Tenders',
+      }));
       return;
     }
     tn.items = applyReorderIds(tn.items, orderedIds);
@@ -8236,7 +9638,7 @@ async function startServer() {
     const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
     const pc = ensurePressCoverageState();
     const b = req.body as Partial<PressCoverageData['config']>;
-    pc.config = {
+    const nextConfig = {
       ...pc.config,
       ...(b.heroBadge !== undefined ? { heroBadge: String(b.heroBadge).trim() } : {}),
       ...(b.heroTitle !== undefined ? { heroTitle: String(b.heroTitle).trim() } : {}),
@@ -8251,6 +9653,18 @@ async function startServer() {
         ? { customFieldPresets: b.customFieldPresets.map((s) => String(s).trim()).filter(Boolean) }
         : {}),
     };
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueSingletonConfigUpdate(actor, {
+        configKey: 'press_coverage_portal_config',
+        entityTitle: 'Newspaper Cutouts & Media Coverage Configuration',
+        auditAction: 'UPDATE_PRESS_COVERAGE_CONFIG',
+        auditCategory: 'Press Coverage Portal',
+        currentSnapshot: structuredClone(pc.config) as unknown as Record<string, unknown>,
+        proposedPayload: nextConfig as unknown as Record<string, unknown>,
+      }));
+      return;
+    }
+    pc.config = nextConfig;
     db.pressCoverage = pc;
     addAudit(actor, 'UPDATE_PRESS_COVERAGE_CONFIG', 'Press Coverage Portal', pc.config.heroTitle);
     saveDatabase();
@@ -8375,6 +9789,16 @@ async function startServer() {
       res.status(400).json({ error: 'orderedIds array is required.' });
       return;
     }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'pressCoverage',
+        entityTitle: 'Newspaper Cutouts Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(pc.items).map((x) => x.id),
+        auditCategory: 'Press Coverage',
+      }));
+      return;
+    }
     pc.items = applyReorderIds(pc.items, orderedIds);
     db.pressCoverage = pc;
     addAudit(actor, 'REORDER_PRESS_CUTOUTS', 'Press Coverage', `${orderedIds.length} cutouts`);
@@ -8487,108 +9911,172 @@ async function startServer() {
   // ============================================================================
   function getModeratedCollectionTarget(entityTable: string): {
     list: any[];
-    statusField: 'status' | 'moderationStatus';
+    statusField: 'status' | 'moderationStatus' | null;
+    defaultApprovedStatus?: string;
     afterMutate?: () => void;
   } | null {
     switch (entityTable) {
+      case 'categories':
+        return {
+          list: db.categories,
+          statusField: null,
+          afterMutate: () => {
+            db.categories.sort((a, b) => a.sortOrder - b.sortOrder);
+          },
+        };
       case 'pages':
-        return { list: db.pages, statusField: 'status' };
+        return { list: db.pages, statusField: 'status', defaultApprovedStatus: 'published' };
       case 'departments':
-        return { list: db.departments, statusField: 'status' };
+        return { list: db.departments, statusField: 'status', defaultApprovedStatus: 'published' };
       case 'leadership':
         return {
           list: db.leadership,
           statusField: 'status',
+          defaultApprovedStatus: 'published',
           afterMutate: () => {
             db.leadership = sortByOrder(db.leadership);
           },
         };
       case 'sliders':
-        return { list: db.sliders, statusField: 'status' };
+        return { list: db.sliders, statusField: 'status', defaultApprovedStatus: 'published' };
       case 'ticker':
-        return { list: db.ticker, statusField: 'status' };
+        return { list: db.ticker, statusField: 'status', defaultApprovedStatus: 'published' };
       case 'campus_events':
-        return { list: db.events, statusField: 'status' };
+        return { list: db.events, statusField: 'status', defaultApprovedStatus: 'published' };
       case 'documents':
-        return { list: db.documents, statusField: 'status' };
+        return { list: db.documents, statusField: 'status', defaultApprovedStatus: 'published' };
       case 'gallery_albums':
-        return { list: db.gallery, statusField: 'status' };
+        return { list: db.gallery, statusField: 'status', defaultApprovedStatus: 'published' };
       case 'telephone_directory':
-        return { list: db.telephoneDirectory, statusField: 'status' };
+        return { list: db.telephoneDirectory, statusField: 'status', defaultApprovedStatus: 'published' };
       case 'conferences':
         db.conferences = db.conferences ?? [];
-        return { list: db.conferences, statusField: 'status' };
+        return { list: db.conferences, statusField: 'status', defaultApprovedStatus: 'published' };
       case 'research_projects': {
         const rp = ensureResearchPortfolioState();
         db.researchPortfolio = rp;
-        return { list: rp.projects, statusField: 'moderationStatus' };
+        return { list: rp.projects, statusField: 'moderationStatus', defaultApprovedStatus: 'published' };
       }
       case 'research_patents': {
         const rp = ensureResearchPortfolioState();
         db.researchPortfolio = rp;
-        return { list: rp.patents, statusField: 'moderationStatus' };
+        return { list: rp.patents, statusField: 'moderationStatus', defaultApprovedStatus: 'published' };
       }
       case 'placement_stats': {
         const pl = ensurePlacementsState();
-        return { list: pl.stats, statusField: 'status' };
+        return { list: pl.stats, statusField: 'status', defaultApprovedStatus: 'published' };
       }
       case 'placement_stories': {
         const pl = ensurePlacementsState();
-        return { list: pl.stories, statusField: 'status' };
+        return { list: pl.stories, statusField: 'status', defaultApprovedStatus: 'published' };
+      }
+      case 'placement_drives': {
+        const pl = ensurePlacementsState();
+        pl.upcomingDrives = pl.upcomingDrives ?? [];
+        return { list: pl.upcomingDrives, statusField: 'status', defaultApprovedStatus: 'upcoming' };
       }
       case 'placement_notices': {
         const pl = ensurePlacementsState();
         pl.notices = pl.notices ?? [];
-        return { list: pl.notices, statusField: 'status' };
+        return { list: pl.notices, statusField: 'status', defaultApprovedStatus: 'published' };
       }
       case 'placement_custom_sections': {
         const pl = ensurePlacementsState();
         pl.customSections = pl.customSections ?? [];
-        return { list: pl.customSections, statusField: 'status' };
+        return { list: pl.customSections, statusField: 'status', defaultApprovedStatus: 'published' };
       }
       case 'sports_facilities': {
         const sp = ensureSportsState();
         db.sports = sp;
-        return { list: sp.facilities, statusField: 'moderationStatus' };
+        return { list: sp.facilities, statusField: 'moderationStatus', defaultApprovedStatus: 'published' };
       }
       case 'sports_events': {
         const sp = ensureSportsState();
         db.sports = sp;
-        return { list: sp.events, statusField: 'moderationStatus' };
+        return { list: sp.events, statusField: 'moderationStatus', defaultApprovedStatus: 'published' };
       }
       case 'sports_achievements': {
         const sp = ensureSportsState();
         db.sports = sp;
-        return { list: sp.achievements, statusField: 'status' };
+        return { list: sp.achievements, statusField: 'status', defaultApprovedStatus: 'published' };
       }
       case 'sports_gallery': {
         const sp = ensureSportsState();
         db.sports = sp;
-        return { list: sp.gallery, statusField: 'status' };
+        return { list: sp.gallery, statusField: 'status', defaultApprovedStatus: 'published' };
       }
       case 'sports_notices': {
         const sp = ensureSportsState();
         db.sports = sp;
-        return { list: sp.notices, statusField: 'status' };
+        return { list: sp.notices, statusField: 'status', defaultApprovedStatus: 'published' };
       }
       case 'facilities': {
         const fac = ensureFacilitiesState();
         db.facilities = fac;
-        return { list: fac.items, statusField: 'status' };
+        return { list: fac.items, statusField: 'status', defaultApprovedStatus: 'published' };
       }
       case 'tenders': {
         const tn = ensureTendersState();
         db.tenders = tn;
-        return { list: tn.items, statusField: 'moderationStatus' };
+        return { list: tn.items, statusField: 'moderationStatus', defaultApprovedStatus: 'published' };
       }
       case 'pressCoverage': {
         const pc = ensurePressCoverageState();
         db.pressCoverage = pc;
-        return { list: pc.items, statusField: 'moderationStatus' };
+        return { list: pc.items, statusField: 'moderationStatus', defaultApprovedStatus: 'published' };
+      }
+      case 'alumni_profiles': {
+        const al = ensureAlumniState();
+        return {
+          list: al.profiles,
+          statusField: 'status',
+          defaultApprovedStatus: 'approved',
+          afterMutate: () => {
+            al.profiles.sort((a, b) => a.sortOrder - b.sortOrder);
+          },
+        };
+      }
+      case 'alumni_jobs': {
+        const al = ensureAlumniState();
+        return { list: al.jobs, statusField: 'status', defaultApprovedStatus: 'open' };
+      }
+      case 'alumni_events': {
+        const al = ensureAlumniState();
+        return {
+          list: al.events,
+          statusField: null,
+          afterMutate: () => {
+            al.events.sort((a, b) => a.sortOrder - b.sortOrder);
+          },
+        };
+      }
+      case 'alumni_topics': {
+        const al = ensureAlumniState();
+        al.discussionTopics = al.discussionTopics ?? [];
+        return { list: al.discussionTopics, statusField: null };
+      }
+      case 'alumni_discussions': {
+        const al = ensureAlumniState();
+        al.discussions = al.discussions ?? [];
+        return { list: al.discussions, statusField: 'status', defaultApprovedStatus: 'approved' };
+      }
+      case 'alumni_achievers': {
+        const al = ensureAlumniState();
+        al.achievers = al.achievers ?? [];
+        return { list: al.achievers, statusField: null };
+      }
+      case 'alumni_pledges': {
+        const al = ensureAlumniState();
+        al.pledges = al.pledges ?? [];
+        return { list: al.pledges, statusField: 'status', defaultApprovedStatus: 'acknowledged' };
+      }
+      case 'feedback_sections': {
+        const { feedbackSections } = ensureFeedbackAndEmailState();
+        return { list: feedbackSections, statusField: null };
       }
       case 'home_components':
         db.settings.customHomeComponents = db.settings.customHomeComponents ?? [];
-        return { list: db.settings.customHomeComponents, statusField: 'status' };
+        return { list: db.settings.customHomeComponents, statusField: 'status', defaultApprovedStatus: 'published' };
       default:
         return null;
     }
@@ -8598,7 +10086,8 @@ async function startServer() {
     list: any[];
     index: number;
     item: any;
-    statusField: 'status' | 'moderationStatus';
+    statusField: 'status' | 'moderationStatus' | null;
+    defaultApprovedStatus?: string;
     afterMutate?: () => void;
   } | null {
     if (!entityId) return null;
@@ -8606,7 +10095,61 @@ async function startServer() {
       for (const d of db.departments) {
         const idx = d.subPages.findIndex((sp) => sp.id === Number(entityId));
         if (idx !== -1) {
-          return { list: d.subPages, index: idx, item: d.subPages[idx], statusField: 'status' };
+          return {
+            list: d.subPages,
+            index: idx,
+            item: d.subPages[idx],
+            statusField: 'status',
+            defaultApprovedStatus: 'published',
+          };
+        }
+      }
+      return null;
+    }
+    if (entityTable === 'department_faculty') {
+      for (const d of db.departments) {
+        const idx = d.faculty.findIndex((f) => f.id === Number(entityId));
+        if (idx !== -1) {
+          return {
+            list: d.faculty,
+            index: idx,
+            item: d.faculty[idx],
+            statusField: null,
+            afterMutate: () => {
+              d.faculty = sortByOrder(d.faculty);
+            },
+          };
+        }
+      }
+      return null;
+    }
+    if (entityTable === 'department_labs') {
+      for (const d of db.departments) {
+        const idx = d.labs.findIndex((l) => l.id === Number(entityId));
+        if (idx !== -1) {
+          return {
+            list: d.labs,
+            index: idx,
+            item: d.labs[idx],
+            statusField: null,
+            afterMutate: () => {
+              d.labs = sortByOrder(d.labs);
+            },
+          };
+        }
+      }
+      return null;
+    }
+    if (entityTable === 'gallery_photos') {
+      for (const alb of db.gallery) {
+        const idx = alb.photos.findIndex((p) => p.id === Number(entityId));
+        if (idx !== -1) {
+          return {
+            list: alb.photos,
+            index: idx,
+            item: alb.photos[idx],
+            statusField: null,
+          };
         }
       }
       return null;
@@ -8620,8 +10163,276 @@ async function startServer() {
       index: idx,
       item: target.list[idx],
       statusField: target.statusField,
+      defaultApprovedStatus: target.defaultApprovedStatus,
       afterMutate: target.afterMutate,
     };
+  }
+
+  function applySingletonConfigApproval(configKey: string, rawPayload: Record<string, unknown>) {
+    const { _configKey: _ignoredKey, ...cleanPayload } = rawPayload;
+    switch (configKey) {
+      case 'seo': {
+        const { seo, hitCounter } = ensureSecurityState();
+        const prevOffset = Number(seo.hitCounterStartOffset || 0);
+        const nextSeo = cleanPayload as unknown as SeoSettings;
+        const nextOffset = Number(nextSeo.hitCounterStartOffset || 0);
+        if (nextOffset !== prevOffset) {
+          hitCounter.totalHits = Math.max(nextOffset, Number(hitCounter.totalHits || 0) + (nextOffset - prevOffset));
+        }
+        db.seo = nextSeo;
+        break;
+      }
+      case 'site_settings': {
+        const prevShortCode = String(db.settings.shortCode || 'SVCOER').trim();
+        const prevInstitutionName = String(db.settings.institutionName || '').trim();
+        const nextSettings: SiteSettings = {
+          ...db.settings,
+          ...(cleanPayload as unknown as Partial<SiteSettings>),
+          customHomeComponents: db.settings.customHomeComponents,
+          documentCategories: db.settings.documentCategories,
+        };
+        const nextShortCode = String(nextSettings.shortCode || prevShortCode).trim() || prevShortCode;
+        const nextInstitutionName = String(nextSettings.institutionName || prevInstitutionName).trim() || prevInstitutionName;
+        db.settings = nextSettings;
+        if (nextShortCode !== prevShortCode || nextInstitutionName !== prevInstitutionName) {
+          const swapTokens = (text: string): string => {
+            let out = String(text || '');
+            if (prevShortCode && nextShortCode && prevShortCode !== nextShortCode) {
+              out = out.split(prevShortCode).join(nextShortCode);
+            }
+            if (nextShortCode && nextShortCode !== 'SVCOER') {
+              out = out.split('SVCOER').join(nextShortCode);
+            }
+            if (prevInstitutionName && nextInstitutionName && prevInstitutionName !== nextInstitutionName) {
+              out = out.split(prevInstitutionName).join(nextInstitutionName);
+            }
+            return out;
+          };
+          if (db.seo) {
+            db.seo = {
+              ...db.seo,
+              defaultTitle: swapTokens(db.seo.defaultTitle),
+              titleSuffix: swapTokens(db.seo.titleSuffix),
+              defaultDescription: swapTokens(db.seo.defaultDescription),
+              pageOverrides: (db.seo.pageOverrides || []).map((ov) => ({
+                ...ov,
+                title: swapTokens(ov.title),
+                description: swapTokens(ov.description),
+              })),
+            };
+          }
+          if (!db.emailPushConfig) {
+            db.emailPushConfig = structuredClone(DEFAULT_EMAIL_PUSH_CONFIG);
+          }
+          const curFromName = String(db.emailPushConfig.fromName || '').trim();
+          if (!curFromName || curFromName.includes(prevShortCode) || curFromName.includes('SVCOER') || curFromName === `${prevInstitutionName} Portal`) {
+            db.emailPushConfig = {
+              ...db.emailPushConfig,
+              fromName: `${nextInstitutionName} (${nextShortCode}) Portal`,
+            };
+          }
+        }
+        break;
+      }
+      case 'research_slider': {
+        db.settings = {
+          ...db.settings,
+          researchSliderSlides: Array.isArray(cleanPayload.researchSliderSlides)
+            ? (cleanPayload.researchSliderSlides as SiteSettings['researchSliderSlides'])
+            : db.settings.researchSliderSlides,
+        };
+        break;
+      }
+      case 'research_portfolio_config': {
+        const rp = ensureResearchPortfolioState();
+        rp.config = { ...rp.config, ...(cleanPayload as unknown as ResearchPortfolioData['config']) };
+        db.researchPortfolio = rp;
+        break;
+      }
+      case 'placements_settings': {
+        const pl = ensurePlacementsState();
+        Object.assign(pl, cleanPayload);
+        break;
+      }
+      case 'placements_recruiters': {
+        db.settings.recruiters = Array.isArray(cleanPayload.recruiters)
+          ? cleanPayload.recruiters.map((r) => String(r).trim()).filter(Boolean)
+          : db.settings.recruiters;
+        break;
+      }
+      case 'grievance_portal_config': {
+        const cur = db.settings.grievancePortal || DEFAULT_GRIEVANCE_PORTAL_CONFIG;
+        db.settings = {
+          ...db.settings,
+          grievancePortal: { ...cur, ...(cleanPayload as unknown as typeof cur) },
+        };
+        break;
+      }
+      case 'alumni_settings': {
+        const al = ensureAlumniState();
+        al.settings = { ...al.settings, ...(cleanPayload as unknown as AlumniData['settings']) };
+        break;
+      }
+      case 'sports_portal_config': {
+        const sp = ensureSportsState();
+        sp.config = { ...sp.config, ...(cleanPayload as unknown as SportsData['config']) };
+        db.sports = sp;
+        break;
+      }
+      case 'facilities_portal_config': {
+        const fac = ensureFacilitiesState();
+        fac.config = { ...fac.config, ...(cleanPayload as unknown as FacilitiesData['config']) };
+        db.facilities = fac;
+        break;
+      }
+      case 'tenders_portal_config': {
+        const tn = ensureTendersState();
+        tn.config = { ...tn.config, ...(cleanPayload as unknown as TendersData['config']) };
+        db.tenders = tn;
+        break;
+      }
+      case 'press_coverage_portal_config': {
+        const pc = ensurePressCoverageState();
+        pc.config = { ...pc.config, ...(cleanPayload as unknown as PressCoverageData['config']) };
+        db.pressCoverage = pc;
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  function applyCollectionReorderApproval(targetKey: string, orderedIds: number[], deptId?: number) {
+    switch (targetKey) {
+      case 'categories':
+        db.categories = applyReorderIds(db.categories, orderedIds);
+        break;
+      case 'pages':
+        db.pages = applyReorderIds(db.pages, orderedIds);
+        break;
+      case 'departments':
+        db.departments = applyReorderIds(db.departments, orderedIds);
+        break;
+      case 'department_subpages': {
+        const dept = db.departments.find((d) => d.id === Number(deptId));
+        if (dept) dept.subPages = applyReorderIds(dept.subPages, orderedIds);
+        break;
+      }
+      case 'department_faculty': {
+        const dept = db.departments.find((d) => d.id === Number(deptId));
+        if (dept) dept.faculty = applyReorderIds(dept.faculty, orderedIds);
+        break;
+      }
+      case 'department_labs': {
+        const dept = db.departments.find((d) => d.id === Number(deptId));
+        if (dept) dept.labs = applyReorderIds(dept.labs, orderedIds);
+        break;
+      }
+      case 'sliders':
+        db.sliders = applyReorderIds(db.sliders, orderedIds);
+        break;
+      case 'ticker':
+        db.ticker = applyReorderIds(db.ticker, orderedIds);
+        break;
+      case 'campus_events':
+        db.events = applyReorderIds(db.events, orderedIds);
+        break;
+      case 'leadership':
+        db.leadership = applyReorderIds(db.leadership, orderedIds);
+        break;
+      case 'gallery_albums':
+        db.gallery = applyReorderIds(db.gallery, orderedIds);
+        break;
+      case 'telephone_directory':
+        db.telephoneDirectory = applyReorderIds(db.telephoneDirectory, orderedIds);
+        break;
+      case 'documents':
+        db.documents = applyReorderIds(db.documents, orderedIds);
+        break;
+      case 'document_categories': {
+        const current = normalizeDocumentCategories(db.settings.documentCategories);
+        db.settings = {
+          ...db.settings,
+          documentCategories: normalizeDocumentCategories(applyReorderIds(current, orderedIds)),
+        };
+        break;
+      }
+      case 'home_components':
+        db.settings.customHomeComponents = applyReorderIds(db.settings.customHomeComponents ?? [], orderedIds);
+        break;
+      case 'research_projects': {
+        const rp = ensureResearchPortfolioState();
+        rp.projects = applyReorderIds(rp.projects, orderedIds);
+        db.researchPortfolio = rp;
+        break;
+      }
+      case 'research_patents': {
+        const rp = ensureResearchPortfolioState();
+        rp.patents = applyReorderIds(rp.patents, orderedIds);
+        db.researchPortfolio = rp;
+        break;
+      }
+      case 'alumni_profiles': {
+        const al = ensureAlumniState();
+        al.profiles = applyReorderIds(al.profiles, orderedIds);
+        break;
+      }
+      case 'alumni_events': {
+        const al = ensureAlumniState();
+        al.events = applyReorderIds(al.events, orderedIds);
+        break;
+      }
+      case 'placement_stats': {
+        const pl = ensurePlacementsState();
+        pl.stats = applyReorderIds(pl.stats, orderedIds);
+        break;
+      }
+      case 'placement_stories': {
+        const pl = ensurePlacementsState();
+        pl.stories = applyReorderIds(pl.stories, orderedIds);
+        break;
+      }
+      case 'placement_drives': {
+        const pl = ensurePlacementsState();
+        pl.upcomingDrives = applyReorderIds(pl.upcomingDrives ?? [], orderedIds);
+        break;
+      }
+      case 'placement_notices': {
+        const pl = ensurePlacementsState();
+        pl.notices = applyReorderIds(pl.notices ?? [], orderedIds);
+        break;
+      }
+      case 'placement_custom_sections': {
+        const pl = ensurePlacementsState();
+        pl.customSections = applyReorderIds(pl.customSections ?? [], orderedIds);
+        break;
+      }
+      case 'feedback_sections': {
+        const { feedbackSections } = ensureFeedbackAndEmailState();
+        db.feedbackSections = applyReorderIds(feedbackSections, orderedIds);
+        break;
+      }
+      case 'facilities': {
+        const fac = ensureFacilitiesState();
+        fac.items = applyReorderIds(fac.items, orderedIds);
+        db.facilities = fac;
+        break;
+      }
+      case 'tenders': {
+        const tn = ensureTendersState();
+        tn.items = applyReorderIds(tn.items, orderedIds);
+        db.tenders = tn;
+        break;
+      }
+      case 'pressCoverage': {
+        const pc = ensurePressCoverageState();
+        pc.items = applyReorderIds(pc.items, orderedIds);
+        db.pressCoverage = pc;
+        break;
+      }
+      default:
+        break;
+    }
   }
 
   app.get('/api/admin/pending-approvals', requireAdmin('settings'), (req, res) => {
@@ -8653,37 +10464,163 @@ async function startServer() {
     }
 
     const reviewNote = String(req.body?.reviewNote || '').trim();
-    const found = findModeratedItem(rev.entityTable, rev.entityId);
+    const payload = (rev.proposedPayload || {}) as Record<string, unknown>;
 
-    if (rev.actionType === 'delete') {
-      if (found) {
-        found.list.splice(found.index, 1);
-        if (rev.entityTable === 'conferences') {
-          db.conferenceSubmissions = (db.conferenceSubmissions ?? []).filter((s) => s.conferenceId !== rev.entityId);
-          db.conferenceRegistrations = (db.conferenceRegistrations ?? []).filter((r) => r.conferenceId !== rev.entityId);
+    if (rev.entityTable === 'singleton_config' && rev.proposedPayload) {
+      applySingletonConfigApproval(String(payload._configKey || ''), payload);
+    } else if (rev.entityTable === 'collection_reorder' && rev.proposedPayload) {
+      const targetKey = String(payload._target || '');
+      const orderedIds = Array.isArray(payload.orderedIds) ? payload.orderedIds.map(Number) : [];
+      const deptId = payload.deptId !== undefined ? Number(payload.deptId) : undefined;
+      applyCollectionReorderApproval(targetKey, orderedIds, deptId);
+    } else if (rev.entityTable === 'document_categories') {
+      const current = normalizeDocumentCategories(db.settings.documentCategories);
+      if (rev.actionType === 'delete') {
+        db.settings = {
+          ...db.settings,
+          documentCategories: normalizeDocumentCategories(current.filter((c) => c.id !== Number(rev.entityId))),
+        };
+      } else if (rev.actionType === 'update' && rev.proposedPayload) {
+        const { _oldName, ...cleanCat } = payload as Record<string, unknown> & { _oldName?: string };
+        const nextCat = cleanCat as unknown as DocumentCategoryItem;
+        const updated = normalizeDocumentCategories(
+          current.map((c) => (c.id === Number(rev.entityId) ? { ...c, ...nextCat } : c)),
+        );
+        if (_oldName && nextCat.name && _oldName !== nextCat.name) {
+          db.documents = db.documents.map((d) =>
+            d.category === _oldName ? { ...d, category: nextCat.name } : d,
+          );
+        }
+        db.settings = { ...db.settings, documentCategories: updated };
+      } else if (rev.actionType === 'create' && rev.proposedPayload) {
+        const newCat = structuredClone(payload) as unknown as DocumentCategoryItem;
+        if (!current.some((c) => c.id === newCat.id || (c.section === newCat.section && c.name.toLowerCase() === newCat.name.toLowerCase()))) {
+          db.settings = {
+            ...db.settings,
+            documentCategories: normalizeDocumentCategories([...current, newCat]),
+          };
+        }
+      }
+    } else if (rev.entityTable === 'categories') {
+      if (rev.actionType === 'delete') {
+        const idx = db.categories.findIndex((c) => c.id === Number(rev.entityId));
+        if (idx !== -1) {
+          const [removed] = db.categories.splice(idx, 1);
+          db.pages = db.pages.filter((p) => p.categorySlug !== removed.slug);
+        }
+      } else if (rev.actionType === 'update' && rev.proposedPayload) {
+        const cat = db.categories.find((c) => c.id === Number(rev.entityId));
+        if (cat) {
+          const { id: _ignoreId, ...safeCat } = payload;
+          Object.assign(cat, safeCat);
+          db.categories.sort((a, b) => a.sortOrder - b.sortOrder);
+        }
+      } else if (rev.actionType === 'create' && rev.proposedPayload) {
+        const { _starterPage, ...catRaw } = payload as Record<string, unknown> & { _starterPage?: typeof db.pages[number] };
+        const newCat = structuredClone(catRaw) as unknown as typeof db.categories[number];
+        if (!db.categories.some((c) => c.slug === newCat.slug)) {
+          db.categories.push(newCat);
+          db.categories.sort((a, b) => a.sortOrder - b.sortOrder);
+        }
+        if (_starterPage && !db.pages.some((p) => p.slug === _starterPage.slug)) {
+          db.pages.push(structuredClone(_starterPage));
+        }
+      }
+    } else if (rev.entityTable === 'department_faculty' || rev.entityTable === 'department_labs') {
+      const found = findModeratedItem(rev.entityTable, rev.entityId);
+      if (rev.actionType === 'delete') {
+        if (found) {
+          found.list.splice(found.index, 1);
+          found.afterMutate?.();
+        }
+      } else if (found && rev.proposedPayload) {
+        const { id: _ignoreId, ...safePayload } = payload;
+        Object.assign(found.item, safePayload);
+        found.afterMutate?.();
+      } else if (rev.actionType === 'create' && rev.proposedPayload) {
+        const deptId = Number(payload.departmentId);
+        const dept = db.departments.find((d) => d.id === deptId);
+        if (dept) {
+          const clone = structuredClone(payload);
+          if (rev.entityTable === 'department_faculty') {
+            dept.faculty.push(clone as unknown as typeof dept.faculty[number]);
+            dept.faculty = sortByOrder(dept.faculty);
+          } else {
+            dept.labs.push(clone as unknown as typeof dept.labs[number]);
+            dept.labs = sortByOrder(dept.labs);
+          }
+        }
+      }
+    } else if (rev.entityTable === 'gallery_photos') {
+      if (rev.actionType === 'delete') {
+        const found = findModeratedItem('gallery_photos', rev.entityId);
+        if (found) found.list.splice(found.index, 1);
+      } else if (rev.actionType === 'create' && rev.proposedPayload) {
+        const album = db.gallery.find((g) => g.id === Number(payload.albumId));
+        if (album) {
+          const { albumId: _aId, albumTitle: _aTitle, ...photoFields } = payload;
+          album.photos.push(structuredClone(photoFields) as unknown as typeof album.photos[number]);
+        }
+      }
+    } else if (rev.entityTable === 'alumni_discussion_comments' && rev.actionType === 'delete') {
+      const snap = (rev.currentSnapshot || {}) as Record<string, unknown>;
+      const al = ensureAlumniState();
+      const post = (al.discussions ?? []).find((p) => p.id === Number(snap.postId));
+      if (post) {
+        post.comments = post.comments.filter((c) => c.id !== Number(rev.entityId));
+      }
+    } else {
+      const found = findModeratedItem(rev.entityTable, rev.entityId);
+
+      if (rev.actionType === 'delete') {
+        if (found) {
+          const removedItem = found.list[found.index];
+          found.list.splice(found.index, 1);
+          if (rev.entityTable === 'conferences') {
+            db.conferenceSubmissions = (db.conferenceSubmissions ?? []).filter((s) => s.conferenceId !== rev.entityId);
+            db.conferenceRegistrations = (db.conferenceRegistrations ?? []).filter((r) => r.conferenceId !== rev.entityId);
+          }
+          if (rev.entityTable === 'alumni_topics' && removedItem) {
+            const al = ensureAlumniState();
+            al.discussions = (al.discussions ?? []).filter((p) => p.topicId !== Number(removedItem.id));
+          }
+          found.afterMutate?.();
+        }
+      } else if (found) {
+        const { id: _ignoreId, ...safePayload } = payload;
+        const resolvedStatus =
+          found.statusField
+            ? (found.defaultApprovedStatus && found.defaultApprovedStatus !== 'published'
+                ? (typeof safePayload[found.statusField] === 'string' && safePayload[found.statusField] !== 'pending_approval'
+                    ? String(safePayload[found.statusField])
+                    : found.defaultApprovedStatus)
+                : 'published')
+            : undefined;
+        Object.assign(
+          found.item,
+          safePayload,
+          found.statusField && resolvedStatus ? { [found.statusField]: resolvedStatus } : {},
+        );
+        if ('isPublished' in found.item && payload.isPublished === undefined) {
+          found.item.isPublished = true;
+        }
+        if ('isActive' in found.item && payload.isActive === undefined) {
+          found.item.isActive = true;
         }
         found.afterMutate?.();
-      }
-    } else if (found) {
-      const payload = (rev.proposedPayload || {}) as Record<string, unknown>;
-      const { id: _ignoreId, ...safePayload } = payload;
-      Object.assign(found.item, safePayload, {
-        [found.statusField]: 'published',
-      });
-      if ('isPublished' in found.item && payload.isPublished === undefined) {
-        found.item.isPublished = true;
-      }
-      if ('isActive' in found.item && payload.isActive === undefined) {
-        found.item.isActive = true;
-      }
-      found.afterMutate?.();
-    } else if (rev.actionType === 'create' && rev.proposedPayload) {
-      const target = getModeratedCollectionTarget(rev.entityTable);
-      if (target) {
-        const clone = structuredClone(rev.proposedPayload) as Record<string, unknown>;
-        clone[target.statusField] = 'published';
-        target.list.push(clone);
-        target.afterMutate?.();
+      } else if (rev.actionType === 'create' && rev.proposedPayload) {
+        const target = getModeratedCollectionTarget(rev.entityTable);
+        if (target) {
+          const clone = structuredClone(payload);
+          if (target.statusField) {
+            const fallbackStatus = target.defaultApprovedStatus || 'published';
+            if (!clone[target.statusField] || clone[target.statusField] === 'pending_approval') {
+              clone[target.statusField] = fallbackStatus;
+            }
+          }
+          target.list.push(clone);
+          target.afterMutate?.();
+        }
       }
     }
 
@@ -8722,7 +10659,9 @@ async function startServer() {
     if (rev.actionType === 'create') {
       const found = findModeratedItem(rev.entityTable, rev.entityId);
       if (found) {
-        found.item[found.statusField] = 'rejected';
+        if (found.statusField) {
+          found.item[found.statusField] = 'rejected';
+        }
         if ('isPublished' in found.item) found.item.isPublished = false;
         if ('isActive' in found.item) found.item.isActive = false;
       }

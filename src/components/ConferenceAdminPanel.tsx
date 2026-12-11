@@ -1453,8 +1453,16 @@ export function ConferenceAdminPanel({
                     setResearchSlides(nextSlides);
                     setRSlideTitle('');
                     setRSlideCap('');
-                    await adminFetch('/api/admin/conferences/research-slider', 'PUT', { researchSliderSlides: nextSlides });
-                    notify('ok', 'Added slide to Research Portal Slider.');
+                    try {
+                      const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                        '/api/admin/conferences/research-slider',
+                        'PUT',
+                        { researchSliderSlides: nextSlides },
+                      );
+                      notify('ok', res?.queuedForApproval && res.message ? res.message : 'Added slide to Research Portal Slider.');
+                    } catch (err) {
+                      notify('err', (err as Error).message);
+                    }
                   }}
                   className="inline-flex items-center gap-1 px-4 py-2 rounded-lg text-xs font-bold text-white"
                   style={{ backgroundColor: 'var(--primary-color)' }}
@@ -1483,8 +1491,16 @@ export function ConferenceAdminPanel({
                           const arr = [...researchSlides];
                           [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
                           setResearchSlides(arr);
-                          await adminFetch('/api/admin/conferences/research-slider', 'PUT', { researchSliderSlides: arr });
-                          notify('ok', 'Updated Research slider order.');
+                          try {
+                            const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                              '/api/admin/conferences/research-slider',
+                              'PUT',
+                              { researchSliderSlides: arr },
+                            );
+                            notify('ok', res?.queuedForApproval && res.message ? res.message : 'Updated Research slider order.');
+                          } catch (err) {
+                            notify('err', (err as Error).message);
+                          }
                         }}
                         className="p-1.5 rounded border disabled:opacity-30"
                       >
@@ -1497,8 +1513,16 @@ export function ConferenceAdminPanel({
                           const arr = [...researchSlides];
                           [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
                           setResearchSlides(arr);
-                          await adminFetch('/api/admin/conferences/research-slider', 'PUT', { researchSliderSlides: arr });
-                          notify('ok', 'Updated Research slider order.');
+                          try {
+                            const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                              '/api/admin/conferences/research-slider',
+                              'PUT',
+                              { researchSliderSlides: arr },
+                            );
+                            notify('ok', res?.queuedForApproval && res.message ? res.message : 'Updated Research slider order.');
+                          } catch (err) {
+                            notify('err', (err as Error).message);
+                          }
                         }}
                         className="p-1.5 rounded border disabled:opacity-30"
                       >
@@ -1509,8 +1533,16 @@ export function ConferenceAdminPanel({
                         onClick={async () => {
                           const arr = researchSlides.filter((_, i) => i !== idx);
                           setResearchSlides(arr);
-                          await adminFetch('/api/admin/conferences/research-slider', 'PUT', { researchSliderSlides: arr });
-                          notify('ok', 'Removed Research slider image.');
+                          try {
+                            const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                              '/api/admin/conferences/research-slider',
+                              'PUT',
+                              { researchSliderSlides: arr },
+                            );
+                            notify('ok', res?.queuedForApproval && res.message ? res.message : 'Removed Research slider image.');
+                          } catch (err) {
+                            notify('err', (err as Error).message);
+                          }
                         }}
                         className="p-1.5 rounded border border-rose-200 text-rose-700 hover:bg-rose-50"
                       >
@@ -2298,8 +2330,21 @@ export function ConferenceAdminPanel({
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              await adminFetch('/api/admin/research/config', 'PUT', rpConfig);
-              notify('ok', 'Saved Research Portal Header, Dean R&D & Grant Highlights.');
+              try {
+                const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                  '/api/admin/research/config',
+                  'PUT',
+                  rpConfig,
+                );
+                notify(
+                  'ok',
+                  res?.queuedForApproval && res.message
+                    ? res.message
+                    : 'Saved Research Portal Header, Dean R&D & Grant Highlights.',
+                );
+              } catch (err) {
+                notify('err', (err as Error).message);
+              }
             }}
             className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3"
           >
@@ -2601,7 +2646,12 @@ export function ConferenceAdminPanel({
                         onClick={async () => {
                           const ids = arr.map((x) => x.id);
                           [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
-                          await adminFetch('/api/admin/research/projects/reorder', 'PUT', { orderedIds: ids });
+                          const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                            '/api/admin/research/projects/reorder',
+                            'PUT',
+                            { orderedIds: ids },
+                          );
+                          notify('ok', res?.queuedForApproval && res.message ? res.message : 'Reordered funded research projects.');
                         }}
                         className="p-1 rounded border disabled:opacity-30"
                       >
@@ -2613,7 +2663,12 @@ export function ConferenceAdminPanel({
                         onClick={async () => {
                           const ids = arr.map((x) => x.id);
                           [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
-                          await adminFetch('/api/admin/research/projects/reorder', 'PUT', { orderedIds: ids });
+                          const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                            '/api/admin/research/projects/reorder',
+                            'PUT',
+                            { orderedIds: ids },
+                          );
+                          notify('ok', res?.queuedForApproval && res.message ? res.message : 'Reordered funded research projects.');
                         }}
                         className="p-1 rounded border disabled:opacity-30"
                       >
@@ -2898,7 +2953,12 @@ export function ConferenceAdminPanel({
                       onClick={async () => {
                         const ids = arr.map((x) => x.id);
                         [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
-                        await adminFetch('/api/admin/research/patents/reorder', 'PUT', { orderedIds: ids });
+                        const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                          '/api/admin/research/patents/reorder',
+                          'PUT',
+                          { orderedIds: ids },
+                        );
+                        notify('ok', res?.queuedForApproval && res.message ? res.message : 'Reordered patents & IPR.');
                       }}
                       className="p-1 rounded border disabled:opacity-30"
                     >
@@ -2910,7 +2970,12 @@ export function ConferenceAdminPanel({
                       onClick={async () => {
                         const ids = arr.map((x) => x.id);
                         [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
-                        await adminFetch('/api/admin/research/patents/reorder', 'PUT', { orderedIds: ids });
+                        const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                          '/api/admin/research/patents/reorder',
+                          'PUT',
+                          { orderedIds: ids },
+                        );
+                        notify('ok', res?.queuedForApproval && res.message ? res.message : 'Reordered patents & IPR.');
                       }}
                       className="p-1 rounded border disabled:opacity-30"
                     >

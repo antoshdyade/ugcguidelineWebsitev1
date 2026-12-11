@@ -63,9 +63,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'annualFlagshipName' => trim((string)($_POST['annual_flagship_name'] ?? '')),
             'customFields'       => $decodeCustomFields($_POST['config_custom_fields_json'] ?? '[]'),
         ];
-        $kvSetLocal('sports_portal_config', $cfg);
-        logAudit($pdo, $user, 'UPDATE_SPORTS_CONFIG', 'Sports Portal', (string)$cfg['heroTitle']);
-        $msg = 'Sports Directorate configuration & custom fields saved.';
+        if ($isSuper) {
+            $kvSetLocal('sports_portal_config', $cfg);
+            logAudit($pdo, $user, 'UPDATE_SPORTS_CONFIG', 'Sports Portal', (string)$cfg['heroTitle']);
+            $msg = 'Sports Directorate configuration & custom fields saved.';
+        } else {
+            $curCfg = $kvGetLocal('sports_portal_config', []);
+            cmsQueueKvConfigRevision($pdo, $user, 'sports_portal_config', 'Sports Directorate Configuration', $curCfg, $cfg);
+            $msg = 'Sports Directorate configuration submitted for Super Admin approval.';
+        }
     } elseif ($action === 'save_facility') {
         $tab = 'facilities';
         $editId = (int)($_POST['edit_id'] ?? 0);
@@ -120,8 +126,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'move_facility' && !empty($_POST['id'])) {
         $tab = 'facilities';
-        swapSortOrder($pdo, 'sports_facilities', (int)$_POST['id'], ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up');
-        $msg = 'Sports facility order updated.';
+        $fid = (int)$_POST['id'];
+        $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
+        if ($isSuper) {
+            swapSortOrder($pdo, 'sports_facilities', $fid, $dir);
+            $msg = 'Sports facility order updated.';
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'sports_facilities', $fid, $dir, 'Reorder Sports Facility #' . $fid);
+            $msg = 'Sports facility reorder submitted for Super Admin approval.';
+        }
     } elseif ($action === 'delete_facility' && !empty($_POST['id'])) {
         $tab = 'facilities';
         $fid = (int)$_POST['id'];

@@ -111,6 +111,7 @@ function saveKvArray(PDO $pdo, string $key, array $data): void
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrfToken($_POST['csrf_token'] ?? null);
     $action = (string)($_POST['action'] ?? '');
+    $isSuper = cmsIsSuperAdmin($user);
 
     if ($canPlacements && $action === 'save_placement_summary') {
         $tab = 'placements';
@@ -137,26 +138,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'brochureLabel'    => trim((string)($_POST['brochureLabel'] ?? '')) ?: 'Download T&P Brochure (PDF)',
                 'recruiters'       => trim((string)($_POST['recruiters'] ?? '')),
             ];
-            $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('placements_summary', ?) ON DUPLICATE KEY UPDATE val_json = VALUES(val_json)")
-                ->execute([json_encode($sum, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
-            if ($sum['recruiters'] !== '') {
-                $pdo->prepare('UPDATE site_settings SET recruiters = ? WHERE id = 1')->execute([$sum['recruiters']]);
+            if ($isSuper) {
+                $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('placements_summary', ?) ON DUPLICATE KEY UPDATE val_json = VALUES(val_json)")
+                    ->execute([json_encode($sum, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+                if ($sum['recruiters'] !== '') {
+                    $pdo->prepare('UPDATE site_settings SET recruiters = ? WHERE id = 1')->execute([$sum['recruiters']]);
+                }
+                logAudit($pdo, $user, 'UPDATE_PLACEMENTS_SUMMARY', 'Placements', $sum['coordinatorName']);
+                $msg = 'T&P Coordinator profile, Brochure PDF & Overview saved.';
+            } else {
+                $rawSum = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'placements_summary' LIMIT 1")->fetchColumn();
+                $curSum = $rawSum ? (json_decode((string)$rawSum, true) ?: []) : [];
+                cmsQueueKvConfigRevision($pdo, $user, 'placements_summary', 'Placements Overview & Brochure', $curSum, $sum);
+                $msg = 'T&P Coordinator & brochure update submitted for Super Admin approval.';
             }
-            logAudit($pdo, $user, 'UPDATE_PLACEMENTS_SUMMARY', 'Placements', $sum['coordinatorName']);
-            $msg = 'T&P Coordinator profile, Brochure PDF & Overview saved.';
         }
     } elseif ($canPlacements && $action === 'save_recruiters_only') {
         $tab = 'placements';
         $section = 'drives';
         $rawSum = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'placements_summary' LIMIT 1")->fetchColumn();
         $cur = $rawSum ? (json_decode((string)$rawSum, true) ?: []) : [];
-        $cur['recruiters'] = trim((string)($_POST['recruiters'] ?? ''));
-        $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('placements_summary', ?) ON DUPLICATE KEY UPDATE val_json = VALUES(val_json)")
-            ->execute([json_encode($cur, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
-        if ($cur['recruiters'] !== '') {
-            $pdo->prepare('UPDATE site_settings SET recruiters = ? WHERE id = 1')->execute([$cur['recruiters']]);
+        $nextSum = $cur;
+        $nextSum['recruiters'] = trim((string)($_POST['recruiters'] ?? ''));
+        if ($isSuper) {
+            $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('placements_summary', ?) ON DUPLICATE KEY UPDATE val_json = VALUES(val_json)")
+                ->execute([json_encode($nextSum, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+            if ($nextSum['recruiters'] !== '') {
+                $pdo->prepare('UPDATE site_settings SET recruiters = ? WHERE id = 1')->execute([$nextSum['recruiters']]);
+            }
+            $msg = 'Esteemed Corporate Recruiters directory updated.';
+        } else {
+            cmsQueueKvConfigRevision($pdo, $user, 'placements_summary', 'Corporate Recruiters Directory', $cur, $nextSum);
+            $msg = 'Corporate Recruiters directory update submitted for Super Admin approval.';
         }
-        $msg = 'Esteemed Corporate Recruiters directory updated.';
     } elseif ($canPlacements && $action === 'save_stat') {
         $tab = 'placements';
         $section = 'stats';
@@ -199,8 +213,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($canPlacements && $action === 'move_stat' && !empty($_POST['id'])) {
         $tab = 'placements';
         $section = 'stats';
-        swapSortOrder($pdo, 'placement_stats', (int)$_POST['id'], ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up', null, null, 'id ASC');
-        $msg = 'Placement statistic order updated.';
+        $moveId = (int)$_POST['id'];
+        $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
+        if ($isSuper) {
+            swapSortOrder($pdo, 'placement_stats', $moveId, $dir, null, null, 'id ASC');
+            $msg = 'Placement statistic order updated.';
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'placement_stats', $moveId, $dir, 'Reorder Placement Statistic #' . $moveId, null, null, 'id ASC');
+            $msg = 'Placement statistic order change submitted for Super Admin approval.';
+        }
     } elseif ($canPlacements && $action === 'delete_stat' && !empty($_POST['id'])) {
         $tab = 'placements';
         $section = 'stats';
@@ -281,8 +302,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($canPlacements && $action === 'move_notice' && !empty($_POST['id'])) {
         $tab = 'placements';
         $section = 'notices';
-        swapSortOrder($pdo, 'placement_notices', (int)$_POST['id'], ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up', null, null, 'id DESC');
-        $msg = 'Student notice order updated.';
+        $moveId = (int)$_POST['id'];
+        $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
+        if ($isSuper) {
+            swapSortOrder($pdo, 'placement_notices', $moveId, $dir, null, null, 'id DESC');
+            $msg = 'Student notice order updated.';
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'placement_notices', $moveId, $dir, 'Reorder Placement Notice #' . $moveId, null, null, 'id DESC');
+            $msg = 'Student notice order change submitted for Super Admin approval.';
+        }
     } elseif ($canPlacements && $action === 'delete_notice' && !empty($_POST['id'])) {
         $tab = 'placements';
         $section = 'notices';
@@ -370,8 +398,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($canPlacements && $action === 'move_story' && !empty($_POST['id'])) {
         $tab = 'placements';
         $section = 'congratulations';
-        swapSortOrder($pdo, 'placement_stories', (int)$_POST['id'], ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up', null, null, 'id ASC');
-        $msg = 'Congratulations Desk order updated.';
+        $moveId = (int)$_POST['id'];
+        $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
+        if ($isSuper) {
+            swapSortOrder($pdo, 'placement_stories', $moveId, $dir, null, null, 'id ASC');
+            $msg = 'Congratulations Desk order updated.';
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'placement_stories', $moveId, $dir, 'Reorder Congratulations Story #' . $moveId, null, null, 'id ASC');
+            $msg = 'Congratulations Desk order change submitted for Super Admin approval.';
+        }
     } elseif ($canPlacements && $action === 'delete_story' && !empty($_POST['id'])) {
         $tab = 'placements';
         $section = 'congratulations';
@@ -406,35 +441,61 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($newDrive['company'] === '') {
             $err = 'Company name is required for a campus drive.';
         } else {
-            if ($idx >= 0 && isset($drives[$idx])) {
-                $drives[$idx] = $newDrive;
-                $msg = 'Campus placement drive updated.';
+            $curDrives = $drives;
+            $nextDrives = $drives;
+            if ($idx >= 0 && isset($nextDrives[$idx])) {
+                $nextDrives[$idx] = $newDrive;
+                $actionDesc = 'Campus placement drive updated.';
             } else {
-                $drives[] = $newDrive;
-                $msg = 'Campus placement drive added.';
+                $nextDrives[] = $newDrive;
+                $actionDesc = 'Campus placement drive added.';
             }
-            saveKvArray($pdo, 'placement_upcoming_drives', $drives);
+            if ($isSuper) {
+                $drives = $nextDrives;
+                saveKvArray($pdo, 'placement_upcoming_drives', $drives);
+                $msg = $actionDesc;
+            } else {
+                cmsQueueKvConfigRevision($pdo, $user, 'placement_upcoming_drives', 'Campus Drive: ' . $newDrive['company'], ['items' => $curDrives], ['items' => array_values($nextDrives)]);
+                $msg = 'Campus drive update for "' . $newDrive['company'] . '" submitted for Super Admin approval.';
+            }
         }
     } elseif ($canPlacements && $action === 'move_drive') {
         $tab = 'placements';
         $section = 'drives';
         $idx = (int)($_POST['drive_idx'] ?? -1);
         $swap = $idx + (($_POST['dir'] ?? 'up') === 'down' ? 1 : -1);
-        if (isset($drives[$idx], $drives[$swap])) {
-            $tmp = $drives[$idx];
-            $drives[$idx] = $drives[$swap];
-            $drives[$swap] = $tmp;
-            saveKvArray($pdo, 'placement_upcoming_drives', $drives);
-            $msg = 'Campus drive order updated.';
+        $curDrives = $drives;
+        $nextDrives = $drives;
+        if (isset($nextDrives[$idx], $nextDrives[$swap])) {
+            $tmp = $nextDrives[$idx];
+            $nextDrives[$idx] = $nextDrives[$swap];
+            $nextDrives[$swap] = $tmp;
+            if ($isSuper) {
+                $drives = $nextDrives;
+                saveKvArray($pdo, 'placement_upcoming_drives', $drives);
+                $msg = 'Campus drive order updated.';
+            } else {
+                cmsQueueKvConfigRevision($pdo, $user, 'placement_upcoming_drives', 'Reorder Campus Drives', ['items' => $curDrives], ['items' => array_values($nextDrives)]);
+                $msg = 'Campus drive order change submitted for Super Admin approval.';
+            }
         }
     } elseif ($canPlacements && $action === 'delete_drive') {
         $tab = 'placements';
         $section = 'drives';
         $idx = (int)($_POST['drive_idx'] ?? -1);
-        if (isset($drives[$idx])) {
-            array_splice($drives, $idx, 1);
-            saveKvArray($pdo, 'placement_upcoming_drives', $drives);
-            $msg = 'Campus drive deleted.';
+        $curDrives = $drives;
+        $nextDrives = $drives;
+        if (isset($nextDrives[$idx])) {
+            $removedCompany = (string)($nextDrives[$idx]['company'] ?? ('Drive #' . ($idx + 1)));
+            array_splice($nextDrives, $idx, 1);
+            if ($isSuper) {
+                $drives = $nextDrives;
+                saveKvArray($pdo, 'placement_upcoming_drives', $drives);
+                $msg = 'Campus drive deleted.';
+            } else {
+                cmsQueueKvConfigRevision($pdo, $user, 'placement_upcoming_drives', 'Delete Campus Drive: ' . $removedCompany, ['items' => $curDrives], ['items' => array_values($nextDrives)]);
+                $msg = 'Campus drive deletion for "' . $removedCompany . '" submitted for Super Admin approval.';
+            }
         }
     } elseif ($canPlacements && $action === 'save_custom_section') {
         $tab = 'placements';
@@ -512,8 +573,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($canPlacements && $action === 'move_custom_section' && !empty($_POST['id'])) {
         $tab = 'placements';
         $section = 'custom_data';
-        swapSortOrder($pdo, 'placement_custom_sections', (int)$_POST['id'], ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up', null, null, 'id ASC');
-        $msg = 'Custom section order updated.';
+        $moveId = (int)$_POST['id'];
+        $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
+        if ($isSuper) {
+            swapSortOrder($pdo, 'placement_custom_sections', $moveId, $dir, null, null, 'id ASC');
+            $msg = 'Custom section order updated.';
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'placement_custom_sections', $moveId, $dir, 'Reorder Placement Custom Section #' . $moveId, null, null, 'id ASC');
+            $msg = 'Custom section order change submitted for Super Admin approval.';
+        }
     } elseif ($canPlacements && $action === 'toggle_custom_section' && !empty($_POST['id'])) {
         $tab = 'placements';
         $section = 'custom_data';
@@ -566,22 +634,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             else $ombPhoto = $up['file_url'];
         }
         if ($err === '') {
-            $gCfg['heroBadge']             = trim((string)($_POST['heroBadge'] ?? $gCfg['heroBadge']));
-            $gCfg['heroTitle']             = trim((string)($_POST['heroTitle'] ?? $gCfg['heroTitle']));
-            $gCfg['heroSubtitle']          = trim((string)($_POST['heroSubtitle'] ?? $gCfg['heroSubtitle']));
-            $gCfg['ombudspersonName']      = trim((string)($_POST['ombudspersonName'] ?? ''));
-            $gCfg['ombudspersonTitle']     = trim((string)($_POST['ombudspersonTitle'] ?? ''));
-            $gCfg['ombudspersonEmail']     = trim((string)($_POST['ombudspersonEmail'] ?? ''));
-            $gCfg['ombudspersonPhone']     = trim((string)($_POST['ombudspersonPhone'] ?? ''));
-            $gCfg['ombudspersonPhoto']     = $ombPhoto;
-            $gCfg['antiRaggingSquadPhone'] = trim((string)($_POST['antiRaggingSquadPhone'] ?? ''));
-            $gCfg['womenCellOfficer']      = trim((string)($_POST['womenCellOfficer'] ?? ''));
-            $gCfg['womenCellPhone']        = trim((string)($_POST['womenCellPhone'] ?? ''));
-            $gCfg['ugcUndertakingUrl']     = trim((string)($_POST['ugcUndertakingUrl'] ?? ''));
-            $gCfg['charterHtml']           = (string)($_POST['charterHtml'] ?? '');
-            saveGrievancePortalConfig($pdo, $gCfg);
-            logAudit($pdo, $user, 'UPDATE_GRIEVANCE_CONFIG', 'Grievance Portal', $gCfg['ombudspersonName']);
-            $msg = 'SGRC Charter, Ombudsperson & Helpline details saved.';
+            $curGCfg = $gCfg;
+            $nextGCfg = $gCfg;
+            $nextGCfg['heroBadge']             = trim((string)($_POST['heroBadge'] ?? $gCfg['heroBadge']));
+            $nextGCfg['heroTitle']             = trim((string)($_POST['heroTitle'] ?? $gCfg['heroTitle']));
+            $nextGCfg['heroSubtitle']          = trim((string)($_POST['heroSubtitle'] ?? $gCfg['heroSubtitle']));
+            $nextGCfg['ombudspersonName']      = trim((string)($_POST['ombudspersonName'] ?? ''));
+            $nextGCfg['ombudspersonTitle']     = trim((string)($_POST['ombudspersonTitle'] ?? ''));
+            $nextGCfg['ombudspersonEmail']     = trim((string)($_POST['ombudspersonEmail'] ?? ''));
+            $nextGCfg['ombudspersonPhone']     = trim((string)($_POST['ombudspersonPhone'] ?? ''));
+            $nextGCfg['ombudspersonPhoto']     = $ombPhoto;
+            $nextGCfg['antiRaggingSquadPhone'] = trim((string)($_POST['antiRaggingSquadPhone'] ?? ''));
+            $nextGCfg['womenCellOfficer']      = trim((string)($_POST['womenCellOfficer'] ?? ''));
+            $nextGCfg['womenCellPhone']        = trim((string)($_POST['womenCellPhone'] ?? ''));
+            $nextGCfg['ugcUndertakingUrl']     = trim((string)($_POST['ugcUndertakingUrl'] ?? ''));
+            $nextGCfg['charterHtml']           = (string)($_POST['charterHtml'] ?? '');
+            if ($isSuper) {
+                $gCfg = $nextGCfg;
+                saveGrievancePortalConfig($pdo, $gCfg);
+                logAudit($pdo, $user, 'UPDATE_GRIEVANCE_CONFIG', 'Grievance Portal', $gCfg['ombudspersonName']);
+                $msg = 'SGRC Charter, Ombudsperson & Helpline details saved.';
+            } else {
+                cmsQueueKvConfigRevision($pdo, $user, 'grievance_portal_config', 'SGRC Charter & Ombudsperson Config', $curGCfg, $nextGCfg);
+                $msg = 'SGRC Charter & Ombudsperson changes submitted for Super Admin approval.';
+            }
         }
     } elseif ($canGrievances && $action === 'save_committee_member') {
         $tab = 'grievances';
@@ -594,6 +670,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             else $mPhoto = $up['file_url'];
         }
         if ($err === '') {
+            $curGCfg = $gCfg;
+            $nextGCfg = $gCfg;
             $mRow = [
                 'id'          => ($idx >= 0 && isset($members[$idx]['id'])) ? $members[$idx]['id'] : ('sgrc-' . time()),
                 'name'        => trim((string)($_POST['name'] ?? '')),
@@ -606,13 +684,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
             if ($idx >= 0 && isset($members[$idx])) {
                 $members[$idx] = $mRow;
-                $msg = 'SGRC committee member updated.';
+                $actionDesc = 'SGRC committee member updated.';
             } else {
                 $members[] = $mRow;
-                $msg = 'SGRC committee member added.';
+                $actionDesc = 'SGRC committee member added.';
             }
-            $gCfg['committeeMembers'] = $members;
-            saveGrievancePortalConfig($pdo, $gCfg);
+            $nextGCfg['committeeMembers'] = array_values($members);
+            if ($isSuper) {
+                $gCfg = $nextGCfg;
+                saveGrievancePortalConfig($pdo, $gCfg);
+                $msg = $actionDesc;
+            } else {
+                cmsQueueKvConfigRevision($pdo, $user, 'grievance_portal_config', 'SGRC Committee Member: ' . ($mRow['name'] ?: 'Member'), $curGCfg, $nextGCfg);
+                $msg = 'SGRC committee member update submitted for Super Admin approval.';
+            }
         }
     } elseif ($canGrievances && $action === 'move_committee_member') {
         $tab = 'grievances';
@@ -620,22 +705,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $idx = (int)($_POST['member_idx'] ?? -1);
         $swap = $idx + (($_POST['dir'] ?? 'up') === 'down' ? 1 : -1);
         if (isset($members[$idx], $members[$swap])) {
+            $curGCfg = $gCfg;
+            $nextGCfg = $gCfg;
             $tmp = $members[$idx];
             $members[$idx] = $members[$swap];
             $members[$swap] = $tmp;
-            $gCfg['committeeMembers'] = $members;
-            saveGrievancePortalConfig($pdo, $gCfg);
-            $msg = 'Committee member order updated.';
+            $nextGCfg['committeeMembers'] = array_values($members);
+            if ($isSuper) {
+                $gCfg = $nextGCfg;
+                saveGrievancePortalConfig($pdo, $gCfg);
+                $msg = 'Committee member order updated.';
+            } else {
+                cmsQueueKvConfigRevision($pdo, $user, 'grievance_portal_config', 'Reorder SGRC Committee Members', $curGCfg, $nextGCfg);
+                $msg = 'SGRC committee member order change submitted for Super Admin approval.';
+            }
         }
     } elseif ($canGrievances && $action === 'delete_committee_member') {
         $tab = 'grievances';
         $members = is_array($gCfg['committeeMembers'] ?? null) ? $gCfg['committeeMembers'] : [];
         $idx = (int)($_POST['member_idx'] ?? -1);
         if (isset($members[$idx])) {
+            $curGCfg = $gCfg;
+            $nextGCfg = $gCfg;
+            $removedName = (string)($members[$idx]['name'] ?? ('Member #' . ($idx + 1)));
             array_splice($members, $idx, 1);
-            $gCfg['committeeMembers'] = $members;
-            saveGrievancePortalConfig($pdo, $gCfg);
-            $msg = 'Committee member removed.';
+            $nextGCfg['committeeMembers'] = array_values($members);
+            if ($isSuper) {
+                $gCfg = $nextGCfg;
+                saveGrievancePortalConfig($pdo, $gCfg);
+                $msg = 'Committee member removed.';
+            } else {
+                cmsQueueKvConfigRevision($pdo, $user, 'grievance_portal_config', 'Remove SGRC Member: ' . $removedName, $curGCfg, $nextGCfg);
+                $msg = 'SGRC committee member removal submitted for Super Admin approval.';
+            }
         }
     } elseif ($canGrievances && $action === 'save_feedback_section') {
         $tab = 'feedback';
@@ -653,34 +755,101 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $slaDays = max(1, min(60, (int)($_POST['sla_days'] ?? 5)));
         $autoEmail = isset($_POST['auto_email_enabled']) ? 1 : 0;
         $isActive = isset($_POST['is_active']) ? 1 : 0;
+        $subsJson = json_encode($subsArr, JSON_UNESCAPED_UNICODE);
 
         if ($secName === '' || $recEmails === '') {
             $err = 'Section Name and at least one Recipient Email are required.';
         } elseif ($fbSecId > 0) {
-            $pdo->prepare('UPDATE feedback_sections SET slug=?, section_name=?, subsections_json=?, recipient_emails=?, cc_emails=?, incharge_name=?, incharge_designation=?, sla_days=?, auto_email_enabled=?, is_active=? WHERE id=?')
-                ->execute([$slug, $secName, json_encode($subsArr, JSON_UNESCAPED_UNICODE), $recEmails, $ccEmails, $inchargeName, $inchargeDesig, $slaDays, $autoEmail, $isActive, $fbSecId]);
-            logAudit($pdo, $user, 'UPDATE_FEEDBACK_SECTION', 'Feedback Routing', $secName);
-            $msg = 'Feedback section & email routing updated.';
+            if ($isSuper) {
+                $pdo->prepare('UPDATE feedback_sections SET slug=?, section_name=?, subsections_json=?, recipient_emails=?, cc_emails=?, incharge_name=?, incharge_designation=?, sla_days=?, auto_email_enabled=?, is_active=? WHERE id=?')
+                    ->execute([$slug, $secName, $subsJson, $recEmails, $ccEmails, $inchargeName, $inchargeDesig, $slaDays, $autoEmail, $isActive, $fbSecId]);
+                logAudit($pdo, $user, 'UPDATE_FEEDBACK_SECTION', 'Feedback Routing', $secName);
+                $msg = 'Feedback section & email routing updated.';
+            } else {
+                $stCur = $pdo->prepare('SELECT * FROM feedback_sections WHERE id = ? LIMIT 1');
+                $stCur->execute([$fbSecId]);
+                $cur = $stCur->fetch() ?: [];
+                cmsQueuePendingUpdate($pdo, $user, 'feedback_sections', $fbSecId, $secName, $cur, [
+                    'slug'                 => $slug,
+                    'section_name'         => $secName,
+                    'subsections_json'     => $subsJson,
+                    'recipient_emails'     => $recEmails,
+                    'cc_emails'            => $ccEmails,
+                    'incharge_name'        => $inchargeName,
+                    'incharge_designation' => $inchargeDesig,
+                    'sla_days'             => $slaDays,
+                    'auto_email_enabled'   => $autoEmail,
+                    'is_active'            => $isActive,
+                ]);
+                $msg = 'Feedback section update submitted for Super Admin approval.';
+            }
         } else {
             $next = ((int)$pdo->query('SELECT COALESCE(MAX(sort_order), 0) FROM feedback_sections')->fetchColumn()) + 1;
-            $pdo->prepare('INSERT INTO feedback_sections (slug, section_name, subsections_json, recipient_emails, cc_emails, incharge_name, incharge_designation, sla_days, auto_email_enabled, is_active, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-                ->execute([$slug, $secName, json_encode($subsArr, JSON_UNESCAPED_UNICODE), $recEmails, $ccEmails, $inchargeName, $inchargeDesig, $slaDays, $autoEmail, $isActive, $next]);
-            logAudit($pdo, $user, 'ADD_FEEDBACK_SECTION', 'Feedback Routing', $secName);
-            $msg = 'Feedback section & email routing added.';
+            if ($isSuper) {
+                $pdo->prepare('INSERT INTO feedback_sections (slug, section_name, subsections_json, recipient_emails, cc_emails, incharge_name, incharge_designation, sla_days, auto_email_enabled, is_active, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+                    ->execute([$slug, $secName, $subsJson, $recEmails, $ccEmails, $inchargeName, $inchargeDesig, $slaDays, $autoEmail, $isActive, $next]);
+                logAudit($pdo, $user, 'ADD_FEEDBACK_SECTION', 'Feedback Routing', $secName);
+                $msg = 'Feedback section & email routing added.';
+            } else {
+                cmsQueueDeferredCreate($pdo, $user, 'feedback_sections', $secName, [
+                    'slug'                 => $slug,
+                    'section_name'         => $secName,
+                    'subsections_json'     => $subsJson,
+                    'recipient_emails'     => $recEmails,
+                    'cc_emails'            => $ccEmails,
+                    'incharge_name'        => $inchargeName,
+                    'incharge_designation' => $inchargeDesig,
+                    'sla_days'             => $slaDays,
+                    'auto_email_enabled'   => $autoEmail,
+                    'is_active'            => $isActive,
+                    'sort_order'           => $next,
+                ]);
+                $msg = 'New feedback section submitted for Super Admin approval.';
+            }
         }
     } elseif ($canGrievances && $action === 'move_feedback_section' && !empty($_POST['id'])) {
         $tab = 'feedback';
-        swapSortOrder($pdo, 'feedback_sections', (int)$_POST['id'], ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up', null, null, 'id ASC');
-        $msg = 'Feedback section order updated.';
+        $moveId = (int)$_POST['id'];
+        $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
+        if ($isSuper) {
+            swapSortOrder($pdo, 'feedback_sections', $moveId, $dir, null, null, 'id ASC');
+            $msg = 'Feedback section order updated.';
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'feedback_sections', $moveId, $dir, 'Reorder Feedback Section #' . $moveId, null, null, 'id ASC');
+            $msg = 'Feedback section order change submitted for Super Admin approval.';
+        }
     } elseif ($canGrievances && $action === 'toggle_feedback_section' && !empty($_POST['id'])) {
         $tab = 'feedback';
-        $pdo->prepare('UPDATE feedback_sections SET is_active = 1 - is_active WHERE id = ?')->execute([(int)$_POST['id']]);
-        $msg = 'Feedback section active status toggled.';
+        $fbSecId = (int)$_POST['id'];
+        if ($isSuper) {
+            $pdo->prepare('UPDATE feedback_sections SET is_active = 1 - is_active WHERE id = ?')->execute([$fbSecId]);
+            $msg = 'Feedback section active status toggled.';
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM feedback_sections WHERE id = ? LIMIT 1');
+            $stCur->execute([$fbSecId]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                $nextActive = empty($cur['is_active']) ? 1 : 0;
+                cmsQueuePendingUpdate($pdo, $user, 'feedback_sections', $fbSecId, (string)($cur['section_name'] ?? 'Section #' . $fbSecId), $cur, ['is_active' => $nextActive]);
+                $msg = 'Feedback section visibility toggle submitted for Super Admin approval.';
+            }
+        }
     } elseif ($canGrievances && $action === 'delete_feedback_section' && !empty($_POST['id'])) {
         $tab = 'feedback';
-        $pdo->prepare('DELETE FROM feedback_sections WHERE id = ?')->execute([(int)$_POST['id']]);
-        logAudit($pdo, $user, 'DELETE_FEEDBACK_SECTION', 'Feedback Routing', 'ID #' . (int)$_POST['id']);
-        $msg = 'Feedback section deleted.';
+        $fbSecId = (int)$_POST['id'];
+        if ($isSuper) {
+            $pdo->prepare('DELETE FROM feedback_sections WHERE id = ?')->execute([$fbSecId]);
+            logAudit($pdo, $user, 'DELETE_FEEDBACK_SECTION', 'Feedback Routing', 'ID #' . $fbSecId);
+            $msg = 'Feedback section deleted.';
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM feedback_sections WHERE id = ? LIMIT 1');
+            $stCur->execute([$fbSecId]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                cmsQueuePendingDelete($pdo, $user, 'feedback_sections', $fbSecId, (string)($cur['section_name'] ?? ('Section #' . $fbSecId)), $cur);
+                $msg = 'Feedback section deletion submitted for Super Admin approval.';
+            }
+        }
     } elseif ($canGrievances && $action === 'update_feedback_entry' && !empty($_POST['id'])) {
         $tab = 'feedback';
         $st = in_array($_POST['status'] ?? 'New', ['New', 'Acknowledged', 'In Progress', 'Resolved', 'Closed'], true) ? (string)$_POST['status'] : 'New';

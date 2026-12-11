@@ -145,10 +145,14 @@ export function PressCutoutsAdminPanel({
     if (target < 0 || target >= items.length) return;
     [items[index], items[target]] = [items[target], items[index]];
     try {
-      await adminFetch('/api/admin/press-coverage/items/reorder', 'PUT', {
-        orderedIds: items.map((i) => i.id),
-      });
-      notify('ok', 'Reordered newspaper cutout display sequence.');
+      const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+        '/api/admin/press-coverage/items/reorder',
+        'PUT',
+        {
+          orderedIds: items.map((i) => i.id),
+        },
+      );
+      notify('ok', res?.queuedForApproval && res.message ? res.message : 'Reordered newspaper cutout display sequence.');
     } catch (err) {
       notify('err', (err as Error).message);
     }
@@ -230,14 +234,23 @@ export function PressCutoutsAdminPanel({
           onSubmit={async (e) => {
             e.preventDefault();
             try {
-              await adminFetch('/api/admin/press-coverage/config', 'PUT', {
-                ...cfgDraft,
-                customFieldPresets: presetText
-                  .split(',')
-                  .map((s) => s.trim())
-                  .filter(Boolean),
-              });
-              notify('ok', 'Saved Press Coverage & Media Cell configuration.');
+              const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                '/api/admin/press-coverage/config',
+                'PUT',
+                {
+                  ...cfgDraft,
+                  customFieldPresets: presetText
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean),
+                },
+              );
+              notify(
+                'ok',
+                res?.queuedForApproval && res.message
+                  ? res.message
+                  : 'Saved Press Coverage & Media Cell configuration.',
+              );
             } catch (err) {
               notify('err', (err as Error).message);
             }

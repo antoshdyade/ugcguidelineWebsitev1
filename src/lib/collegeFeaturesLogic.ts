@@ -2158,7 +2158,18 @@ export function buildRevisionDiffRows(
   const curr = (rev.currentSnapshot || {}) as Record<string, unknown>;
   const prop = (rev.proposedPayload || {}) as Record<string, unknown>;
   const keys = Array.from(new Set([...Object.keys(curr), ...Object.keys(prop)])).filter(
-    (k) => !['id', 'sortOrder', 'updatedAt', 'updatedBy'].includes(k),
+    (k) =>
+      ![
+        'id',
+        'sortOrder',
+        'updatedAt',
+        'updatedBy',
+        '_configKey',
+        '_target',
+        '_oldName',
+        '_starterPage',
+        'passwordHash',
+      ].includes(k),
   );
   const fmt = (val: unknown): string => {
     if (val === undefined || val === null) return '—';

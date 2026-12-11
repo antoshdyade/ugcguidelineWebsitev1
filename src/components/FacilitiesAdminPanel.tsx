@@ -79,10 +79,14 @@ export function FacilitiesAdminPanel({
     if (target < 0 || target >= items.length) return;
     [items[index], items[target]] = [items[target], items[index]];
     try {
-      await adminFetch('/api/admin/facilities/items/reorder', 'PUT', {
-        orderedIds: items.map((i) => i.id),
-      });
-      notify('ok', 'Reordered facilities display sequence.');
+      const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+        '/api/admin/facilities/items/reorder',
+        'PUT',
+        {
+          orderedIds: items.map((i) => i.id),
+        },
+      );
+      notify('ok', res?.queuedForApproval && res.message ? res.message : 'Reordered facilities display sequence.');
     } catch (err) {
       notify('err', (err as Error).message);
     }
@@ -128,14 +132,23 @@ export function FacilitiesAdminPanel({
           onSubmit={async (e) => {
             e.preventDefault();
             try {
-              await adminFetch('/api/admin/facilities/config', 'PUT', {
-                ...cfgDraft,
-                customFieldPresets: presetText
-                  .split(',')
-                  .map((s) => s.trim())
-                  .filter(Boolean),
-              });
-              notify('ok', 'Saved Facilities Portal header and field presets.');
+              const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                '/api/admin/facilities/config',
+                'PUT',
+                {
+                  ...cfgDraft,
+                  customFieldPresets: presetText
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean),
+                },
+              );
+              notify(
+                'ok',
+                res?.queuedForApproval && res.message
+                  ? res.message
+                  : 'Saved Facilities Portal header and field presets.',
+              );
             } catch (err) {
               notify('err', (err as Error).message);
             }

@@ -844,8 +844,8 @@ export function AdminDashboard({
     const ids = ordered.map((item) => item.id);
     [ids[index], ids[target]] = [ids[target], ids[index]];
     try {
-      await adminFetch(endpoint, 'PUT', { orderedIds: ids });
-      notify('ok', `Reordered ${label}.`);
+      const res = await adminFetch<AdminMutateResult>(endpoint, 'PUT', { orderedIds: ids });
+      notify('ok', res?.queuedForApproval && res?.message ? res.message : `Reordered ${label}.`);
     } catch (err) {
       notify('err', (err as Error).message);
     }
@@ -1584,18 +1584,22 @@ export function AdminDashboard({
                   e.preventDefault();
                   try {
                     if (editingCatId) {
-                      await adminFetch(`/api/admin/categories/${editingCatId}`, 'PUT', {
-                        name: catName,
-                        shortLabel: catShort || catName,
-                        ugcCode: catUgcCode,
-                        description: catDesc,
-                        showInMenu: catMenuLocation !== 'hidden',
-                        menuLocation: catMenuLocation,
-                        showOnHome: catShowHome,
-                      });
-                      notify('ok', `Updated category "${catName}".`);
+                      const res = await adminFetch<AdminMutateResult>(
+                        `/api/admin/categories/${editingCatId}`,
+                        'PUT',
+                        {
+                          name: catName,
+                          shortLabel: catShort || catName,
+                          ugcCode: catUgcCode,
+                          description: catDesc,
+                          showInMenu: catMenuLocation !== 'hidden',
+                          menuLocation: catMenuLocation,
+                          showOnHome: catShowHome,
+                        },
+                      );
+                      notify('ok', res?.queuedForApproval && res?.message ? res.message : `Updated category "${catName}".`);
                     } else {
-                      await adminFetch('/api/admin/categories', 'POST', {
+                      const res = await adminFetch<AdminMutateResult>('/api/admin/categories', 'POST', {
                         name: catName,
                         shortLabel: catShort || catName,
                         slug: catSlug || catName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
@@ -1606,7 +1610,12 @@ export function AdminDashboard({
                         showOnHome: catShowHome,
                         createDefaultPage: catCreatePage,
                       });
-                      notify('ok', `Created category "${catName}" and updated navigation menus.`);
+                      notify(
+                        'ok',
+                        res?.queuedForApproval && res?.message
+                          ? res.message
+                          : `Created category "${catName}" and updated navigation menus.`,
+                      );
                     }
                     setEditingCatId(null);
                     setCatName('');
@@ -1771,21 +1780,31 @@ export function AdminDashboard({
                       if (target < 0 || target >= state.categories.length) return;
                       const ids = state.categories.map((c) => c.id);
                       [ids[idx], ids[target]] = [ids[target], ids[idx]];
-                      await adminFetch('/api/admin/categories/reorder', 'PUT', { orderedIds: ids });
-                      notify('ok', `Reordered "${cat.name}".`);
+                      try {
+                        const res = await adminFetch<AdminMutateResult>('/api/admin/categories/reorder', 'PUT', {
+                          orderedIds: ids,
+                        });
+                        notify('ok', res?.queuedForApproval && res?.message ? res.message : `Reordered "${cat.name}".`);
+                      } catch (err) {
+                        notify('err', (err as Error).message);
+                      }
                     };
                     const setCatPlacement = (loc: MenuPlacementLocation) =>
-                      adminFetch(`/api/admin/categories/${cat.id}`, 'PUT', {
+                      adminFetch<AdminMutateResult>(`/api/admin/categories/${cat.id}`, 'PUT', {
                         menuLocation: loc,
                         showInMenu: loc !== 'hidden',
-                      }).then(() =>
-                        notify(
-                          'ok',
-                          `Moved "${cat.shortLabel || cat.name}" to ${
-                            loc === 'main' ? 'Main Header Bar' : loc === 'more' ? 'More Portals' : 'Hidden'
-                          }.`,
-                        ),
-                      );
+                      })
+                        .then((res) =>
+                          notify(
+                            'ok',
+                            res?.queuedForApproval && res?.message
+                              ? res.message
+                              : `Moved "${cat.shortLabel || cat.name}" to ${
+                                  loc === 'main' ? 'Main Header Bar' : loc === 'more' ? 'More Portals' : 'Hidden'
+                                }.`,
+                          ),
+                        )
+                        .catch((err) => notify('err', (err as Error).message));
                     return (
                       <div key={cat.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
                         <div className="min-w-0">
@@ -1889,8 +1908,8 @@ export function AdminDashboard({
                             aria-label={`Delete category ${cat.name}`}
                             onClick={async () => {
                               try {
-                                await adminFetch(`/api/admin/categories/${cat.id}`, 'DELETE');
-                                notify('ok', `Deleted category "${cat.name}".`);
+                                const res = await adminFetch<AdminMutateResult>(`/api/admin/categories/${cat.id}`, 'DELETE');
+                                notify('ok', res?.queuedForApproval && res?.message ? res.message : `Deleted category "${cat.name}".`);
                               } catch (err) {
                                 notify('err', (err as Error).message);
                               }
@@ -1917,8 +1936,14 @@ export function AdminDashboard({
               const persistPortalList = async (nextList: HeaderPortalMenuItem[], msg: string) => {
                 const renumbered = nextList.map((item, i) => ({ ...item, sortOrder: i + 1 }));
                 setSettingsDraft({ ...settingsDraft, portalMenuItems: renumbered });
-                await adminFetch('/api/admin/settings', 'PUT', { portalMenuItems: renumbered });
-                notify('ok', msg);
+                try {
+                  const res = await adminFetch<AdminMutateResult>('/api/admin/settings', 'PUT', {
+                    portalMenuItems: renumbered,
+                  });
+                  notify('ok', res?.queuedForApproval && res?.message ? res.message : msg);
+                } catch (err) {
+                  notify('err', (err as Error).message);
+                }
               };
 
               return (
@@ -2210,8 +2235,13 @@ export function AdminDashboard({
                   <button
                     type="button"
                     onClick={() =>
-                      adminFetch('/api/admin/settings', 'PUT', settingsDraft)
-                        .then(() => notify('ok', 'Saved Header Quick-Access links.'))
+                      adminFetch<AdminMutateResult>('/api/admin/settings', 'PUT', settingsDraft)
+                        .then((res) =>
+                          notify(
+                            'ok',
+                            res?.queuedForApproval && res?.message ? res.message : 'Saved Header Quick-Access links.',
+                          ),
+                        )
                         .catch((err) => notify('err', (err as Error).message))
                     }
                     className="px-4 py-2 rounded-lg text-xs font-semibold text-white"
@@ -2336,8 +2366,13 @@ export function AdminDashboard({
                   <button
                     type="button"
                     onClick={() =>
-                      adminFetch('/api/admin/settings', 'PUT', settingsDraft)
-                        .then(() => notify('ok', 'Saved Footer columns & links.'))
+                      adminFetch<AdminMutateResult>('/api/admin/settings', 'PUT', settingsDraft)
+                        .then((res) =>
+                          notify(
+                            'ok',
+                            res?.queuedForApproval && res?.message ? res.message : 'Saved Footer columns & links.',
+                          ),
+                        )
                         .catch((err) => notify('err', (err as Error).message))
                     }
                     className="px-4 py-2 rounded-lg text-xs font-semibold text-white"
@@ -3153,8 +3188,14 @@ export function AdminDashboard({
                     const bIdx = fullIds.indexOf(swapId);
                     if (aIdx < 0 || bIdx < 0) return;
                     [fullIds[aIdx], fullIds[bIdx]] = [fullIds[bIdx], fullIds[aIdx]];
-                    await adminFetch('/api/admin/pages/reorder', 'PUT', { orderedIds: fullIds });
-                    notify('ok', 'Reordered pages.');
+                    try {
+                      const res = await adminFetch<AdminMutateResult>('/api/admin/pages/reorder', 'PUT', {
+                        orderedIds: fullIds,
+                      });
+                      notify('ok', res?.queuedForApproval && res?.message ? res.message : 'Reordered pages.');
+                    } catch (err) {
+                      notify('err', (err as Error).message);
+                    }
                   };
                   return visiblePages.map((pg, idx) => (
                     <div key={pg.id} className="p-3.5 flex items-center justify-between gap-3 text-sm">
@@ -3379,8 +3420,15 @@ export function AdminDashboard({
                           onClick={async () => {
                             try {
                               const nextPub = d.isPublished === false;
-                              await adminFetch(`/api/admin/departments/${d.id}`, 'PUT', { isPublished: nextPub });
-                              notify('ok', `Department "${d.name}" ${nextPub ? 'is now visible publicly' : 'hidden from public site'}.`);
+                              const res = await adminFetch<AdminMutateResult>(`/api/admin/departments/${d.id}`, 'PUT', {
+                                isPublished: nextPub,
+                              });
+                              notify(
+                                'ok',
+                                res?.queuedForApproval && res?.message
+                                  ? res.message
+                                  : `Department "${d.name}" ${nextPub ? 'is now visible publicly' : 'hidden from public site'}.`,
+                              );
                             } catch (err) {
                               notify('err', (err as Error).message);
                             }
@@ -3394,8 +3442,16 @@ export function AdminDashboard({
                             type="button"
                             onClick={async () => {
                               try {
-                                await adminFetch(`/api/admin/departments/${d.id}`, 'DELETE');
-                                notify('ok', `Deleted department "${d.name}".`);
+                                const res = await adminFetch<AdminMutateResult>(
+                                  `/api/admin/departments/${d.id}`,
+                                  'DELETE',
+                                );
+                                notify(
+                                  'ok',
+                                  res?.queuedForApproval && res?.message
+                                    ? res.message
+                                    : `Deleted department "${d.name}".`,
+                                );
                               } catch (err) {
                                 notify('err', (err as Error).message);
                               }
@@ -4386,15 +4442,19 @@ export function AdminDashboard({
                             customFields: facCustomFields,
                           };
                           if (editingFacId) {
-                            await adminFetch(
+                            const res = await adminFetch<AdminMutateResult>(
                               `/api/admin/departments/${currentDept.id}/faculty/${editingFacId}`,
                               'PUT',
                               payload,
                             );
-                            notify('ok', `Updated faculty "${facName}".`);
+                            notify('ok', res?.queuedForApproval && res?.message ? res.message : `Updated faculty "${facName}".`);
                           } else {
-                            await adminFetch(`/api/admin/departments/${currentDept.id}/faculty`, 'POST', payload);
-                            notify('ok', `Added faculty "${facName}".`);
+                            const res = await adminFetch<AdminMutateResult>(
+                              `/api/admin/departments/${currentDept.id}/faculty`,
+                              'POST',
+                              payload,
+                            );
+                            notify('ok', res?.queuedForApproval && res?.message ? res.message : `Added faculty "${facName}".`);
                           }
                           setEditingFacId(null);
                           setFacName('');
@@ -4775,8 +4835,15 @@ export function AdminDashboard({
                               <button
                                 type="button"
                                 onClick={async () => {
-                                  await adminFetch(`/api/admin/departments/${currentDept.id}/faculty/${f.id}`, 'DELETE');
-                                  notify('ok', `Removed faculty "${f.name}".`);
+                                  try {
+                                    const res = await adminFetch<AdminMutateResult>(
+                                      `/api/admin/departments/${currentDept.id}/faculty/${f.id}`,
+                                      'DELETE',
+                                    );
+                                    notify('ok', res?.queuedForApproval && res?.message ? res.message : `Removed faculty "${f.name}".`);
+                                  } catch (err) {
+                                    notify('err', (err as Error).message);
+                                  }
                                 }}
                                 className="p-1.5 text-rose-600 hover:bg-rose-50 rounded"
                               >
@@ -4806,15 +4873,19 @@ export function AdminDashboard({
                             sortOrder: Math.max(1, Number(labSortOrder) || 1),
                           };
                           if (editingLabId) {
-                            await adminFetch(
+                            const res = await adminFetch<AdminMutateResult>(
                               `/api/admin/departments/${currentDept.id}/labs/${editingLabId}`,
                               'PUT',
                               labPayload,
                             );
-                            notify('ok', `Updated laboratory "${labName}".`);
+                            notify('ok', res?.queuedForApproval && res?.message ? res.message : `Updated laboratory "${labName}".`);
                           } else {
-                            await adminFetch(`/api/admin/departments/${currentDept.id}/labs`, 'POST', labPayload);
-                            notify('ok', 'Added department laboratory.');
+                            const res = await adminFetch<AdminMutateResult>(
+                              `/api/admin/departments/${currentDept.id}/labs`,
+                              'POST',
+                              labPayload,
+                            );
+                            notify('ok', res?.queuedForApproval && res?.message ? res.message : 'Added department laboratory.');
                           }
                           setEditingLabId(null);
                           setLabName('');
@@ -4981,9 +5052,17 @@ export function AdminDashboard({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  adminFetch(`/api/admin/departments/${currentDept.id}/labs/${lab.id}`, 'DELETE').then(() =>
-                                    notify('ok', 'Laboratory deleted.'),
+                                  adminFetch<AdminMutateResult>(
+                                    `/api/admin/departments/${currentDept.id}/labs/${lab.id}`,
+                                    'DELETE',
                                   )
+                                    .then((res) =>
+                                      notify(
+                                        'ok',
+                                        res?.queuedForApproval && res?.message ? res.message : 'Laboratory deleted.',
+                                      ),
+                                    )
+                                    .catch((err) => notify('err', (err as Error).message))
                                 }
                                 className="p-1.5 text-rose-600 hover:bg-rose-50 rounded"
                               >
@@ -5019,11 +5098,20 @@ export function AdminDashboard({
                         onSubmit={async (e) => {
                           e.preventDefault();
                           try {
-                            await adminFetch(`/api/admin/departments/${currentDept.id}`, 'PUT', {
-                              library: lib,
-                              facultyFieldSchema: schema,
-                            });
-                            notify('ok', 'Saved Department Library & Faculty Field Schema.');
+                            const res = await adminFetch<AdminMutateResult>(
+                              `/api/admin/departments/${currentDept.id}`,
+                              'PUT',
+                              {
+                                library: lib,
+                                facultyFieldSchema: schema,
+                              },
+                            );
+                            notify(
+                              'ok',
+                              res?.queuedForApproval && res?.message
+                                ? res.message
+                                : 'Saved Department Library & Faculty Field Schema.',
+                            );
                           } catch (err) {
                             notify('err', (err as Error).message);
                           }
@@ -5119,10 +5207,23 @@ export function AdminDashboard({
                               const updated = [...schema, newSchemaField.trim()];
                               setDeptDraft({ ...deptDraft, facultyFieldSchema: updated });
                               setNewSchemaField('');
-                              await adminFetch(`/api/admin/departments/${currentDept.id}`, 'PUT', {
-                                facultyFieldSchema: updated,
-                              });
-                              notify('ok', 'Added faculty custom field preset.');
+                              try {
+                                const res = await adminFetch<AdminMutateResult>(
+                                  `/api/admin/departments/${currentDept.id}`,
+                                  'PUT',
+                                  {
+                                    facultyFieldSchema: updated,
+                                  },
+                                );
+                                notify(
+                                  'ok',
+                                  res?.queuedForApproval && res?.message
+                                    ? res.message
+                                    : 'Added faculty custom field preset.',
+                                );
+                              } catch (err) {
+                                notify('err', (err as Error).message);
+                              }
                             }}
                             className="px-3 py-1.5 rounded text-xs font-semibold text-white"
                             style={{ backgroundColor: 'var(--secondary-color)' }}
@@ -5139,10 +5240,23 @@ export function AdminDashboard({
                                 onClick={async () => {
                                   const updated = schema.filter((_, i) => i !== fIdx);
                                   setDeptDraft({ ...deptDraft, facultyFieldSchema: updated });
-                                  await adminFetch(`/api/admin/departments/${currentDept.id}`, 'PUT', {
-                                    facultyFieldSchema: updated,
-                                  });
-                                  notify('ok', `Removed field "${fieldLbl}".`);
+                                  try {
+                                    const res = await adminFetch<AdminMutateResult>(
+                                      `/api/admin/departments/${currentDept.id}`,
+                                      'PUT',
+                                      {
+                                        facultyFieldSchema: updated,
+                                      },
+                                    );
+                                    notify(
+                                      'ok',
+                                      res?.queuedForApproval && res?.message
+                                        ? res.message
+                                        : `Removed field "${fieldLbl}".`,
+                                    );
+                                  } catch (err) {
+                                    notify('err', (err as Error).message);
+                                  }
                                 }}
                                 className="text-rose-600 p-1"
                               >
@@ -5472,8 +5586,14 @@ export function AdminDashboard({
                         if (target < 0 || target >= list.length) return;
                         const ids = list.map((x) => x.id);
                         [ids[idx], ids[target]] = [ids[target], ids[idx]];
-                        await adminFetch('/api/admin/home-components/reorder', 'PUT', { orderedIds: ids });
-                        notify('ok', `Reordered "${comp.title}".`);
+                        try {
+                          const res = await adminFetch<AdminMutateResult>('/api/admin/home-components/reorder', 'PUT', {
+                            orderedIds: ids,
+                          });
+                          notify('ok', res?.queuedForApproval && res?.message ? res.message : `Reordered "${comp.title}".`);
+                        } catch (err) {
+                          notify('err', (err as Error).message);
+                        }
                       };
                       return (
                         <li key={comp.id} className="py-3 flex items-center justify-between gap-2 text-xs">
@@ -5573,8 +5693,15 @@ export function AdminDashboard({
                 <button
                   type="button"
                   onClick={() =>
-                    adminFetch('/api/admin/settings', 'PUT', settingsDraft)
-                      .then(() => notify('ok', 'Homepage layout sections & metrics saved!'))
+                    adminFetch<AdminMutateResult>('/api/admin/settings', 'PUT', settingsDraft)
+                      .then((res) =>
+                        notify(
+                          'ok',
+                          res?.queuedForApproval && res?.message
+                            ? res.message
+                            : 'Homepage layout sections & metrics saved!',
+                        ),
+                      )
                       .catch((err) => notify('err', (err as Error).message))
                   }
                   className="px-4 py-2 rounded-lg text-xs font-semibold text-white"
@@ -6565,13 +6692,26 @@ export function AdminDashboard({
                       notify('err', 'Please upload or enter a photo first.');
                       return;
                     }
-                    await adminFetch(`/api/admin/gallery/albums/${currentAlbum.id}/photos`, 'POST', {
-                      imageUrl: photoUrl,
-                      caption: photoCaption || currentAlbum.title,
-                    });
-                    setPhotoUrl('');
-                    setPhotoCaption('');
-                    notify('ok', `Added photo to "${currentAlbum.title}".`);
+                    try {
+                      const res = await adminFetch<AdminMutateResult>(
+                        `/api/admin/gallery/albums/${currentAlbum.id}/photos`,
+                        'POST',
+                        {
+                          imageUrl: photoUrl,
+                          caption: photoCaption || currentAlbum.title,
+                        },
+                      );
+                      setPhotoUrl('');
+                      setPhotoCaption('');
+                      notify(
+                        'ok',
+                        res?.queuedForApproval && res?.message
+                          ? res.message
+                          : `Added photo to "${currentAlbum.title}".`,
+                      );
+                    } catch (err) {
+                      notify('err', (err as Error).message);
+                    }
                   }}
                   className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3"
                 >
@@ -6667,7 +6807,19 @@ export function AdminDashboard({
                           <img src={ph.imageUrl} alt={ph.altText} className="w-full h-full object-cover" />
                           <button
                             type="button"
-                            onClick={() => adminFetch(`/api/admin/gallery/albums/${alb.id}/photos/${ph.id}`, 'DELETE')}
+                            onClick={() =>
+                              adminFetch<AdminMutateResult>(
+                                `/api/admin/gallery/albums/${alb.id}/photos/${ph.id}`,
+                                'DELETE',
+                              )
+                                .then((res) =>
+                                  notify(
+                                    'ok',
+                                    res?.queuedForApproval && res?.message ? res.message : 'Deleted gallery photo.',
+                                  ),
+                                )
+                                .catch((err) => notify('err', (err as Error).message))
+                            }
                             aria-label="Delete photo"
                             className="absolute top-1 right-1 p-1 rounded bg-rose-600 text-white opacity-90 hover:opacity-100"
                           >
@@ -6742,8 +6894,10 @@ export function AdminDashboard({
             if (aIdx < 0 || bIdx < 0) return;
             [fullIds[aIdx], fullIds[bIdx]] = [fullIds[bIdx], fullIds[aIdx]];
             try {
-              await adminFetch('/api/admin/documents/reorder', 'PUT', { orderedIds: fullIds });
-              notify('ok', 'Reordered documents.');
+              const res = await adminFetch<AdminMutateResult>('/api/admin/documents/reorder', 'PUT', {
+                orderedIds: fullIds,
+              });
+              notify('ok', res?.queuedForApproval && res?.message ? res.message : 'Reordered documents.');
             } catch (err) {
               notify('err', (err as Error).message);
             }
@@ -6760,8 +6914,10 @@ export function AdminDashboard({
             if (aIdx < 0 || bIdx < 0) return;
             [fullIds[aIdx], fullIds[bIdx]] = [fullIds[bIdx], fullIds[aIdx]];
             try {
-              await adminFetch('/api/admin/document-categories/reorder', 'PUT', { orderedIds: fullIds });
-              notify('ok', 'Category order updated.');
+              const res = await adminFetch<AdminMutateResult>('/api/admin/document-categories/reorder', 'PUT', {
+                orderedIds: fullIds,
+              });
+              notify('ok', res?.queuedForApproval && res?.message ? res.message : 'Category order updated.');
             } catch (err) {
               notify('err', (err as Error).message);
             }
@@ -6879,13 +7035,18 @@ export function AdminDashboard({
                             ? newDocCatSection
                             : allowedSections[0];
                           try {
-                            await adminFetch('/api/admin/document-categories', 'POST', {
+                            const res = await adminFetch<AdminMutateResult>('/api/admin/document-categories', 'POST', {
                               name: clean,
                               section: targetSec,
                             });
                             setNewDocCatName('');
-                            setDocCategory(clean);
-                            notify('ok', `Added category "${clean}" under ${sectionLabel(targetSec)}.`);
+                            if (!res?.queuedForApproval) setDocCategory(clean);
+                            notify(
+                              'ok',
+                              res?.queuedForApproval && res?.message
+                                ? res.message
+                                : `Added category "${clean}" under ${sectionLabel(targetSec)}.`,
+                            );
                           } catch (err) {
                             notify('err', (err as Error).message);
                           }
@@ -6927,11 +7088,15 @@ export function AdminDashboard({
                                 onClick={async () => {
                                   if (!editingDocCatName.trim()) return;
                                   try {
-                                    await adminFetch(`/api/admin/document-categories/${catItem.id}`, 'PUT', {
-                                      name: editingDocCatName.trim(),
-                                    });
+                                    const res = await adminFetch<AdminMutateResult>(
+                                      `/api/admin/document-categories/${catItem.id}`,
+                                      'PUT',
+                                      {
+                                        name: editingDocCatName.trim(),
+                                      },
+                                    );
                                     setEditingDocCatId(null);
-                                    notify('ok', 'Category renamed.');
+                                    notify('ok', res?.queuedForApproval && res?.message ? res.message : 'Category renamed.');
                                   } catch (err) {
                                     notify('err', (err as Error).message);
                                   }
@@ -6964,10 +7129,19 @@ export function AdminDashboard({
                                 type="button"
                                 onClick={async () => {
                                   try {
-                                    await adminFetch(`/api/admin/document-categories/${catItem.id}`, 'PUT', {
-                                      isActive: !catItem.isActive,
-                                    });
-                                    notify('ok', `Category "${catItem.name}" ${catItem.isActive ? 'hidden' : 'shown'}.`);
+                                    const res = await adminFetch<AdminMutateResult>(
+                                      `/api/admin/document-categories/${catItem.id}`,
+                                      'PUT',
+                                      {
+                                        isActive: !catItem.isActive,
+                                      },
+                                    );
+                                    notify(
+                                      'ok',
+                                      res?.queuedForApproval && res?.message
+                                        ? res.message
+                                        : `Category "${catItem.name}" ${catItem.isActive ? 'hidden' : 'shown'}.`,
+                                    );
                                   } catch (err) {
                                     notify('err', (err as Error).message);
                                   }
@@ -6998,8 +7172,16 @@ export function AdminDashboard({
                                 type="button"
                                 onClick={async () => {
                                   try {
-                                    await adminFetch(`/api/admin/document-categories/${catItem.id}`, 'DELETE');
-                                    notify('ok', `Removed category "${catItem.name}".`);
+                                    const res = await adminFetch<AdminMutateResult>(
+                                      `/api/admin/document-categories/${catItem.id}`,
+                                      'DELETE',
+                                    );
+                                    notify(
+                                      'ok',
+                                      res?.queuedForApproval && res?.message
+                                        ? res.message
+                                        : `Removed category "${catItem.name}".`,
+                                    );
                                   } catch (err) {
                                     notify('err', (err as Error).message);
                                   }
@@ -7474,8 +7656,13 @@ export function AdminDashboard({
               onSubmit={async (e) => {
                 e.preventDefault();
                 try {
-                  await adminFetch('/api/admin/settings', 'PUT', settingsDraft);
-                  notify('ok', 'All site settings, homepage sections & theme saved.');
+                  const res = await adminFetch<AdminMutateResult>('/api/admin/settings', 'PUT', settingsDraft);
+                  notify(
+                    'ok',
+                    res?.queuedForApproval && res?.message
+                      ? res.message
+                      : 'All site settings, homepage sections & theme saved.',
+                  );
                 } catch (err) {
                   notify('err', (err as Error).message);
                 }
@@ -9351,12 +9538,16 @@ export function AdminDashboard({
                   setSettingsDraft((prev) => (prev ? { ...prev, languages: normalized } : prev));
                   setLangSaving(true);
                   try {
-                    const updated = await adminFetch<SiteSettings>('/api/admin/settings', 'PUT', {
+                    const updated = await adminFetch<AdminMutateResult<SiteSettings>>('/api/admin/settings', 'PUT', {
                       ...settingsDraft,
                       languages: normalized,
                     });
-                    if (updated) setSettingsDraft(updated);
-                    notify('ok', okMsg);
+                    if (updated?.queuedForApproval) {
+                      notify('ok', updated.message || 'Language changes queued for Super Admin approval.');
+                    } else {
+                      if (updated && updated.institutionName) setSettingsDraft(updated);
+                      notify('ok', okMsg);
+                    }
                   } catch (err) {
                     notify('err', (err as Error).message);
                   } finally {

@@ -46,10 +46,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'heroSubtitle'       => trim((string)($_POST['hero_subtitle'] ?? '')),
             'customFieldPresets' => $presetsArr,
         ];
-        $pdo->prepare('INSERT INTO cms_kv_store (key_name, val_json) VALUES (?, ?) ON DUPLICATE KEY UPDATE val_json = VALUES(val_json)')
-            ->execute(['facilities_portal_config', json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
-        logAudit($pdo, $user, 'UPDATE_FACILITIES_CONFIG', 'Facilities Portal', (string)$cfg['heroTitle']);
-        $msg = 'Facilities portal header & preset settings saved.';
+        if (cmsIsSuperAdmin($user)) {
+            $pdo->prepare('INSERT INTO cms_kv_store (key_name, val_json) VALUES (?, ?) ON DUPLICATE KEY UPDATE val_json = VALUES(val_json)')
+                ->execute(['facilities_portal_config', json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+            logAudit($pdo, $user, 'UPDATE_FACILITIES_CONFIG', 'Facilities Portal', (string)$cfg['heroTitle']);
+            $msg = 'Facilities portal header & preset settings saved.';
+        } else {
+            $curCfg = [];
+            try {
+                $kvCur = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'facilities_portal_config' LIMIT 1")->fetchColumn();
+                $curCfg = $kvCur ? (json_decode((string)$kvCur, true) ?: []) : [];
+            } catch (Throwable $ignored) {}
+            cmsQueueKvConfigRevision($pdo, $user, 'facilities_portal_config', 'Facilities Portal Configuration', $curCfg, $cfg);
+            $msg = 'Facilities portal configuration submitted for Super Admin approval.';
+        }
     } elseif ($action === 'save_facility') {
         $editId = (int)($_POST['edit_id'] ?? 0);
         $title = trim((string)($_POST['title'] ?? ''));
@@ -154,8 +164,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'move_facility' && !empty($_POST['id'])) {
-        swapSortOrder($pdo, 'facilities', (int)$_POST['id'], ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up');
-        $msg = 'Facility display order updated.';
+        $fid = (int)$_POST['id'];
+        $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
+        if (cmsIsSuperAdmin($user)) {
+            swapSortOrder($pdo, 'facilities', $fid, $dir);
+            $msg = 'Facility display order updated.';
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'facilities', $fid, $dir, 'Reorder Campus Facility #' . $fid);
+            $msg = 'Facility reorder submitted for Super Admin approval.';
+        }
     } elseif ($action === 'delete_facility' && !empty($_POST['id'])) {
         $delId = (int)$_POST['id'];
         $currStmt = $pdo->prepare('SELECT * FROM facilities WHERE id = ? LIMIT 1');

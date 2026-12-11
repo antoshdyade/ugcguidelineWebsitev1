@@ -60,9 +60,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'submissionGuidelines' => trim((string)($_POST['submission_guidelines'] ?? '')),
             'customFieldPresets'   => $presetsArr,
         ];
-        savePressCoveragePortalConfig($pdo, $cfgNext);
-        logAudit($pdo, $user, 'UPDATE_PRESS_COVERAGE_CONFIG', 'Press Coverage Portal', (string)($cfgNext['heroTitle'] ?: 'Press Coverage'));
-        $msg = 'Media & Press Cell configuration saved.';
+        if (cmsIsSuperAdmin($user)) {
+            savePressCoveragePortalConfig($pdo, $cfgNext);
+            logAudit($pdo, $user, 'UPDATE_PRESS_COVERAGE_CONFIG', 'Press Coverage Portal', (string)($cfgNext['heroTitle'] ?: 'Press Coverage'));
+            $msg = 'Media & Press Cell configuration saved.';
+        } else {
+            $curCfg = getPressCoveragePortalConfig($pdo);
+            cmsQueueKvConfigRevision($pdo, $user, 'press_coverage_portal_config', 'Press Coverage Portal Configuration', $curCfg, $cfgNext);
+            $msg = 'Media & Press Cell configuration submitted for Super Admin approval.';
+        }
     } elseif ($action === 'save_cutout') {
         $editId          = (int)($_POST['edit_id'] ?? 0);
         $title           = trim((string)($_POST['title'] ?? ''));
@@ -190,8 +196,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'move_cutout' && !empty($_POST['id'])) {
-        swapSortOrder($pdo, 'press_cutouts', (int)$_POST['id'], ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up');
-        $msg = 'Newspaper cutout display order updated.';
+        $pcId = (int)$_POST['id'];
+        $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
+        if (cmsIsSuperAdmin($user)) {
+            swapSortOrder($pdo, 'press_cutouts', $pcId, $dir);
+            $msg = 'Newspaper cutout display order updated.';
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'press_cutouts', $pcId, $dir, 'Reorder Newspaper Cutout #' . $pcId);
+            $msg = 'Newspaper cutout reorder submitted for Super Admin approval.';
+        }
     } elseif ($action === 'delete_cutout' && !empty($_POST['id'])) {
         $delId = (int)$_POST['id'];
         $currStmt = $pdo->prepare('SELECT * FROM press_cutouts WHERE id = ? LIMIT 1');

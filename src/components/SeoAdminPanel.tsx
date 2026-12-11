@@ -81,14 +81,21 @@ export function SeoAdminPanel({
     try {
       const payload = nextOverrideDraft || seoDraft;
       const res = await adminFetch<{
-        seo: SeoSettings;
-        hitCounter: HitCounterStats;
-        audit: SeoAuditItem[];
+        queuedForApproval?: boolean;
+        message?: string;
+        seo?: SeoSettings;
+        hitCounter?: HitCounterStats;
+        audit?: SeoAuditItem[];
       }>('/api/admin/seo', 'PUT', payload);
-      setSeoDraft(res.seo);
-      setHitCounter(res.hitCounter);
-      setAudit(res.audit);
-      notify('ok', 'SEO Studio, Search Metadata & Footer Hit Counter saved.');
+      if (res?.queuedForApproval) {
+        await loadSeoState();
+        notify('ok', res.message || 'SEO changes submitted for Super Admin approval.');
+      } else {
+        if (res.seo) setSeoDraft(res.seo);
+        if (res.hitCounter) setHitCounter(res.hitCounter);
+        if (Array.isArray(res.audit)) setAudit(res.audit);
+        notify('ok', 'SEO Studio, Search Metadata & Footer Hit Counter saved.');
+      }
     } catch (err) {
       notify('err', (err as Error).message);
     } finally {

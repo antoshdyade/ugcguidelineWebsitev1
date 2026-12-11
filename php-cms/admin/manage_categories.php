@@ -14,6 +14,7 @@ $portalMenus = getPortalMenuItems($pdo);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrfToken($_POST['csrf_token'] ?? null);
     $action = (string)($_POST['action'] ?? '');
+    $isSuper = cmsIsSuperAdmin($user);
 
     if ($action === 'create' || $action === 'update') {
         $name = trim((string)($_POST['name'] ?? ''));
@@ -28,72 +29,80 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $showInMenu = ($menuLocation !== 'hidden') ? 1 : 0;
         $showOnHome = isset($_POST['show_on_home']) ? 1 : 0;
         $sortOrder = max(1, (int)($_POST['sort_order'] ?? 1));
+        $catPayload = [
+            'slug'          => $slug,
+            'name'          => $name,
+            'short_label'   => $shortLabel,
+            'ugc_code'      => $ugcCode,
+            'description'   => $desc,
+            'show_in_menu'  => $showInMenu,
+            'menu_location' => $menuLocation,
+            'show_on_home'  => $showOnHome,
+            'sort_order'    => $sortOrder,
+        ];
 
         if ($name === '' || $slug === '') {
             $err = 'Category name and URL slug are required.';
         } elseif ($action === 'update' && !empty($_POST['category_id'])) {
-            $stmt = $pdo->prepare(
-                'UPDATE categories SET slug = ?, name = ?, short_label = ?, ugc_code = ?, description = ?, show_in_menu = ?, menu_location = ?, show_on_home = ?, sort_order = ? WHERE id = ?'
-            );
-            $stmt->execute([$slug, $name, $shortLabel, $ugcCode, $desc, $showInMenu, $menuLocation, $showOnHome, $sortOrder, (int)$_POST['category_id']]);
-            logAudit($pdo, $user, 'UPDATE_CATEGORY', 'Category', $name . ' [' . $menuLocation . ']');
-            $msg = 'Category updated successfully.';
-        } else {
-            $stmt = $pdo->prepare(
-                'INSERT INTO categories (slug, name, short_label, ugc_code, description, show_in_menu, menu_location, show_on_home, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            );
-            $stmt->execute([$slug, $name, $shortLabel, $ugcCode, $desc, $showInMenu, $menuLocation, $showOnHome, $sortOrder]);
-            $newCatId = (int)$pdo->lastInsertId();
-
-            $starterQueued = false;
-            if (!empty($_POST['create_default_page'])) {
-                $isSuper = cmsIsSuperAdmin($user);
-                $pgSlug = $slug . '-overview';
-                $pgTitle = $name . ' Overview';
-                $pgSub = $ugcCode ?: 'Institutional Section';
-                $pgHtml = '<h2>' . e($name) . '</h2><p>' . e($desc ?: 'Overview and statutory disclosures for ' . $name . '.') . '</p>';
-                $pgPub = $isSuper ? 1 : 0;
-                $pgStatus = $isSuper ? 'published' : 'pending_approval';
-                $pgStmt = $pdo->prepare(
-                    'INSERT INTO pages (category_id, slug, title, subtitle, content_html, is_published, is_shareable, show_share_bar, sort_order, updated_by, updated_at, status) VALUES (?, ?, ?, ?, ?, ?, 1, 1, 1, ?, CURDATE(), ?)'
+            $cid = (int)$_POST['category_id'];
+            if ($isSuper) {
+                $stmt = $pdo->prepare(
+                    'UPDATE categories SET slug = ?, name = ?, short_label = ?, ugc_code = ?, description = ?, show_in_menu = ?, menu_location = ?, show_on_home = ?, sort_order = ? WHERE id = ?'
                 );
-                $pgStmt->execute([
-                    $newCatId,
-                    $pgSlug,
-                    $pgTitle,
-                    $pgSub,
-                    $pgHtml,
-                    $pgPub,
-                    $user['full_name'],
-                    $pgStatus,
-                ]);
-                if (!$isSuper) {
-                    $newPageId = (int)$pdo->lastInsertId();
-                    cmsQueuePendingCreate($pdo, $user, 'pages', $newPageId, $pgTitle, [
-                        'category_id' => $newCatId,
-                        'slug' => $pgSlug,
-                        'title' => $pgTitle,
-                        'subtitle' => $pgSub,
-                        'content_html' => $pgHtml,
-                        'is_published' => 1,
-                        'is_shareable' => 1,
-                        'show_share_bar' => 1,
-                        'sort_order' => 1,
-                        'status' => 'pending_approval',
-                    ]);
-                    $starterQueued = true;
-                }
+                $stmt->execute([$slug, $name, $shortLabel, $ugcCode, $desc, $showInMenu, $menuLocation, $showOnHome, $sortOrder, $cid]);
+                logAudit($pdo, $user, 'UPDATE_CATEGORY', 'Category', $name . ' [' . $menuLocation . ']');
+                $msg = 'Category updated successfully.';
+            } else {
+                $stCur = $pdo->prepare('SELECT * FROM categories WHERE id = ? LIMIT 1');
+                $stCur->execute([$cid]);
+                $cur = $stCur->fetch() ?: [];
+                cmsQueuePendingUpdate($pdo, $user, 'categories', $cid, $name, $cur, $catPayload);
+                $msg = 'Category update submitted for Super Admin approval. Live navigation remains unchanged.';
             }
-            logAudit($pdo, $user, 'CREATE_CATEGORY', 'Category', $name . ' [' . $menuLocation . ']');
-            $msg = 'Category created and routed to ' . ($menuLocation === 'main' ? 'Main Header Bar' : ($menuLocation === 'more' ? 'More Portals' : 'Hidden')) . '.'
-                . ($starterQueued ? ' Its starter Overview page has been submitted for Super Admin approval.' : '');
+        } else {
+            if ($isSuper) {
+                $stmt = $pdo->prepare(
+                    'INSERT INTO categories (slug, name, short_label, ugc_code, description, show_in_menu, menu_location, show_on_home, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                );
+                $stmt->execute([$slug, $name, $shortLabel, $ugcCode, $desc, $showInMenu, $menuLocation, $showOnHome, $sortOrder]);
+                $newCatId = (int)$pdo->lastInsertId();
+
+                if (!empty($_POST['create_default_page'])) {
+                    $pgSlug = $slug . '-overview';
+                    $pgTitle = $name . ' Overview';
+                    $pgSub = $ugcCode ?: 'Institutional Section';
+                    $pgHtml = '<h2>' . e($name) . '</h2><p>' . e($desc ?: 'Overview and statutory disclosures for ' . $name . '.') . '</p>';
+                    $pgStmt = $pdo->prepare(
+                        "INSERT INTO pages (category_id, slug, title, subtitle, content_html, is_published, is_shareable, show_share_bar, sort_order, updated_by, updated_at, status) VALUES (?, ?, ?, ?, ?, 1, 1, 1, 1, ?, CURDATE(), 'published')"
+                    );
+                    $pgStmt->execute([$newCatId, $pgSlug, $pgTitle, $pgSub, $pgHtml, $user['full_name']]);
+                }
+                logAudit($pdo, $user, 'CREATE_CATEGORY', 'Category', $name . ' [' . $menuLocation . ']');
+                $msg = 'Category created and routed to ' . ($menuLocation === 'main' ? 'Main Header Bar' : ($menuLocation === 'more' ? 'More Portals' : 'Hidden')) . '.';
+            } else {
+                if (!empty($_POST['create_default_page'])) {
+                    $catPayload['_starter_page'] = [
+                        'slug'         => $slug . '-overview',
+                        'title'        => $name . ' Overview',
+                        'subtitle'     => $ugcCode ?: 'Institutional Section',
+                        'content_html' => '<h2>' . e($name) . '</h2><p>' . e($desc ?: 'Overview and statutory disclosures for ' . $name . '.') . '</p>',
+                    ];
+                }
+                cmsQueueDeferredCreate($pdo, $user, 'categories', $name, $catPayload);
+                $msg = 'New category submitted for Super Admin approval. Live navigation remains unchanged until approved.';
+            }
         }
     } elseif ($action === 'move' && !empty($_POST['category_id'])) {
         $cid = (int)$_POST['category_id'];
         $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
-        if (swapSortOrder($pdo, 'categories', $cid, $dir, null, null, 'id ASC')) {
-            logAudit($pdo, $user, 'REORDER_CATEGORIES', 'Category', 'Moved category #' . $cid);
-            $msg = 'Category order updated.';
+        if ($isSuper) {
+            if (swapSortOrder($pdo, 'categories', $cid, $dir, null, null, 'id ASC')) {
+                logAudit($pdo, $user, 'REORDER_CATEGORIES', 'Category', 'Moved category #' . $cid);
+                $msg = 'Category order updated.';
+            }
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'categories', $cid, $dir, 'Reorder Category #' . $cid, null, null, 'id ASC');
+            $msg = 'Category order change submitted for Super Admin approval.';
         }
     } elseif ($action === 'set_cat_location' && !empty($_POST['category_id'])) {
         $cid = (int)$_POST['category_id'];
@@ -101,18 +110,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ? (string)$_POST['menu_location']
             : 'main';
         $show = ($loc !== 'hidden') ? 1 : 0;
-        $pdo->prepare('UPDATE categories SET menu_location = ?, show_in_menu = ? WHERE id = ?')->execute([$loc, $show, $cid]);
-        logAudit($pdo, $user, 'MOVE_CATEGORY_MENU', 'Category', '#' . $cid . ' -> ' . $loc);
-        $msg = 'Category header placement updated.';
+        if ($isSuper) {
+            $pdo->prepare('UPDATE categories SET menu_location = ?, show_in_menu = ? WHERE id = ?')->execute([$loc, $show, $cid]);
+            logAudit($pdo, $user, 'MOVE_CATEGORY_MENU', 'Category', '#' . $cid . ' -> ' . $loc);
+            $msg = 'Category header placement updated.';
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM categories WHERE id = ? LIMIT 1');
+            $stCur->execute([$cid]);
+            $cur = $stCur->fetch() ?: [];
+            cmsQueuePendingUpdate($pdo, $user, 'categories', $cid, (string)($cur['name'] ?? 'Category #' . $cid), $cur, [
+                'menu_location' => $loc,
+                'show_in_menu'  => $show,
+            ]);
+            $msg = 'Category placement change submitted for Super Admin approval.';
+        }
     } elseif ($action === 'delete' && !empty($_POST['category_id'])) {
         $total = (int)$pdo->query('SELECT COUNT(*) FROM categories')->fetchColumn();
         if ($total <= 1) {
             $err = 'At least one category must remain in the CMS.';
         } else {
             $cid = (int)$_POST['category_id'];
-            $pdo->prepare('DELETE FROM categories WHERE id = ?')->execute([$cid]);
-            logAudit($pdo, $user, 'DELETE_CATEGORY', 'Category', 'ID #' . $cid);
-            $msg = 'Category and its child micro-pages deleted.';
+            if ($isSuper) {
+                $pdo->prepare('DELETE FROM categories WHERE id = ?')->execute([$cid]);
+                logAudit($pdo, $user, 'DELETE_CATEGORY', 'Category', 'ID #' . $cid);
+                $msg = 'Category and its child micro-pages deleted.';
+            } else {
+                $stCur = $pdo->prepare('SELECT * FROM categories WHERE id = ? LIMIT 1');
+                $stCur->execute([$cid]);
+                $cur = $stCur->fetch();
+                if ($cur) {
+                    cmsQueuePendingDelete($pdo, $user, 'categories', $cid, (string)($cur['name'] ?? ('Category #' . $cid)), $cur);
+                    $msg = 'Category deletion submitted for Super Admin approval.';
+                }
+            }
         }
     } elseif ($action === 'save_portal_menu') {
         $pmId = trim((string)($_POST['portal_id'] ?? ''));
@@ -126,8 +156,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($label === '' || $href === '') {
             $err = 'Portal menu label and destination URL/script are required.';
         } else {
+            $curPortals = $portalMenus;
+            $nextPortals = $portalMenus;
             $found = false;
-            foreach ($portalMenus as &$pm) {
+            foreach ($nextPortals as &$pm) {
                 if ($pm['id'] === $pmId) {
                     $pm['label'] = $label;
                     if (empty($pm['isSystem'])) {
@@ -142,58 +174,81 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             unset($pm);
             if (!$found) {
                 $newId = 'custom-' . trim((string)preg_replace('/[^a-z0-9]+/', '-', strtolower($label)), '-') . '-' . random_int(10, 99);
-                $portalMenus[] = [
+                $nextPortals[] = [
                     'id'           => $newId,
                     'label'        => $label,
                     'href'         => $href,
                     'matchScripts' => [],
                     'menuLocation' => $loc,
-                    'sortOrder'    => count($portalMenus) + 1,
+                    'sortOrder'    => count($nextPortals) + 1,
                     'isSystem'     => false,
                     'openInNewTab' => $openNew,
                 ];
             }
-            savePortalMenuItems($pdo, $portalMenus);
-            logAudit($pdo, $user, 'SAVE_PORTAL_MENU', 'Header Menu', $label . ' [' . $loc . ']');
-            $msg = 'Header portal menu "' . $label . '" saved.';
+            if ($isSuper) {
+                $portalMenus = $nextPortals;
+                savePortalMenuItems($pdo, $portalMenus);
+                logAudit($pdo, $user, 'SAVE_PORTAL_MENU', 'Header Menu', $label . ' [' . $loc . ']');
+                $msg = 'Header portal menu "' . $label . '" saved.';
+            } else {
+                cmsQueueKvConfigRevision($pdo, $user, 'portal_menu_items', 'Header Portal Menu: ' . $label, ['items' => $curPortals], ['items' => array_values($nextPortals)]);
+                $msg = 'Header portal menu change for "' . $label . '" submitted for Super Admin approval.';
+            }
         }
     } elseif ($action === 'set_portal_location' && !empty($_POST['portal_id'])) {
         $pmId = (string)$_POST['portal_id'];
         $loc = in_array($_POST['menuLocation'] ?? 'main', ['main', 'more', 'hidden'], true)
             ? (string)$_POST['menuLocation']
             : 'main';
-        foreach ($portalMenus as &$pm) {
+        $curPortals = $portalMenus;
+        $nextPortals = $portalMenus;
+        foreach ($nextPortals as &$pm) {
             if ($pm['id'] === $pmId) {
                 $pm['menuLocation'] = $loc;
                 break;
             }
         }
         unset($pm);
-        savePortalMenuItems($pdo, $portalMenus);
-        logAudit($pdo, $user, 'MOVE_PORTAL_MENU', 'Header Menu', $pmId . ' -> ' . $loc);
-        $msg = 'Portal menu placement updated (' . ($loc === 'main' ? 'Main Header Bar' : ($loc === 'more' ? 'More Portals' : 'Hidden')) . ').';
+        if ($isSuper) {
+            $portalMenus = $nextPortals;
+            savePortalMenuItems($pdo, $portalMenus);
+            logAudit($pdo, $user, 'MOVE_PORTAL_MENU', 'Header Menu', $pmId . ' -> ' . $loc);
+            $msg = 'Portal menu placement updated (' . ($loc === 'main' ? 'Main Header Bar' : ($loc === 'more' ? 'More Portals' : 'Hidden')) . ').';
+        } else {
+            cmsQueueKvConfigRevision($pdo, $user, 'portal_menu_items', 'Portal Menu Placement: ' . $pmId, ['items' => $curPortals], ['items' => array_values($nextPortals)]);
+            $msg = 'Portal menu placement change submitted for Super Admin approval.';
+        }
     } elseif ($action === 'move_portal_menu' && !empty($_POST['portal_id'])) {
         $pmId = (string)$_POST['portal_id'];
         $dir = ($_POST['dir'] ?? 'up') === 'down' ? 1 : -1;
-        foreach ($portalMenus as $idx => $pm) {
+        $curPortals = $portalMenus;
+        $nextPortals = $portalMenus;
+        foreach ($nextPortals as $idx => $pm) {
             if ($pm['id'] === $pmId) {
                 $swap = $idx + $dir;
-                if (isset($portalMenus[$swap])) {
-                    $tmp = $portalMenus[$idx];
-                    $portalMenus[$idx] = $portalMenus[$swap];
-                    $portalMenus[$swap] = $tmp;
-                    foreach ($portalMenus as $sIdx => &$row) {
+                if (isset($nextPortals[$swap])) {
+                    $tmp = $nextPortals[$idx];
+                    $nextPortals[$idx] = $nextPortals[$swap];
+                    $nextPortals[$swap] = $tmp;
+                    foreach ($nextPortals as $sIdx => &$row) {
                         $row['sortOrder'] = $sIdx + 1;
                     }
                     unset($row);
-                    savePortalMenuItems($pdo, $portalMenus);
-                    $msg = 'Portal link order updated.';
+                    if ($isSuper) {
+                        $portalMenus = $nextPortals;
+                        savePortalMenuItems($pdo, $portalMenus);
+                        $msg = 'Portal link order updated.';
+                    } else {
+                        cmsQueueKvConfigRevision($pdo, $user, 'portal_menu_items', 'Reorder Header Menu: ' . $pmId, ['items' => $curPortals], ['items' => array_values($nextPortals)]);
+                        $msg = 'Portal link order change submitted for Super Admin approval.';
+                    }
                 }
                 break;
             }
         }
     } elseif ($action === 'delete_portal_menu' && !empty($_POST['portal_id'])) {
         $pmId = (string)$_POST['portal_id'];
+        $curPortals = $portalMenus;
         $filtered = [];
         foreach ($portalMenus as $pm) {
             if ($pm['id'] === $pmId && empty($pm['isSystem'])) {
@@ -205,10 +260,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $row['sortOrder'] = $sIdx + 1;
         }
         unset($row);
-        $portalMenus = $filtered;
-        savePortalMenuItems($pdo, $portalMenus);
-        logAudit($pdo, $user, 'DELETE_PORTAL_MENU', 'Header Menu', $pmId);
-        $msg = 'Custom header link removed.';
+        if ($isSuper) {
+            $portalMenus = $filtered;
+            savePortalMenuItems($pdo, $portalMenus);
+            logAudit($pdo, $user, 'DELETE_PORTAL_MENU', 'Header Menu', $pmId);
+            $msg = 'Custom header link removed.';
+        } else {
+            cmsQueueKvConfigRevision($pdo, $user, 'portal_menu_items', 'Remove Header Menu: ' . $pmId, ['items' => $curPortals], ['items' => array_values($filtered)]);
+            $msg = 'Custom header link removal submitted for Super Admin approval.';
+        }
     }
 }
 

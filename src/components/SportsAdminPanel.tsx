@@ -159,8 +159,17 @@ export function SportsAdminPanel({
           onSubmit={async (e) => {
             e.preventDefault();
             try {
-              await adminFetch('/api/admin/sports/config', 'PUT', cfgDraft);
-              notify('ok', 'Updated Sports portal configuration & custom fields.');
+              const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                '/api/admin/sports/config',
+                'PUT',
+                cfgDraft,
+              );
+              notify(
+                'ok',
+                res?.queuedForApproval && res.message
+                  ? res.message
+                  : 'Updated Sports portal configuration & custom fields.',
+              );
             } catch (err) {
               notify('err', (err as Error).message);
             }

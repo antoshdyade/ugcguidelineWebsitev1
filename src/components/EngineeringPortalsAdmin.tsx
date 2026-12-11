@@ -270,15 +270,24 @@ export function EngineeringPortalsAdmin({
               onSubmit={async (e) => {
                 e.preventDefault();
                 try {
-                  await adminFetch('/api/admin/placements/settings', 'PUT', {
-                    summaryNote,
-                    coordinatorName: coordName,
-                    coordinatorEmail: coordEmail,
-                    coordinatorPhone: coordPhone,
-                    brochureUrl,
-                    brochureLabel,
-                  });
-                  notify('ok', 'Saved Training & Placement Cell contact, summary & brochure.');
+                  const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                    '/api/admin/placements/settings',
+                    'PUT',
+                    {
+                      summaryNote,
+                      coordinatorName: coordName,
+                      coordinatorEmail: coordEmail,
+                      coordinatorPhone: coordPhone,
+                      brochureUrl,
+                      brochureLabel,
+                    },
+                  );
+                  notify(
+                    'ok',
+                    res?.queuedForApproval && res.message
+                      ? res.message
+                      : 'Saved Training & Placement Cell contact, summary & brochure.',
+                  );
                 } catch (err) {
                   notify('err', (err as Error).message);
                 }
@@ -559,9 +568,18 @@ export function EngineeringPortalsAdmin({
                                 onClick={() => {
                                   const ids = placements.stats.map((s) => s.id);
                                   [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
-                                  adminFetch('/api/admin/placements/stats/reorder', 'PUT', { orderedIds: ids }).then(
-                                    () => notify('ok', 'Reordered placement rows.'),
-                                  );
+                                  adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                                    '/api/admin/placements/stats/reorder',
+                                    'PUT',
+                                    { orderedIds: ids },
+                                  )
+                                    .then((res) =>
+                                      notify(
+                                        'ok',
+                                        res?.queuedForApproval && res.message ? res.message : 'Reordered placement rows.',
+                                      ),
+                                    )
+                                    .catch((err) => notify('err', (err as Error).message));
                                 }}
                                 className="p-1 rounded border disabled:opacity-30"
                               >
@@ -573,9 +591,18 @@ export function EngineeringPortalsAdmin({
                                 onClick={() => {
                                   const ids = placements.stats.map((s) => s.id);
                                   [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
-                                  adminFetch('/api/admin/placements/stats/reorder', 'PUT', { orderedIds: ids }).then(
-                                    () => notify('ok', 'Reordered placement rows.'),
-                                  );
+                                  adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                                    '/api/admin/placements/stats/reorder',
+                                    'PUT',
+                                    { orderedIds: ids },
+                                  )
+                                    .then((res) =>
+                                      notify(
+                                        'ok',
+                                        res?.queuedForApproval && res.message ? res.message : 'Reordered placement rows.',
+                                      ),
+                                    )
+                                    .catch((err) => notify('err', (err as Error).message));
                                 }}
                                 className="p-1 rounded border disabled:opacity-30"
                               >
@@ -827,9 +854,18 @@ export function EngineeringPortalsAdmin({
                         onClick={() => {
                           const ids = (placements.notices || []).map((n) => n.id);
                           [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
-                          adminFetch('/api/admin/placements/notices/reorder', 'PUT', { orderedIds: ids }).then(
-                            () => notify('ok', 'Reordered placement notices.'),
-                          );
+                          adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                            '/api/admin/placements/notices/reorder',
+                            'PUT',
+                            { orderedIds: ids },
+                          )
+                            .then((res) =>
+                              notify(
+                                'ok',
+                                res?.queuedForApproval && res.message ? res.message : 'Reordered placement notices.',
+                              ),
+                            )
+                            .catch((err) => notify('err', (err as Error).message));
                         }}
                         className="p-1 rounded border disabled:opacity-30"
                       >
@@ -841,9 +877,18 @@ export function EngineeringPortalsAdmin({
                         onClick={() => {
                           const ids = (placements.notices || []).map((n) => n.id);
                           [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
-                          adminFetch('/api/admin/placements/notices/reorder', 'PUT', { orderedIds: ids }).then(
-                            () => notify('ok', 'Reordered placement notices.'),
-                          );
+                          adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                            '/api/admin/placements/notices/reorder',
+                            'PUT',
+                            { orderedIds: ids },
+                          )
+                            .then((res) =>
+                              notify(
+                                'ok',
+                                res?.queuedForApproval && res.message ? res.message : 'Reordered placement notices.',
+                              ),
+                            )
+                            .catch((err) => notify('err', (err as Error).message));
                         }}
                         className="p-1 rounded border disabled:opacity-30"
                       >
@@ -912,12 +957,30 @@ export function EngineeringPortalsAdmin({
                     status: drStatus,
                   };
                   if (editingDriveId) {
-                    await adminFetch(`/api/admin/placements/drives/${editingDriveId}`, 'PUT', payload);
-                    notify('ok', `Updated campus drive for ${drCompany}.`);
+                    const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                      `/api/admin/placements/drives/${editingDriveId}`,
+                      'PUT',
+                      payload,
+                    );
+                    notify(
+                      'ok',
+                      res?.queuedForApproval && res.message
+                        ? res.message
+                        : `Updated campus drive for ${drCompany}.`,
+                    );
                     setEditingDriveId(null);
                   } else {
-                    await adminFetch('/api/admin/placements/drives', 'POST', payload);
-                    notify('ok', `Published campus placement drive for ${drCompany}.`);
+                    const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                      '/api/admin/placements/drives',
+                      'POST',
+                      payload,
+                    );
+                    notify(
+                      'ok',
+                      res?.queuedForApproval && res.message
+                        ? res.message
+                        : `Published campus placement drive for ${drCompany}.`,
+                    );
                   }
                   setDrCompany('');
                   setDrRole('');
@@ -1027,10 +1090,21 @@ export function EngineeringPortalsAdmin({
                 <button
                   type="button"
                   onClick={() =>
-                    adminFetch('/api/admin/placements/recruiters', 'PUT', {
-                      recruiters: recruitersText.split('\n').map((s) => s.trim()).filter(Boolean),
-                    })
-                      .then(() => notify('ok', 'Updated Esteemed Campus Recruiters directory.'))
+                    adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                      '/api/admin/placements/recruiters',
+                      'PUT',
+                      {
+                        recruiters: recruitersText.split('\n').map((s) => s.trim()).filter(Boolean),
+                      },
+                    )
+                      .then((res) =>
+                        notify(
+                          'ok',
+                          res?.queuedForApproval && res.message
+                            ? res.message
+                            : 'Updated Esteemed Campus Recruiters directory.',
+                        ),
+                      )
                       .catch((err) => notify('err', (err as Error).message))
                   }
                   className="px-4 py-1.5 rounded-lg text-xs font-bold text-white"
@@ -1079,9 +1153,18 @@ export function EngineeringPortalsAdmin({
                                 onClick={() => {
                                   const ids = (placements.upcomingDrives || []).map((x) => x.id);
                                   [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
-                                  adminFetch('/api/admin/placements/drives/reorder', 'PUT', { orderedIds: ids }).then(
-                                    () => notify('ok', 'Reordered placement drives.'),
-                                  );
+                                  adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                                    '/api/admin/placements/drives/reorder',
+                                    'PUT',
+                                    { orderedIds: ids },
+                                  )
+                                    .then((res) =>
+                                      notify(
+                                        'ok',
+                                        res?.queuedForApproval && res.message ? res.message : 'Reordered placement drives.',
+                                      ),
+                                    )
+                                    .catch((err) => notify('err', (err as Error).message));
                                 }}
                                 className="p-1 rounded border disabled:opacity-30"
                               >
@@ -1093,9 +1176,18 @@ export function EngineeringPortalsAdmin({
                                 onClick={() => {
                                   const ids = (placements.upcomingDrives || []).map((x) => x.id);
                                   [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
-                                  adminFetch('/api/admin/placements/drives/reorder', 'PUT', { orderedIds: ids }).then(
-                                    () => notify('ok', 'Reordered placement drives.'),
-                                  );
+                                  adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                                    '/api/admin/placements/drives/reorder',
+                                    'PUT',
+                                    { orderedIds: ids },
+                                  )
+                                    .then((res) =>
+                                      notify(
+                                        'ok',
+                                        res?.queuedForApproval && res.message ? res.message : 'Reordered placement drives.',
+                                      ),
+                                    )
+                                    .catch((err) => notify('err', (err as Error).message));
                                 }}
                                 className="p-1 rounded border disabled:opacity-30"
                               >
@@ -1120,9 +1212,19 @@ export function EngineeringPortalsAdmin({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  adminFetch(`/api/admin/placements/drives/${dr.id}`, 'DELETE').then(() =>
-                                    notify('ok', `Removed drive for ${dr.company}.`),
+                                  adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                                    `/api/admin/placements/drives/${dr.id}`,
+                                    'DELETE',
                                   )
+                                    .then((res) =>
+                                      notify(
+                                        'ok',
+                                        res?.queuedForApproval && res.message
+                                          ? res.message
+                                          : `Removed drive for ${dr.company}.`,
+                                      ),
+                                    )
+                                    .catch((err) => notify('err', (err as Error).message))
                                 }
                                 className="p-1 text-rose-600 hover:bg-rose-50 rounded"
                               >
@@ -1375,9 +1477,20 @@ export function EngineeringPortalsAdmin({
                         onClick={() => {
                           const ids = placements.stories.map((s) => s.id);
                           [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
-                          adminFetch('/api/admin/placements/stories/reorder', 'PUT', { orderedIds: ids }).then(
-                            () => notify('ok', 'Reordered Congratulations Desk entries.'),
-                          );
+                          adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                            '/api/admin/placements/stories/reorder',
+                            'PUT',
+                            { orderedIds: ids },
+                          )
+                            .then((res) =>
+                              notify(
+                                'ok',
+                                res?.queuedForApproval && res.message
+                                  ? res.message
+                                  : 'Reordered Congratulations Desk entries.',
+                              ),
+                            )
+                            .catch((err) => notify('err', (err as Error).message));
                         }}
                         className="p-1 rounded border disabled:opacity-30"
                       >
@@ -1389,9 +1502,20 @@ export function EngineeringPortalsAdmin({
                         onClick={() => {
                           const ids = placements.stories.map((s) => s.id);
                           [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
-                          adminFetch('/api/admin/placements/stories/reorder', 'PUT', { orderedIds: ids }).then(
-                            () => notify('ok', 'Reordered Congratulations Desk entries.'),
-                          );
+                          adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                            '/api/admin/placements/stories/reorder',
+                            'PUT',
+                            { orderedIds: ids },
+                          )
+                            .then((res) =>
+                              notify(
+                                'ok',
+                                res?.queuedForApproval && res.message
+                                  ? res.message
+                                  : 'Reordered Congratulations Desk entries.',
+                              ),
+                            )
+                            .catch((err) => notify('err', (err as Error).message));
                         }}
                         className="p-1 rounded border disabled:opacity-30"
                       >
@@ -1780,9 +1904,20 @@ export function EngineeringPortalsAdmin({
                         onClick={() => {
                           const ids = (placements.customSections || []).map((s) => s.id);
                           [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
-                          adminFetch('/api/admin/placements/custom-sections/reorder', 'PUT', { orderedIds: ids }).then(
-                            () => notify('ok', 'Reordered custom placement sections.'),
-                          );
+                          adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                            '/api/admin/placements/custom-sections/reorder',
+                            'PUT',
+                            { orderedIds: ids },
+                          )
+                            .then((res) =>
+                              notify(
+                                'ok',
+                                res?.queuedForApproval && res.message
+                                  ? res.message
+                                  : 'Reordered custom placement sections.',
+                              ),
+                            )
+                            .catch((err) => notify('err', (err as Error).message));
                         }}
                         className="p-1 rounded border disabled:opacity-30"
                       >
@@ -1794,9 +1929,20 @@ export function EngineeringPortalsAdmin({
                         onClick={() => {
                           const ids = (placements.customSections || []).map((s) => s.id);
                           [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
-                          adminFetch('/api/admin/placements/custom-sections/reorder', 'PUT', { orderedIds: ids }).then(
-                            () => notify('ok', 'Reordered custom placement sections.'),
-                          );
+                          adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                            '/api/admin/placements/custom-sections/reorder',
+                            'PUT',
+                            { orderedIds: ids },
+                          )
+                            .then((res) =>
+                              notify(
+                                'ok',
+                                res?.queuedForApproval && res.message
+                                  ? res.message
+                                  : 'Reordered custom placement sections.',
+                              ),
+                            )
+                            .catch((err) => notify('err', (err as Error).message));
                         }}
                         className="p-1 rounded border disabled:opacity-30"
                       >
@@ -1860,8 +2006,12 @@ export function EngineeringPortalsAdmin({
   const saveGrievanceConfig = async (nextConfig: GrievancePortalConfig, msg: string) => {
     try {
       setGpDraft(nextConfig);
-      await adminFetch('/api/admin/grievances/config', 'PUT', nextConfig);
-      notify('ok', msg);
+      const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+        '/api/admin/grievances/config',
+        'PUT',
+        nextConfig,
+      );
+      notify('ok', res?.queuedForApproval && res.message ? res.message : msg);
     } catch (err) {
       notify('err', (err as Error).message);
     }

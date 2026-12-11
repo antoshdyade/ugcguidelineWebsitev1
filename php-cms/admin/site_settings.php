@@ -23,6 +23,7 @@ if (isset($_GET['edit_social'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrfToken($_POST['csrf_token'] ?? null);
     $action = (string)($_POST['action'] ?? 'save_site_settings');
+    $isSuper = cmsIsSuperAdmin($user);
 
     if ($action === 'save_social_link') {
         $tab = 'social';
@@ -40,35 +41,86 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($label === '' || ($url !== '' && !validateExternalUrl($url))) {
             $err = 'Please provide a valid Social Channel Label and a valid https:// / http:// profile URL.';
         } else {
+            $socPayload = [
+                'platform'   => $platform,
+                'label'      => $label,
+                'url'        => $url,
+                'handle'     => $handle,
+                'custom_svg' => $customSvg,
+                'is_active'  => $isActive,
+            ];
             if ($sid > 0) {
-                $pdo->prepare('UPDATE social_media_links SET platform = ?, label = ?, url = ?, handle = ?, custom_svg = ?, is_active = ? WHERE id = ?')
-                    ->execute([$platform, $label, $url, $handle, $customSvg, $isActive, $sid]);
-                logAudit($pdo, $user, 'UPDATE_SOCIAL_LINK', 'Social Media', $label);
-                $msg = 'Social media profile link updated.';
+                if ($isSuper) {
+                    $pdo->prepare('UPDATE social_media_links SET platform = ?, label = ?, url = ?, handle = ?, custom_svg = ?, is_active = ? WHERE id = ?')
+                        ->execute([$platform, $label, $url, $handle, $customSvg, $isActive, $sid]);
+                    logAudit($pdo, $user, 'UPDATE_SOCIAL_LINK', 'Social Media', $label);
+                    $msg = 'Social media profile link updated.';
+                } else {
+                    $stCur = $pdo->prepare('SELECT * FROM social_media_links WHERE id = ? LIMIT 1');
+                    $stCur->execute([$sid]);
+                    $cur = $stCur->fetch() ?: [];
+                    cmsQueuePendingUpdate($pdo, $user, 'social_media_links', $sid, $label, $cur, $socPayload);
+                    $msg = 'Social media profile link update submitted for Super Admin approval.';
+                }
             } else {
                 $nextOrder = ((int)$pdo->query('SELECT COALESCE(MAX(sort_order), 0) FROM social_media_links')->fetchColumn()) + 1;
-                $pdo->prepare('INSERT INTO social_media_links (platform, label, url, handle, custom_svg, is_active, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)')
-                    ->execute([$platform, $label, $url, $handle, $customSvg, $isActive, $nextOrder]);
-                logAudit($pdo, $user, 'ADD_SOCIAL_LINK', 'Social Media', $label);
-                $msg = 'Social media profile link added.';
+                $socPayload['sort_order'] = $nextOrder;
+                if ($isSuper) {
+                    $pdo->prepare('INSERT INTO social_media_links (platform, label, url, handle, custom_svg, is_active, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                        ->execute([$platform, $label, $url, $handle, $customSvg, $isActive, $nextOrder]);
+                    logAudit($pdo, $user, 'ADD_SOCIAL_LINK', 'Social Media', $label);
+                    $msg = 'Social media profile link added.';
+                } else {
+                    cmsQueueDeferredCreate($pdo, $user, 'social_media_links', $label, $socPayload);
+                    $msg = 'New social media profile link submitted for Super Admin approval.';
+                }
             }
         }
     } elseif ($action === 'move_social_link' && !empty($_POST['id'])) {
         $tab = 'social';
+        $sid = (int)$_POST['id'];
         $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
-        if (swapSortOrder($pdo, 'social_media_links', (int)$_POST['id'], $dir, null, null, 'id ASC')) {
-            $msg = 'Social icon order updated.';
+        if ($isSuper) {
+            if (swapSortOrder($pdo, 'social_media_links', $sid, $dir, null, null, 'id ASC')) {
+                $msg = 'Social icon order updated.';
+            }
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'social_media_links', $sid, $dir, 'Reorder Social Media Link #' . $sid, null, null, 'id ASC');
+            $msg = 'Social icon order change submitted for Super Admin approval.';
         }
     } elseif ($action === 'toggle_social_link' && !empty($_POST['id'])) {
         $tab = 'social';
-        $pdo->prepare('UPDATE social_media_links SET is_active = 1 - is_active WHERE id = ?')->execute([(int)$_POST['id']]);
-        logAudit($pdo, $user, 'TOGGLE_SOCIAL_LINK', 'Social Media', 'ID #' . (int)$_POST['id']);
-        $msg = 'Social icon visibility toggled.';
+        $sid = (int)$_POST['id'];
+        if ($isSuper) {
+            $pdo->prepare('UPDATE social_media_links SET is_active = 1 - is_active WHERE id = ?')->execute([$sid]);
+            logAudit($pdo, $user, 'TOGGLE_SOCIAL_LINK', 'Social Media', 'ID #' . $sid);
+            $msg = 'Social icon visibility toggled.';
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM social_media_links WHERE id = ? LIMIT 1');
+            $stCur->execute([$sid]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                $nextActive = empty($cur['is_active']) ? 1 : 0;
+                cmsQueuePendingUpdate($pdo, $user, 'social_media_links', $sid, (string)($cur['label'] ?? 'Social #' . $sid), $cur, ['is_active' => $nextActive]);
+                $msg = 'Social icon visibility toggle submitted for Super Admin approval.';
+            }
+        }
     } elseif ($action === 'delete_social_link' && !empty($_POST['id'])) {
         $tab = 'social';
-        $pdo->prepare('DELETE FROM social_media_links WHERE id = ?')->execute([(int)$_POST['id']]);
-        logAudit($pdo, $user, 'DELETE_SOCIAL_LINK', 'Social Media', 'ID #' . (int)$_POST['id']);
-        $msg = 'Social media profile link deleted.';
+        $sid = (int)$_POST['id'];
+        if ($isSuper) {
+            $pdo->prepare('DELETE FROM social_media_links WHERE id = ?')->execute([$sid]);
+            logAudit($pdo, $user, 'DELETE_SOCIAL_LINK', 'Social Media', 'ID #' . $sid);
+            $msg = 'Social media profile link deleted.';
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM social_media_links WHERE id = ? LIMIT 1');
+            $stCur->execute([$sid]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                cmsQueuePendingDelete($pdo, $user, 'social_media_links', $sid, (string)($cur['label'] ?? 'Social #' . $sid), $cur);
+                $msg = 'Social media link deletion submitted for Super Admin approval.';
+            }
+        }
     } elseif ($action === 'save_social_sharing') {
         $tab = 'social';
         $platformsPosted = $_POST['platforms'] ?? [];
@@ -77,7 +129,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach ($platKeys as $pk) {
             $platMap[$pk] = !empty($platformsPosted[$pk]);
         }
-        saveSocialSharingConfig($pdo, [
+        $nextSharing = [
             'enabled'           => isset($_POST['sharing_enabled']),
             'showIconsInHeader' => isset($_POST['show_icons_header']),
             'showIconsInFooter' => isset($_POST['show_icons_footer']),
@@ -89,12 +141,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'defaultHashtags'   => trim((string)($_POST['default_hashtags'] ?? '')),
             'twitterHandle'     => trim(ltrim((string)($_POST['twitter_handle'] ?? ''), '@')),
             'platforms'         => $platMap,
-        ]);
-        logAudit($pdo, $user, 'UPDATE_SOCIAL_SHARING', 'Social Sharing', 'Updated global sharing settings');
-        $msg = 'Social sharing & OpenGraph governance settings saved.';
+        ];
+        if ($isSuper) {
+            saveSocialSharingConfig($pdo, $nextSharing);
+            logAudit($pdo, $user, 'UPDATE_SOCIAL_SHARING', 'Social Sharing', 'Updated global sharing settings');
+            $msg = 'Social sharing & OpenGraph governance settings saved.';
+        } else {
+            cmsQueueKvConfigRevision($pdo, $user, 'social_sharing_config', 'Social Sharing & OpenGraph Settings', getSocialSharingConfig($pdo), $nextSharing);
+            $msg = 'Social sharing & OpenGraph changes submitted for Super Admin approval.';
+        }
     } elseif ($action === 'save_header_config') {
         $tab = 'header_footer';
-        saveHeaderConfig($pdo, [
+        $nextHeader = [
             'showTopUtilityBar'      => isset($_POST['show_top_utility_bar']),
             'utilityTagline'         => trim((string)($_POST['utility_tagline'] ?? 'Autonomous Engineering Campus')),
             'showRegulatoryCodes'    => isset($_POST['show_regulatory_codes']),
@@ -103,7 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'showSearchBar'          => isset($_POST['show_search_bar']),
             'showStatutoryBar'       => isset($_POST['show_statutory_bar']),
             'statutoryBarLabel'      => trim((string)($_POST['statutory_bar_label'] ?? 'Statutory & Quick Access:')),
-        ]);
+        ];
         $topLabels = $_POST['tbl_label'] ?? [];
         $topUrls   = $_POST['tbl_url'] ?? [];
         $newTopLinks = [];
@@ -114,9 +172,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $newTopLinks[] = ['label' => $l ?: $u, 'url' => $u ?: '#'];
             }
         }
-        saveTopBarLinks($pdo, $newTopLinks);
-        logAudit($pdo, $user, 'UPDATE_HEADER_CONFIG', 'Header Studio', count($newTopLinks) . ' statutory quick links');
-        $msg = 'Header visibility settings & statutory quick-access bar saved.';
+        if ($isSuper) {
+            saveHeaderConfig($pdo, $nextHeader);
+            saveTopBarLinks($pdo, $newTopLinks);
+            logAudit($pdo, $user, 'UPDATE_HEADER_CONFIG', 'Header Studio', count($newTopLinks) . ' statutory quick links');
+            $msg = 'Header visibility settings & statutory quick-access bar saved.';
+        } else {
+            cmsQueueKvConfigRevision(
+                $pdo,
+                $user,
+                'header_config',
+                'Header Visibility & Statutory Quick Bar',
+                ['headerConfig' => getHeaderConfig($pdo), 'topBarLinks' => getTopBarLinks($pdo)],
+                ['headerConfig' => $nextHeader, 'topBarLinks' => $newTopLinks]
+            );
+            $msg = 'Header visibility & statutory bar changes submitted for Super Admin approval.';
+        }
     } elseif ($action === 'save_footer_config') {
         $tab = 'header_footer';
         $bLabels = $_POST['bbl_label'] ?? [];
@@ -129,7 +200,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $bottomLinks[] = ['label' => $l ?: $u, 'url' => $u ?: '#'];
             }
         }
-        saveFooterConfig($pdo, [
+        $nextFooter = [
             'showContactBlock'     => isset($_POST['show_contact_block']),
             'copyrightText'        => trim((string)($_POST['copyright_text'] ?? '')),
             'complianceNote'       => trim((string)($_POST['compliance_note'] ?? '')),
@@ -139,15 +210,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'creatorCreditLabel'   => trim((string)($_POST['creator_credit_label'] ?? 'Designed & Developed by')),
             'creatorCreditName'    => trim((string)($_POST['creator_credit_name'] ?? 'Campus Web & Software Engineering Team')),
             'creatorCreditUrl'     => trim((string)($_POST['creator_credit_url'] ?? 'credits.php')),
-        ]);
+        ];
+        $decodedCols = null;
         if (isset($_POST['footer_columns_json'])) {
-            $decodedCols = json_decode((string)$_POST['footer_columns_json'], true);
+            $tmpCols = json_decode((string)$_POST['footer_columns_json'], true);
+            if (is_array($tmpCols)) {
+                $decodedCols = $tmpCols;
+            }
+        }
+        if ($isSuper) {
+            saveFooterConfig($pdo, $nextFooter);
             if (is_array($decodedCols)) {
                 saveFooterColumns($pdo, $decodedCols);
             }
+            logAudit($pdo, $user, 'UPDATE_FOOTER_CONFIG', 'Footer Studio', 'Updated footer columns, copyright & creator bar');
+            $msg = 'Footer columns, legal/compliance text, bottom links & creator attribution bar saved.';
+        } else {
+            $curFooterCols = getFooterColumns($pdo);
+            cmsQueueKvConfigRevision(
+                $pdo,
+                $user,
+                'footer_config',
+                'Footer Columns, Legal & Creator Bar',
+                ['footerConfig' => getFooterConfig($pdo), 'footerColumns' => $curFooterCols],
+                ['footerConfig' => $nextFooter, 'footerColumns' => is_array($decodedCols) ? $decodedCols : $curFooterCols]
+            );
+            $msg = 'Footer configuration changes submitted for Super Admin approval.';
         }
-        logAudit($pdo, $user, 'UPDATE_FOOTER_CONFIG', 'Footer Studio', 'Updated footer columns, copyright & creator bar');
-        $msg = 'Footer columns, legal/compliance text, bottom links & creator attribution bar saved.';
     } elseif ($action === 'save_credits_meta') {
         $tab = 'credits';
         $currCredits = getCreditsPageConfig($pdo);
@@ -164,7 +253,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'description' => trim((string)($tsDescs[$idx] ?? '')),
             ];
         }
-        saveCreditsPageConfig($pdo, [
+        $nextCredits = [
             ...$currCredits,
             'eyebrow'                 => trim((string)($_POST['eyebrow'] ?? 'Portal Architecture & Attribution')),
             'pageTitle'               => trim((string)($_POST['page_title'] ?? 'Platform Creators, Developers & Contributors')),
@@ -178,9 +267,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'showContributorsSection' => isset($_POST['show_contributors_section']),
             'showTechStackSection'    => isset($_POST['show_tech_stack_section']),
             'techStack'               => $nextStack,
-        ]);
-        logAudit($pdo, $user, 'UPDATE_CREDITS_META', 'Creators & Credits Page', trim((string)($_POST['page_title'] ?? 'Credits Page')));
-        $msg = 'Developers & Contributors page metadata, visibility & tech stack saved.';
+        ];
+        if ($isSuper) {
+            saveCreditsPageConfig($pdo, $nextCredits);
+            logAudit($pdo, $user, 'UPDATE_CREDITS_META', 'Creators & Credits Page', trim((string)($_POST['page_title'] ?? 'Credits Page')));
+            $msg = 'Developers & Contributors page metadata, visibility & tech stack saved.';
+        } else {
+            cmsQueueKvConfigRevision($pdo, $user, 'credits_page_config', 'Credits Page Metadata & Tech Stack', $currCredits, $nextCredits);
+            $msg = 'Credits page metadata changes submitted for Super Admin approval.';
+        }
     } elseif ($action === 'save_contributor') {
         $tab = 'credits';
         $currCredits = getCreditsPageConfig($pdo);
@@ -218,20 +313,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'sortOrder'     => (int)($_POST['c_sort_order'] ?? (count($contribs) + 1)),
                 ];
                 $replaced = false;
-                foreach ($contribs as $idx => $existingC) {
+                $nextContribs = $contribs;
+                foreach ($nextContribs as $idx => $existingC) {
                     if ((int)($existingC['id'] ?? 0) === $entry['id']) {
-                        $contribs[$idx] = $entry;
+                        $nextContribs[$idx] = $entry;
                         $replaced = true;
                         break;
                     }
                 }
                 if (!$replaced) {
-                    $contribs[] = $entry;
+                    $nextContribs[] = $entry;
                 }
-                $currCredits['contributors'] = $contribs;
-                saveCreditsPageConfig($pdo, $currCredits);
-                logAudit($pdo, $user, $replaced ? 'UPDATE_CONTRIBUTOR' : 'ADD_CONTRIBUTOR', 'Creators & Credits Page', $cName);
-                $msg = $replaced ? 'Contributor profile updated.' : 'New contributor added to Developers & Creators page.';
+                $nextCredits = $currCredits;
+                $nextCredits['contributors'] = $nextContribs;
+                if ($isSuper) {
+                    saveCreditsPageConfig($pdo, $nextCredits);
+                    logAudit($pdo, $user, $replaced ? 'UPDATE_CONTRIBUTOR' : 'ADD_CONTRIBUTOR', 'Creators & Credits Page', $cName);
+                    $msg = $replaced ? 'Contributor profile updated.' : 'New contributor added to Developers & Creators page.';
+                } else {
+                    cmsQueueKvConfigRevision($pdo, $user, 'credits_page_config', 'Credits Contributor: ' . $cName, $currCredits, $nextCredits);
+                    $msg = 'Contributor change for "' . $cName . '" submitted for Super Admin approval.';
+                }
             }
         }
     } elseif ($action === 'move_contributor' && !empty($_POST['cid'])) {
@@ -244,16 +346,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ((int)($c['id'] ?? 0) === $cid) {
                 $targetIdx = $idx + $dir;
                 if ($targetIdx >= 0 && $targetIdx < count($contribs)) {
-                    $tmp = $contribs[$targetIdx];
-                    $contribs[$targetIdx] = $contribs[$idx];
-                    $contribs[$idx] = $tmp;
-                    foreach ($contribs as $ord => &$row) {
+                    $nextContribs = $contribs;
+                    $tmp = $nextContribs[$targetIdx];
+                    $nextContribs[$targetIdx] = $nextContribs[$idx];
+                    $nextContribs[$idx] = $tmp;
+                    foreach ($nextContribs as $ord => &$row) {
                         $row['sortOrder'] = $ord + 1;
                     }
                     unset($row);
-                    $currCredits['contributors'] = $contribs;
-                    saveCreditsPageConfig($pdo, $currCredits);
-                    $msg = 'Contributor display order updated.';
+                    $nextCredits = $currCredits;
+                    $nextCredits['contributors'] = $nextContribs;
+                    if ($isSuper) {
+                        saveCreditsPageConfig($pdo, $nextCredits);
+                        $msg = 'Contributor display order updated.';
+                    } else {
+                        cmsQueueKvConfigRevision($pdo, $user, 'credits_page_config', 'Reorder Credits Contributors', $currCredits, $nextCredits);
+                        $msg = 'Contributor display order change submitted for Super Admin approval.';
+                    }
                 }
                 break;
             }
@@ -262,26 +371,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $tab = 'credits';
         $currCredits = getCreditsPageConfig($pdo);
         $cid = (int)$_POST['cid'];
-        foreach ($currCredits['contributors'] as &$c) {
+        $nextCredits = $currCredits;
+        foreach ($nextCredits['contributors'] as &$c) {
             if ((int)($c['id'] ?? 0) === $cid) {
                 $c['isActive'] = empty($c['isActive']);
                 break;
             }
         }
         unset($c);
-        saveCreditsPageConfig($pdo, $currCredits);
-        $msg = 'Contributor visibility toggled.';
+        if ($isSuper) {
+            saveCreditsPageConfig($pdo, $nextCredits);
+            $msg = 'Contributor visibility toggled.';
+        } else {
+            cmsQueueKvConfigRevision($pdo, $user, 'credits_page_config', 'Toggle Contributor Visibility #' . $cid, $currCredits, $nextCredits);
+            $msg = 'Contributor visibility change submitted for Super Admin approval.';
+        }
     } elseif ($action === 'delete_contributor' && !empty($_POST['cid'])) {
         $tab = 'credits';
         $currCredits = getCreditsPageConfig($pdo);
         $cid = (int)$_POST['cid'];
-        $currCredits['contributors'] = array_values(array_filter(
-            $currCredits['contributors'] ?? [],
+        $nextCredits = $currCredits;
+        $nextCredits['contributors'] = array_values(array_filter(
+            $nextCredits['contributors'] ?? [],
             static fn(array $c): bool => (int)($c['id'] ?? 0) !== $cid
         ));
-        saveCreditsPageConfig($pdo, $currCredits);
-        logAudit($pdo, $user, 'DELETE_CONTRIBUTOR', 'Creators & Credits Page', 'Contributor ID #' . $cid);
-        $msg = 'Contributor removed from Credits page.';
+        if ($isSuper) {
+            saveCreditsPageConfig($pdo, $nextCredits);
+            logAudit($pdo, $user, 'DELETE_CONTRIBUTOR', 'Creators & Credits Page', 'Contributor ID #' . $cid);
+            $msg = 'Contributor removed from Credits page.';
+        } else {
+            cmsQueueKvConfigRevision($pdo, $user, 'credits_page_config', 'Remove Contributor #' . $cid, $currCredits, $nextCredits);
+            $msg = 'Contributor removal submitted for Super Admin approval.';
+        }
     } elseif ($action === 'add_language') {
         $tab = 'languages';
         $rawToken = strtolower(trim((string)($_POST['lang_code'] ?? '')));
@@ -321,26 +442,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($exists) {
                 $err = 'Language code "' . $code . '" is already configured.';
             } else {
-                $currLangs[] = [
+                $nextLangs = $currLangs;
+                $nextLangs[] = [
                     'code'        => $code,
                     'label'       => $label,
                     'englishName' => $english,
                     'speechLang'  => $speech !== '' ? $speech : ($code . '-IN'),
                     'isActive'    => true,
-                    'sortOrder'   => count($currLangs) + 1,
+                    'sortOrder'   => count($nextLangs) + 1,
                 ];
-                saveSiteLanguages($pdo, $currLangs);
-                logAudit($pdo, $user, 'ADD_LANGUAGE', 'Translator Languages', $label . ' (' . $code . ')');
-                $msg = 'Language "' . $label . '" (' . $code . ') added to public translator selector.';
+                if ($isSuper) {
+                    saveSiteLanguages($pdo, $nextLangs);
+                    logAudit($pdo, $user, 'ADD_LANGUAGE', 'Translator Languages', $label . ' (' . $code . ')');
+                    $msg = 'Language "' . $label . '" (' . $code . ') added to public translator selector.';
+                } else {
+                    cmsQueueKvConfigRevision($pdo, $user, 'site_languages', 'Add Translator Language: ' . $label, ['languages' => $currLangs], ['languages' => $nextLangs]);
+                    $msg = 'Language addition "' . $label . '" submitted for Super Admin approval.';
+                }
             }
         }
     } elseif ($action === 'update_languages') {
         $tab = 'languages';
         $currLangs = getSiteLanguages($pdo, false);
+        $nextLangs = $currLangs;
         $postedLabels = $_POST['lang_labels'] ?? [];
         $postedEnglish = $_POST['lang_english_names'] ?? [];
         $postedSpeech = $_POST['lang_speeches'] ?? [];
-        foreach ($currLangs as &$cl) {
+        foreach ($nextLangs as &$cl) {
             $c = $cl['code'];
             if (isset($postedLabels[$c]) && trim((string)$postedLabels[$c]) !== '') {
                 $cl['label'] = trim((string)$postedLabels[$c]);
@@ -353,27 +481,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         unset($cl);
-        saveSiteLanguages($pdo, $currLangs);
-        logAudit($pdo, $user, 'UPDATE_LANGUAGES', 'Translator Languages', 'Updated language labels & speech locales');
-        $msg = 'Language labels and speech locales updated.';
+        if ($isSuper) {
+            saveSiteLanguages($pdo, $nextLangs);
+            logAudit($pdo, $user, 'UPDATE_LANGUAGES', 'Translator Languages', 'Updated language labels & speech locales');
+            $msg = 'Language labels and speech locales updated.';
+        } else {
+            cmsQueueKvConfigRevision($pdo, $user, 'site_languages', 'Update Translator Language Labels', ['languages' => $currLangs], ['languages' => $nextLangs]);
+            $msg = 'Translator language label edits submitted for Super Admin approval.';
+        }
     } elseif ($action === 'move_language' && !empty($_POST['lang_code'])) {
         $tab = 'languages';
         $code = strtolower(trim((string)$_POST['lang_code']));
         $dir = ($_POST['dir'] ?? 'up') === 'down' ? 1 : -1;
         $currLangs = getSiteLanguages($pdo, false);
-        foreach ($currLangs as $idx => $cl) {
+        $nextLangs = $currLangs;
+        foreach ($nextLangs as $idx => $cl) {
             if ($cl['code'] === $code && $code !== 'en') {
                 $targetIdx = $idx + $dir;
-                if ($targetIdx > 0 && $targetIdx < count($currLangs)) {
-                    $tmp = $currLangs[$targetIdx];
-                    $currLangs[$targetIdx] = $currLangs[$idx];
-                    $currLangs[$idx] = $tmp;
-                    foreach ($currLangs as $ord => &$row) {
+                if ($targetIdx > 0 && $targetIdx < count($nextLangs)) {
+                    $tmp = $nextLangs[$targetIdx];
+                    $nextLangs[$targetIdx] = $nextLangs[$idx];
+                    $nextLangs[$idx] = $tmp;
+                    foreach ($nextLangs as $ord => &$row) {
                         $row['sortOrder'] = $ord + 1;
                     }
                     unset($row);
-                    saveSiteLanguages($pdo, $currLangs);
-                    $msg = 'Translator language order updated.';
+                    if ($isSuper) {
+                        saveSiteLanguages($pdo, $nextLangs);
+                        $msg = 'Translator language order updated.';
+                    } else {
+                        cmsQueueKvConfigRevision($pdo, $user, 'site_languages', 'Reorder Translator Language: ' . $code, ['languages' => $currLangs], ['languages' => $nextLangs]);
+                        $msg = 'Translator language order change submitted for Super Admin approval.';
+                    }
                 }
                 break;
             }
@@ -385,16 +524,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $err = 'Default English (en) base language cannot be hidden.';
         } else {
             $currLangs = getSiteLanguages($pdo, false);
-            foreach ($currLangs as &$cl) {
+            $nextLangs = $currLangs;
+            foreach ($nextLangs as &$cl) {
                 if ($cl['code'] === $code) {
                     $cl['isActive'] = empty($cl['isActive']);
                     break;
                 }
             }
             unset($cl);
-            saveSiteLanguages($pdo, $currLangs);
-            logAudit($pdo, $user, 'TOGGLE_LANGUAGE', 'Translator Languages', $code);
-            $msg = 'Language visibility updated.';
+            if ($isSuper) {
+                saveSiteLanguages($pdo, $nextLangs);
+                logAudit($pdo, $user, 'TOGGLE_LANGUAGE', 'Translator Languages', $code);
+                $msg = 'Language visibility updated.';
+            } else {
+                cmsQueueKvConfigRevision($pdo, $user, 'site_languages', 'Toggle Language Visibility: ' . $code, ['languages' => $currLangs], ['languages' => $nextLangs]);
+                $msg = 'Language visibility change submitted for Super Admin approval.';
+            }
         }
     } elseif ($action === 'delete_language' && !empty($_POST['lang_code'])) {
         $tab = 'languages';
@@ -407,163 +552,226 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $currLangs,
                 static fn(array $l): bool => $l['code'] !== $code
             ));
-            saveSiteLanguages($pdo, $nextLangs);
-            logAudit($pdo, $user, 'DELETE_LANGUAGE', 'Translator Languages', $code);
-            $msg = 'Language "' . $code . '" removed from translator selector.';
+            if ($isSuper) {
+                saveSiteLanguages($pdo, $nextLangs);
+                logAudit($pdo, $user, 'DELETE_LANGUAGE', 'Translator Languages', $code);
+                $msg = 'Language "' . $code . '" removed from translator selector.';
+            } else {
+                cmsQueueKvConfigRevision($pdo, $user, 'site_languages', 'Delete Translator Language: ' . $code, ['languages' => $currLangs], ['languages' => $nextLangs]);
+                $msg = 'Language deletion "' . $code . '" submitted for Super Admin approval.';
+            }
         }
     } else {
         $tab = 'general';
         $logoUrl = $s['logo_url'] ?? '';
-    if (!empty($_FILES['logo_file']['name'])) {
-        $up = handleCmsUpload($pdo, $_FILES['logo_file'], __DIR__ . '/../uploads', 'photo');
-        if ($up['ok']) $logoUrl = $up['file_url'];
-        else $err = $up['error'];
-    }
-    $aboutImg = $s['about_image_url'] ?? 'assets/images/hero_campus.jpg';
-    if (!empty($_FILES['about_image_file']['name'])) {
-        $up = handleCmsUpload($pdo, $_FILES['about_image_file'], __DIR__ . '/../uploads', 'photo');
-        if ($up['ok']) $aboutImg = $up['file_url'];
-        else $err = $up['error'];
-    }
-
-    if ($err === '') {
-        $homeSections = [
-            'showTicker' => isset($_POST['sec_ticker']) ? 1 : 0,
-            'showSlider' => isset($_POST['sec_slider']) ? 1 : 0,
-            'showStatsAndRecognitions' => isset($_POST['sec_stats']) ? 1 : 0,
-            'showAboutAndDownloads' => isset($_POST['sec_about']) ? 1 : 0,
-            'showApprovedAndVision' => isset($_POST['sec_approved']) ? 1 : 0,
-            'showLeadershipDesk' => isset($_POST['sec_leadership']) ? 1 : 0,
-            'showExaminationSpotlight' => isset($_POST['sec_exam']) ? 1 : 0,
-            'showDepartments' => isset($_POST['sec_departments']) ? 1 : 0,
-            'showCategoriesDirectory' => isset($_POST['sec_categories']) ? 1 : 0,
-            'showEventsAndRecruiters' => isset($_POST['sec_events']) ? 1 : 0,
-            'examSpotlightTitle' => trim($_POST['exam_spotlight_title'] ?? 'Autonomous Examination Portal (CoE)'),
-            'departmentsTitle' => trim($_POST['departments_title'] ?? 'Academic Departments'),
-            'categoriesTitle' => trim($_POST['categories_title'] ?? 'Statutory Self-Disclosure & Autonomous Portals'),
-        ];
-        $statsRows = [];
-        $statLabels = $_POST['stat_label'] ?? [];
-        $statValues = $_POST['stat_value'] ?? [];
-        foreach ($statLabels as $idx => $lbl) {
-            $lbl = trim((string)$lbl);
-            $val = trim((string)($statValues[$idx] ?? ''));
-            if ($lbl !== '' && $val !== '') {
-                $statsRows[] = ['label' => $lbl, 'value' => $val];
-            }
+        if (!empty($_FILES['logo_file']['name'])) {
+            $up = handleCmsUpload($pdo, $_FILES['logo_file'], __DIR__ . '/../uploads', 'photo');
+            if ($up['ok']) $logoUrl = $up['file_url'];
+            else $err = $up['error'];
+        }
+        $aboutImg = $s['about_image_url'] ?? 'assets/images/hero_campus.jpg';
+        if (!empty($_FILES['about_image_file']['name'])) {
+            $up = handleCmsUpload($pdo, $_FILES['about_image_file'], __DIR__ . '/../uploads', 'photo');
+            if ($up['ok']) $aboutImg = $up['file_url'];
+            else $err = $up['error'];
         }
 
-        $approvedBodiesRows = [];
-        $abNames = $_POST['ab_name'] ?? [];
-        $abSubtitles = $_POST['ab_subtitle'] ?? [];
-        $abHrefs = $_POST['ab_href'] ?? [];
-        foreach ($abNames as $idx => $abName) {
-            $abName = trim((string)$abName);
-            $abSub = trim((string)($abSubtitles[$idx] ?? ''));
-            $abHref = trim((string)($abHrefs[$idx] ?? ''));
-            if ($abName !== '') {
-                $approvedBodiesRows[] = [
-                    'name' => $abName,
-                    'subtitle' => $abSub,
-                    'href' => $abHref !== '' ? $abHref : 'page.php?slug=about-overview',
+        if ($err === '') {
+            $homeSections = [
+                'showTicker'               => isset($_POST['sec_ticker']) ? 1 : 0,
+                'showSlider'               => isset($_POST['sec_slider']) ? 1 : 0,
+                'showStatsAndRecognitions' => isset($_POST['sec_stats']) ? 1 : 0,
+                'showAboutAndDownloads'    => isset($_POST['sec_about']) ? 1 : 0,
+                'showApprovedAndVision'    => isset($_POST['sec_approved']) ? 1 : 0,
+                'showLeadershipDesk'       => isset($_POST['sec_leadership']) ? 1 : 0,
+                'showExaminationSpotlight' => isset($_POST['sec_exam']) ? 1 : 0,
+                'showDepartments'          => isset($_POST['sec_departments']) ? 1 : 0,
+                'showCategoriesDirectory'  => isset($_POST['sec_categories']) ? 1 : 0,
+                'showEventsAndRecruiters'  => isset($_POST['sec_events']) ? 1 : 0,
+                'examSpotlightTitle'       => trim($_POST['exam_spotlight_title'] ?? 'Autonomous Examination Portal (CoE)'),
+                'departmentsTitle'         => trim($_POST['departments_title'] ?? 'Academic Departments'),
+                'categoriesTitle'          => trim($_POST['categories_title'] ?? 'Statutory Self-Disclosure & Autonomous Portals'),
+            ];
+            $statsRows = [];
+            $statLabels = $_POST['stat_label'] ?? [];
+            $statValues = $_POST['stat_value'] ?? [];
+            foreach ($statLabels as $idx => $lbl) {
+                $lbl = trim((string)$lbl);
+                $val = trim((string)($statValues[$idx] ?? ''));
+                if ($lbl !== '' && $val !== '') {
+                    $statsRows[] = ['label' => $lbl, 'value' => $val];
+                }
+            }
+
+            $approvedBodiesRows = [];
+            $abNames = $_POST['ab_name'] ?? [];
+            $abSubtitles = $_POST['ab_subtitle'] ?? [];
+            $abHrefs = $_POST['ab_href'] ?? [];
+            foreach ($abNames as $idx => $abName) {
+                $abName = trim((string)$abName);
+                $abSub = trim((string)($abSubtitles[$idx] ?? ''));
+                $abHref = trim((string)($abHrefs[$idx] ?? ''));
+                if ($abName !== '') {
+                    $approvedBodiesRows[] = [
+                        'name'     => $abName,
+                        'subtitle' => $abSub,
+                        'href'     => $abHref !== '' ? $abHref : 'page.php?slug=about-overview',
+                    ];
+                }
+            }
+
+            $prevShort = trim((string)($s['short_code'] ?? 'SVCOER'));
+            $prevName  = trim((string)($s['institution_name'] ?? ''));
+            $newShort  = trim((string)($_POST['short_code'] ?? ''));
+            $newName   = trim((string)($_POST['institution_name'] ?? ''));
+
+            $maxPhotoMb = max(0.25, min(25.0, (float)($_POST['max_photo_mb'] ?? ($s['max_photo_mb'] ?? 2.0))));
+            $maxDocMb   = max(0.5, min(50.0, (float)($_POST['max_doc_mb'] ?? ($s['max_doc_mb'] ?? 10.0))));
+            $autoCrop   = isset($_POST['auto_crop_enabled']) ? 1 : 0;
+            $uploadPolicyPayload = ['max_photo_mb' => $maxPhotoMb, 'max_doc_mb' => $maxDocMb, 'auto_crop_enabled' => $autoCrop];
+            $designPayload = [
+                'design_preset' => trim((string)($_POST['design_preset'] ?? 'heritage-navy')),
+                'font_heading'  => trim((string)($_POST['font_heading'] ?? "'Playfair Display', Georgia, serif")),
+                'font_body'     => trim((string)($_POST['font_body'] ?? "'Plus Jakarta Sans', system-ui, sans-serif")),
+                'card_radius'   => in_array($_POST['card_radius'] ?? 'rounded', ['sharp', 'rounded', 'soft'], true) ? $_POST['card_radius'] : 'rounded',
+                'header_style'  => ($_POST['header_style'] ?? 'classic') === 'compact' ? 'compact' : 'classic',
+                'custom_css'    => trim((string)($_POST['custom_css'] ?? '')),
+            ];
+
+            $proposedSiteSettings = [
+                'trust_name'            => trim((string)($_POST['trust_name'] ?? '')),
+                'institution_name'      => $newName,
+                'short_code'            => $newShort,
+                'logo_url'              => $logoUrl,
+                'affiliation'           => trim((string)($_POST['affiliation'] ?? '')),
+                'aicte_code'            => trim((string)($_POST['aicte_code'] ?? '')),
+                'dte_code'              => trim((string)($_POST['dte_code'] ?? '')),
+                'address'               => trim((string)($_POST['address'] ?? '')),
+                'phone'                 => trim((string)($_POST['phone'] ?? '')),
+                'email'                 => trim((string)($_POST['email'] ?? '')),
+                'emergency_helpline'    => trim((string)($_POST['emergency_helpline'] ?? '')),
+                'anti_ragging_helpline' => trim((string)($_POST['anti_ragging_helpline'] ?? '')),
+                'primary_color'         => trim((string)($_POST['primary_color'] ?? '')),
+                'secondary_color'       => trim((string)($_POST['secondary_color'] ?? '')),
+                'about_summary'         => trim((string)($_POST['about_summary'] ?? '')),
+                'about_image_url'       => $aboutImg,
+                'vision_text'           => trim((string)($_POST['vision_text'] ?? '')),
+                'mission_text'          => trim((string)($_POST['mission_text'] ?? '')),
+                'recruiters'            => trim((string)($_POST['recruiters'] ?? '')),
+                'home_sections_json'    => json_encode($homeSections, JSON_UNESCAPED_UNICODE),
+                'highlights_json'       => json_encode($statsRows, JSON_UNESCAPED_UNICODE),
+                'approved_bodies_json'  => json_encode($approvedBodiesRows, JSON_UNESCAPED_UNICODE),
+                'upload_policy'         => $uploadPolicyPayload,
+                'design_settings'       => $designPayload,
+            ];
+
+            if (!$isSuper) {
+                $curSnapshot = [
+                    'trust_name'            => (string)($s['trust_name'] ?? ''),
+                    'institution_name'      => $prevName,
+                    'short_code'            => $prevShort,
+                    'logo_url'              => (string)($s['logo_url'] ?? ''),
+                    'affiliation'           => (string)($s['affiliation'] ?? ''),
+                    'aicte_code'            => (string)($s['aicte_code'] ?? ''),
+                    'dte_code'              => (string)($s['dte_code'] ?? ''),
+                    'address'               => (string)($s['address'] ?? ''),
+                    'phone'                 => (string)($s['phone'] ?? ''),
+                    'email'                 => (string)($s['email'] ?? ''),
+                    'emergency_helpline'    => (string)($s['emergency_helpline'] ?? ''),
+                    'anti_ragging_helpline' => (string)($s['anti_ragging_helpline'] ?? ''),
+                    'primary_color'         => (string)($s['primary_color'] ?? ''),
+                    'secondary_color'       => (string)($s['secondary_color'] ?? ''),
+                    'about_summary'         => (string)($s['about_summary'] ?? ''),
+                    'about_image_url'       => (string)($s['about_image_url'] ?? ''),
+                    'vision_text'           => (string)($s['vision_text'] ?? ''),
+                    'mission_text'          => (string)($s['mission_text'] ?? ''),
+                    'recruiters'            => (string)($s['recruiters'] ?? ''),
+                    'home_sections_json'    => (string)($s['home_sections_json'] ?? ''),
+                    'highlights_json'       => (string)($s['highlights_json'] ?? ''),
+                    'approved_bodies_json'  => (string)($s['approved_bodies_json'] ?? ''),
                 ];
+                cmsQueueKvConfigRevision($pdo, $user, 'site_settings', 'Global Site Settings & Design Preset', $curSnapshot, $proposedSiteSettings);
+                $msg = 'Global site settings & design preset changes submitted for Super Admin approval. Live portal remains unchanged.';
+            } else {
+                $stmt = $pdo->prepare(
+                    'UPDATE site_settings SET trust_name = ?, institution_name = ?, short_code = ?, logo_url = ?, affiliation = ?, aicte_code = ?, dte_code = ?, address = ?, phone = ?, email = ?, emergency_helpline = ?, anti_ragging_helpline = ?, primary_color = ?, secondary_color = ?, about_summary = ?, about_image_url = ?, vision_text = ?, mission_text = ?, recruiters = ?, home_sections_json = ?, highlights_json = ?, approved_bodies_json = ? WHERE id = 1'
+                );
+                $stmt->execute([
+                    $proposedSiteSettings['trust_name'],
+                    $newName,
+                    $newShort,
+                    $logoUrl,
+                    $proposedSiteSettings['affiliation'],
+                    $proposedSiteSettings['aicte_code'],
+                    $proposedSiteSettings['dte_code'],
+                    $proposedSiteSettings['address'],
+                    $proposedSiteSettings['phone'],
+                    $proposedSiteSettings['email'],
+                    $proposedSiteSettings['emergency_helpline'],
+                    $proposedSiteSettings['anti_ragging_helpline'],
+                    $proposedSiteSettings['primary_color'],
+                    $proposedSiteSettings['secondary_color'],
+                    $proposedSiteSettings['about_summary'],
+                    $aboutImg,
+                    $proposedSiteSettings['vision_text'],
+                    $proposedSiteSettings['mission_text'],
+                    $proposedSiteSettings['recruiters'],
+                    $proposedSiteSettings['home_sections_json'],
+                    $proposedSiteSettings['highlights_json'],
+                    $proposedSiteSettings['approved_bodies_json'],
+                ]);
+                try {
+                    $pdo->exec('CREATE TABLE IF NOT EXISTS cms_kv_store (key_name VARCHAR(80) PRIMARY KEY, val_json MEDIUMTEXT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)');
+                    $pdo->prepare("REPLACE INTO cms_kv_store (key_name, val_json) VALUES ('upload_policy', ?)")
+                        ->execute([json_encode($uploadPolicyPayload)]);
+                    $pdo->prepare("REPLACE INTO cms_kv_store (key_name, val_json) VALUES ('design_settings', ?)")
+                        ->execute([json_encode($designPayload, JSON_UNESCAPED_UNICODE)]);
+
+                    if (($newShort !== '' && $newShort !== $prevShort) || ($newName !== '' && $newName !== $prevName)) {
+                        $targetShort = $newShort !== '' ? $newShort : $prevShort;
+                        $targetName  = $newName !== '' ? $newName : $prevName;
+                        if (function_exists('getEmailPushConfig') && function_exists('saveEmailPushConfig')) {
+                            $epCurr = getEmailPushConfig($pdo);
+                            $fn = trim((string)($epCurr['fromName'] ?? ''));
+                            if ($fn === '' || $fn === ($prevShort . ' Portal') || str_contains($fn, 'SVCOER') || ($prevShort !== '' && str_starts_with($fn, $prevShort))) {
+                                saveEmailPushConfig($pdo, ['fromName' => $targetShort . ' Portal'], true);
+                            }
+                        }
+                        if (function_exists('getSeoSettings') && function_exists('saveSeoSettings')) {
+                            $seoCurr = getSeoSettings($pdo);
+                            $replaceBrandStr = static function (string $val) use ($prevShort, $targetShort, $prevName, $targetName): string {
+                                $out = $val;
+                                if ($prevName !== '' && $targetName !== '') {
+                                    $out = str_replace($prevName, $targetName, $out);
+                                }
+                                if ($prevShort !== '' && $targetShort !== '') {
+                                    $out = (string)preg_replace('/\b' . preg_quote($prevShort, '/') . '\b/', $targetShort, $out);
+                                }
+                                return $out;
+                            };
+                            if (!empty($seoCurr['siteTitleSuffix'])) {
+                                $seoCurr['siteTitleSuffix'] = $replaceBrandStr((string)$seoCurr['siteTitleSuffix']);
+                            }
+                            if (!empty($seoCurr['defaultDescription'])) {
+                                $seoCurr['defaultDescription'] = $replaceBrandStr((string)$seoCurr['defaultDescription']);
+                            }
+                            if (!empty($seoCurr['routeOverrides']) && is_array($seoCurr['routeOverrides'])) {
+                                foreach ($seoCurr['routeOverrides'] as &$ov) {
+                                    if (!empty($ov['title'])) $ov['title'] = $replaceBrandStr((string)$ov['title']);
+                                    if (!empty($ov['description'])) $ov['description'] = $replaceBrandStr((string)$ov['description']);
+                                }
+                                unset($ov);
+                            }
+                            saveSeoSettings($pdo, $seoCurr);
+                        }
+                    }
+                } catch (Throwable $ignoredKv) {}
+
+                logAudit($pdo, $user, 'UPDATE_SETTINGS', 'Settings', $newName);
+                $msg = 'Site settings, design presets, SEO/email branding, upload limits & homepage layout saved.';
+                $s = getSiteSettings($pdo);
             }
         }
-
-        $prevShort = trim((string)($s['short_code'] ?? 'SVCOER'));
-        $prevName  = trim((string)($s['institution_name'] ?? ''));
-        $newShort  = trim((string)($_POST['short_code'] ?? ''));
-        $newName   = trim((string)($_POST['institution_name'] ?? ''));
-
-        $stmt = $pdo->prepare(
-            'UPDATE site_settings SET trust_name = ?, institution_name = ?, short_code = ?, logo_url = ?, affiliation = ?, aicte_code = ?, dte_code = ?, address = ?, phone = ?, email = ?, emergency_helpline = ?, anti_ragging_helpline = ?, primary_color = ?, secondary_color = ?, about_summary = ?, about_image_url = ?, vision_text = ?, mission_text = ?, recruiters = ?, home_sections_json = ?, highlights_json = ?, approved_bodies_json = ? WHERE id = 1'
-        );
-        $stmt->execute([
-            trim($_POST['trust_name']),
-            $newName,
-            $newShort,
-            $logoUrl,
-            trim($_POST['affiliation']),
-            trim($_POST['aicte_code']),
-            trim($_POST['dte_code']),
-            trim($_POST['address']),
-            trim($_POST['phone']),
-            trim($_POST['email']),
-            trim($_POST['emergency_helpline']),
-            trim($_POST['anti_ragging_helpline']),
-            trim($_POST['primary_color']),
-            trim($_POST['secondary_color']),
-            trim($_POST['about_summary']),
-            $aboutImg,
-            trim($_POST['vision_text']),
-            trim($_POST['mission_text']),
-            trim($_POST['recruiters']),
-            json_encode($homeSections, JSON_UNESCAPED_UNICODE),
-            json_encode($statsRows, JSON_UNESCAPED_UNICODE),
-            json_encode($approvedBodiesRows, JSON_UNESCAPED_UNICODE),
-        ]);
-        $maxPhotoMb = max(0.25, min(25.0, (float)($_POST['max_photo_mb'] ?? ($s['max_photo_mb'] ?? 2.0))));
-        $maxDocMb   = max(0.5, min(50.0, (float)($_POST['max_doc_mb'] ?? ($s['max_doc_mb'] ?? 10.0))));
-        $autoCrop   = isset($_POST['auto_crop_enabled']) ? 1 : 0;
-        $designPayload = [
-            'design_preset' => trim((string)($_POST['design_preset'] ?? 'heritage-navy')),
-            'font_heading'  => trim((string)($_POST['font_heading'] ?? "'Playfair Display', Georgia, serif")),
-            'font_body'     => trim((string)($_POST['font_body'] ?? "'Plus Jakarta Sans', system-ui, sans-serif")),
-            'card_radius'   => in_array($_POST['card_radius'] ?? 'rounded', ['sharp', 'rounded', 'soft'], true) ? $_POST['card_radius'] : 'rounded',
-            'header_style'  => ($_POST['header_style'] ?? 'classic') === 'compact' ? 'compact' : 'classic',
-            'custom_css'    => trim((string)($_POST['custom_css'] ?? '')),
-        ];
-        try {
-            $pdo->exec('CREATE TABLE IF NOT EXISTS cms_kv_store (key_name VARCHAR(80) PRIMARY KEY, val_json MEDIUMTEXT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)');
-            $pdo->prepare("REPLACE INTO cms_kv_store (key_name, val_json) VALUES ('upload_policy', ?)")
-                ->execute([json_encode(['max_photo_mb' => $maxPhotoMb, 'max_doc_mb' => $maxDocMb, 'auto_crop_enabled' => $autoCrop])]);
-            $pdo->prepare("REPLACE INTO cms_kv_store (key_name, val_json) VALUES ('design_settings', ?)")
-                ->execute([json_encode($designPayload, JSON_UNESCAPED_UNICODE)]);
-
-            if (($newShort !== '' && $newShort !== $prevShort) || ($newName !== '' && $newName !== $prevName)) {
-                $targetShort = $newShort !== '' ? $newShort : $prevShort;
-                $targetName  = $newName !== '' ? $newName : $prevName;
-                if (function_exists('getEmailPushConfig') && function_exists('saveEmailPushConfig')) {
-                    $epCurr = getEmailPushConfig($pdo);
-                    $fn = trim((string)($epCurr['fromName'] ?? ''));
-                    if ($fn === '' || $fn === ($prevShort . ' Portal') || str_contains($fn, 'SVCOER') || ($prevShort !== '' && str_starts_with($fn, $prevShort))) {
-                        saveEmailPushConfig($pdo, ['fromName' => $targetShort . ' Portal'], true);
-                    }
-                }
-                if (function_exists('getSeoSettings') && function_exists('saveSeoSettings')) {
-                    $seoCurr = getSeoSettings($pdo);
-                    $replaceBrandStr = static function (string $val) use ($prevShort, $targetShort, $prevName, $targetName): string {
-                        $out = $val;
-                        if ($prevName !== '' && $targetName !== '') {
-                            $out = str_replace($prevName, $targetName, $out);
-                        }
-                        if ($prevShort !== '' && $targetShort !== '') {
-                            $out = (string)preg_replace('/\b' . preg_quote($prevShort, '/') . '\b/', $targetShort, $out);
-                        }
-                        return $out;
-                    };
-                    if (!empty($seoCurr['siteTitleSuffix'])) {
-                        $seoCurr['siteTitleSuffix'] = $replaceBrandStr((string)$seoCurr['siteTitleSuffix']);
-                    }
-                    if (!empty($seoCurr['defaultDescription'])) {
-                        $seoCurr['defaultDescription'] = $replaceBrandStr((string)$seoCurr['defaultDescription']);
-                    }
-                    if (!empty($seoCurr['routeOverrides']) && is_array($seoCurr['routeOverrides'])) {
-                        foreach ($seoCurr['routeOverrides'] as &$ov) {
-                            if (!empty($ov['title'])) $ov['title'] = $replaceBrandStr((string)$ov['title']);
-                            if (!empty($ov['description'])) $ov['description'] = $replaceBrandStr((string)$ov['description']);
-                        }
-                        unset($ov);
-                    }
-                    saveSeoSettings($pdo, $seoCurr);
-                }
-            }
-        } catch (Throwable $ignoredKv) {}
-
-        logAudit($pdo, $user, 'UPDATE_SETTINGS', 'Settings', $newName);
-        $msg = 'Site settings, design presets, SEO/email branding, upload limits & homepage layout saved.';
-        $s = getSiteSettings($pdo);
-    }
     }
 }
 $hs = $s['home_sections'] ?? [];

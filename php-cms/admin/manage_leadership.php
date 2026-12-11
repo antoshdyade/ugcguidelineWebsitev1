@@ -62,10 +62,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'move' && !empty($_POST['id'])) {
+        $lid = (int)$_POST['id'];
         $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
-        if (swapSortOrder($pdo, 'leadership_profiles', (int)$_POST['id'], $dir, null, null, 'id ASC')) {
-            logAudit($pdo, $user, 'REORDER_LEADERSHIP', 'Leadership', 'Profile #' . (int)$_POST['id']);
-            $msg = 'Leadership display order updated.';
+        if ($isSuper) {
+            if (swapSortOrder($pdo, 'leadership_profiles', $lid, $dir, null, null, 'id ASC')) {
+                logAudit($pdo, $user, 'REORDER_LEADERSHIP', 'Leadership', 'Profile #' . $lid);
+                $msg = 'Leadership display order updated.';
+            }
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'leadership_profiles', $lid, $dir, 'Reorder Leadership Profile #' . $lid, null, null, 'id ASC');
+            $msg = 'Leadership display order change submitted for Super Admin approval.';
         }
     } elseif ($action === 'delete') {
         $lid = (int)$_POST['id'];

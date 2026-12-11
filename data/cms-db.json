@@ -4272,7 +4272,7 @@
       "assignedDepartmentId": null,
       "isActive": true,
       "passwordHash": "335e6ddf4ddc588b85ec23d250a58c44:a1263e80eb984bde57f804847c0500aa53f1d36ca07d151f067608e3878949b9917b20ba5b0bc8b143a8d992c737a5944c3aceb5dfa45a39b61f4e97481e3dce",
-      "lastLoginAt": "2026-12-04 18:31"
+      "lastLoginAt": "2026-12-11 09:39"
     },
     {
       "id": 2,
@@ -4282,7 +4282,7 @@
       "assignedDepartmentId": null,
       "isActive": true,
       "passwordHash": "1bc7722f7cc11384eb203daf922f79d9:11854b98482175508f35711a3b9a9c30e0d25eb800d5ee44753c0c397f1df27c1c3795758de923690bd5ab53e0877a3f5f1d2e52756c3ee1be61156ce14d5269",
-      "lastLoginAt": "2026-11-10 14:15"
+      "lastLoginAt": "2026-12-11 09:39"
     },
     {
       "id": 3,
@@ -4319,9 +4319,141 @@
       "isActive": true,
       "passwordHash": "38dc8e41ce3a56c1b17d478fda0ea626:28a8db8fe94979c7951277301faabb3012aa44e2773a8cab4f62feaa482ffb4f5a9b0faa7893aea7052e2329bc809412f0ea5bfe795bf511a55acdfde1a61cdc",
       "lastLoginAt": "2026-11-13 16:18"
+    },
+    {
+      "id": 6,
+      "fullName": "Full Delegated Editor",
+      "email": "full-editor@svcoer.edu.in",
+      "role": "content_editor",
+      "assignedDepartmentId": null,
+      "allowedCategories": [],
+      "allowedPageIds": [],
+      "allowedModules": [
+        "overview",
+        "pages",
+        "categories",
+        "sliders",
+        "documents",
+        "gallery",
+        "leadership",
+        "directory",
+        "tenders",
+        "press_coverage",
+        "placements",
+        "grievances",
+        "alumni",
+        "sports",
+        "facilities",
+        "conferences",
+        "settings",
+        "seo"
+      ],
+      "allowedDepartmentIds": [],
+      "isActive": true,
+      "passwordHash": "7cef2c6176792816caad6a5cb3ac571d:9c7b254fe6eebd60f0395928d484bcb3178e093d258ba4bf69d1b46a6860232f88b7f3dd979a1af3c7cdb30a14adcc5e6666a2cbddc21206aff8279e22fd7dea",
+      "lastLoginAt": "2026-12-11 09:39"
     }
   ],
   "auditLogs": [
+    {
+      "id": 164,
+      "actorEmail": "full-editor@svcoer.edu.in",
+      "actorRole": "content_editor",
+      "action": "QUEUE_UPDATE_SITE_SETTINGS",
+      "entityType": "Settings",
+      "entityTitle": "Site Settings (SVERI's College of Engineering, Pandharpur (Autonomous))",
+      "timestamp": "2026-12-11 09:39:53"
+    },
+    {
+      "id": 163,
+      "actorEmail": "full-editor@svcoer.edu.in",
+      "actorRole": "content_editor",
+      "action": "QUEUE_CREATE_DOCUMENT_CATEGORY",
+      "entityType": "DocumentCategory",
+      "entityTitle": "Queued Circulars Test (quick_links)",
+      "timestamp": "2026-12-11 09:39:53"
+    },
+    {
+      "id": 162,
+      "actorEmail": "full-editor@svcoer.edu.in",
+      "actorRole": "content_editor",
+      "action": "QUEUE_UPDATE_FACILITIES_CONFIG",
+      "entityType": "Facilities",
+      "entityTitle": "Campus Facilities Portal Configuration",
+      "timestamp": "2026-12-11 09:39:53"
+    },
+    {
+      "id": 161,
+      "actorEmail": "full-editor@svcoer.edu.in",
+      "actorRole": "content_editor",
+      "action": "QUEUE_UPDATE_SEO_CONFIG",
+      "entityType": "SEO",
+      "entityTitle": "SEO & Discovery Configuration",
+      "timestamp": "2026-12-11 09:39:52"
+    },
+    {
+      "id": 160,
+      "actorEmail": "pro@svcoer.edu.in",
+      "actorRole": "content_editor",
+      "action": "QUEUE_CREATE_CATEGORY",
+      "entityType": "Category",
+      "entityTitle": "Live Approval Test Menu",
+      "timestamp": "2026-12-11 09:39:52"
+    },
+    {
+      "id": 159,
+      "actorEmail": "full-editor@svcoer.edu.in",
+      "actorRole": "content_editor",
+      "action": "LOGIN",
+      "entityType": "Session",
+      "entityTitle": "full-editor@svcoer.edu.in",
+      "timestamp": "2026-12-11 09:39:52"
+    },
+    {
+      "id": 158,
+      "actorEmail": "admin@svcoer.edu.in",
+      "actorRole": "super_admin",
+      "action": "CREATE_USER",
+      "entityType": "User",
+      "entityTitle": "full-editor@svcoer.edu.in (content_editor)",
+      "timestamp": "2026-12-11 09:39:52"
+    },
+    {
+      "id": 157,
+      "actorEmail": "pro@svcoer.edu.in",
+      "actorRole": "content_editor",
+      "action": "LOGIN",
+      "entityType": "Session",
+      "entityTitle": "pro@svcoer.edu.in",
+      "timestamp": "2026-12-11 09:39:52"
+    },
+    {
+      "id": 156,
+      "actorEmail": "admin@svcoer.edu.in",
+      "actorRole": "super_admin",
+      "action": "LOGIN",
+      "entityType": "Session",
+      "entityTitle": "admin@svcoer.edu.in",
+      "timestamp": "2026-12-11 09:39:52"
+    },
+    {
+      "id": 155,
+      "actorEmail": "pro@svcoer.edu.in",
+      "actorRole": "content_editor",
+      "action": "LOGIN",
+      "entityType": "Session",
+      "entityTitle": "pro@svcoer.edu.in",
+      "timestamp": "2026-12-11 09:39:37"
+    },
+    {
+      "id": 154,
+      "actorEmail": "admin@svcoer.edu.in",
+      "actorRole": "super_admin",
+      "action": "LOGIN",
+      "entityType": "Session",
+      "entityTitle": "admin@svcoer.edu.in",
+      "timestamp": "2026-12-11 09:39:37"
+    },
     {
       "id": 153,
       "actorEmail": "admin@svcoer.edu.in",
@@ -7609,16 +7741,161 @@
     ]
   },
   "hitCounter": {
-    "totalHits": 12495,
+    "totalHits": 12496,
     "todayHits": 1,
-    "todayDate": "2026-12-04",
-    "uniqueVisitors": 4124,
+    "todayDate": "2026-12-11",
+    "uniqueVisitors": 4125,
     "uniqueTodayHashes": [
-      "596ac387c4cce684"
+      "7b6a8f843c1f2ded"
     ],
-    "lastHitAt": "2026-12-04 18:25:31"
+    "lastHitAt": "2026-12-11 09:39:04"
   },
   "visitorLogs": [
+    {
+      "id": 43,
+      "timestamp": "2026-12-11 09:39:53",
+      "ipAddress": "127.0.0.1",
+      "country": "India",
+      "countryCode": "IN",
+      "state": "Maharashtra",
+      "area": "Pandharpur (Campus LAN / Local Gateway)",
+      "method": "POST",
+      "path": "/api/admin/pages/101/reorder",
+      "statusCode": 404,
+      "deviceType": "Desktop",
+      "browser": "Other",
+      "os": "Other",
+      "referrer": "Direct",
+      "userAgent": "node",
+      "responseTimeMs": 1,
+      "severity": "warning",
+      "eventType": "api_error"
+    },
+    {
+      "id": 42,
+      "timestamp": "2026-12-11 09:39:52",
+      "ipAddress": "127.0.0.1",
+      "country": "India",
+      "countryCode": "IN",
+      "state": "Maharashtra",
+      "area": "Pandharpur (Campus LAN / Local Gateway)",
+      "method": "POST",
+      "path": "/api/auth/login",
+      "statusCode": 200,
+      "deviceType": "Desktop",
+      "browser": "Other",
+      "os": "Other",
+      "referrer": "Direct",
+      "userAgent": "node",
+      "responseTimeMs": 1,
+      "severity": "info",
+      "eventType": "admin_login",
+      "actorEmail": "full-editor@svcoer.edu.in"
+    },
+    {
+      "id": 41,
+      "timestamp": "2026-12-11 09:39:52",
+      "ipAddress": "127.0.0.1",
+      "country": "India",
+      "countryCode": "IN",
+      "state": "Maharashtra",
+      "area": "Pandharpur (Campus LAN / Local Gateway)",
+      "method": "POST",
+      "path": "/api/auth/login",
+      "statusCode": 200,
+      "deviceType": "Desktop",
+      "browser": "Other",
+      "os": "Other",
+      "referrer": "Direct",
+      "userAgent": "node",
+      "responseTimeMs": 1,
+      "severity": "info",
+      "eventType": "admin_login",
+      "actorEmail": "pro@svcoer.edu.in"
+    },
+    {
+      "id": 40,
+      "timestamp": "2026-12-11 09:39:52",
+      "ipAddress": "127.0.0.1",
+      "country": "India",
+      "countryCode": "IN",
+      "state": "Maharashtra",
+      "area": "Pandharpur (Campus LAN / Local Gateway)",
+      "method": "POST",
+      "path": "/api/auth/login",
+      "statusCode": 200,
+      "deviceType": "Desktop",
+      "browser": "Other",
+      "os": "Other",
+      "referrer": "Direct",
+      "userAgent": "node",
+      "responseTimeMs": 1,
+      "severity": "info",
+      "eventType": "admin_login",
+      "actorEmail": "admin@svcoer.edu.in"
+    },
+    {
+      "id": 39,
+      "timestamp": "2026-12-11 09:39:37",
+      "ipAddress": "127.0.0.1",
+      "country": "India",
+      "countryCode": "IN",
+      "state": "Maharashtra",
+      "area": "Pandharpur (Campus LAN / Local Gateway)",
+      "method": "POST",
+      "path": "/api/auth/login",
+      "statusCode": 200,
+      "deviceType": "Desktop",
+      "browser": "Other",
+      "os": "Other",
+      "referrer": "Direct",
+      "userAgent": "node",
+      "responseTimeMs": 1,
+      "severity": "info",
+      "eventType": "admin_login",
+      "actorEmail": "pro@svcoer.edu.in"
+    },
+    {
+      "id": 38,
+      "timestamp": "2026-12-11 09:39:37",
+      "ipAddress": "127.0.0.1",
+      "country": "India",
+      "countryCode": "IN",
+      "state": "Maharashtra",
+      "area": "Pandharpur (Campus LAN / Local Gateway)",
+      "method": "POST",
+      "path": "/api/auth/login",
+      "statusCode": 200,
+      "deviceType": "Desktop",
+      "browser": "Other",
+      "os": "Other",
+      "referrer": "Direct",
+      "userAgent": "node",
+      "responseTimeMs": 1,
+      "severity": "info",
+      "eventType": "admin_login",
+      "actorEmail": "admin@svcoer.edu.in"
+    },
+    {
+      "id": 37,
+      "timestamp": "2026-12-11 09:39:04",
+      "ipAddress": "14.139.114.196",
+      "country": "India",
+      "countryCode": "IN",
+      "state": "Maharashtra",
+      "area": "Solapur (University Road)",
+      "method": "GET",
+      "path": "/",
+      "statusCode": 200,
+      "deviceType": "Desktop",
+      "browser": "Chrome",
+      "os": "Windows",
+      "referrer": "https://ais-dev-runoclvhhxktdvd2p5eujm-753893284944.asia-east1.run.app/",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+      "responseTimeMs": 10,
+      "severity": "info",
+      "eventType": "page_view"
+    },
     {
       "id": 36,
       "timestamp": "2026-12-04 18:31:51",
@@ -9904,5 +10181,1922 @@
     },
     "webhookUrl": ""
   },
-  "pendingContentRevisions": []
+  "pendingContentRevisions": [
+    {
+      "entityTable": "singleton_config",
+      "entityId": 0,
+      "actionType": "update",
+      "entityTitle": "Site Settings (SVERI's College of Engineering, Pandharpur (Autonomous))",
+      "currentSnapshot": {
+        "trustName": "Shri Vitthal Education & Research Institute (SVERI)",
+        "institutionName": "SVERI's College of Engineering, Pandharpur (Autonomous)",
+        "shortCode": "SVERI",
+        "logoUrl": "",
+        "affiliation": "Affiliated to PAHSUS Solapur · Approved by AICTE · Autonomous Status (AY 2024–25) · NAAC A+ (3.46)",
+        "aicteCode": "1-49281724",
+        "dteCode": "06220",
+        "address": "Gopalpur-Ranjani Road, P.B. No. 54, Gopalpur, Pandharpur – 413304, Dist. Solapur, Maharashtra, India",
+        "phone": "+91-02186-216063",
+        "email": "principal@coe.sveri.ac.in",
+        "emergencyHelpline": "+91-9545553888",
+        "antiRaggingHelpline": "1800-180-5522",
+        "defaultPaletteId": "royal-navy",
+        "primaryColor": "#0F294A",
+        "secondaryColor": "#B45309",
+        "designPreset": "heritage-navy",
+        "fontHeading": "'Playfair Display', Georgia, serif",
+        "fontBody": "'Plus Jakarta Sans', system-ui, sans-serif",
+        "cardRadius": "rounded",
+        "headerStyle": "classic",
+        "customCss": "",
+        "aboutSummary": "Established in 1998 under Shri Vitthal Education & Research Institute (SVERI), SVERI's College of Engineering, Pandharpur (Autonomous from AY 2024–25) is NAAC A+ (CGPA 3.46) accredited, offers NBA-accredited UG programs alongside MBA, MCA & Ph.D. centres, and upholds complete UGC public self-disclosure transparency.",
+        "aboutImageUrl": "/src/assets/images/hero_campus_aerial_1794512596442.jpg",
+        "visionText": "To be nationally recognized among the best institutes in India for excellence in technical education.",
+        "missionItems": [
+          "To impart value-based technical education through innovation and excellence, empowering individuals to become leaders in their fields to create a positive impact.",
+          "To create an ambiance of academic excellence, research, and life skills by fostering a learning environment that empowers individuals to achieve their full potential.",
+          "To foster strong relationships amongst all stakeholders by inculcating a personal touch and mutual respect in all interactions."
+        ],
+        "highlightsStats": [
+          {
+            "label": "Placement Rate",
+            "value": "91.1%"
+          },
+          {
+            "label": "Recruiters",
+            "value": "250+"
+          },
+          {
+            "label": "NAAC Grade",
+            "value": "A+ (3.46)"
+          },
+          {
+            "label": "DTE Code",
+            "value": "06220"
+          },
+          {
+            "label": "Global Alumni",
+            "value": "11,500+"
+          }
+        ],
+        "approvedBodies": [
+          {
+            "name": "AICTE New Delhi",
+            "url": "/page/recognition-approval"
+          },
+          {
+            "name": "UGC Autonomous",
+            "url": "/page/recognition-approval"
+          },
+          {
+            "name": "NAAC A+ (3.46)",
+            "url": "/page/accreditation-ranking"
+          },
+          {
+            "name": "PAHSUS Solapur",
+            "url": "/page/affiliating-university"
+          },
+          {
+            "name": "DTE Code 06220",
+            "url": "/page/admission-process"
+          }
+        ],
+        "recruiters": [
+          "TCS (Digital & Ninja)",
+          "Infosys",
+          "Accenture",
+          "Deloitte",
+          "Wipro",
+          "Tech Mahindra",
+          "Hexaware",
+          "Bharat Forge",
+          "Mahindra & Mahindra",
+          "Atlas Copco"
+        ],
+        "accreditationHighlights": [
+          "Autonomous Status (AY 2024–25)",
+          "NAAC A+ Accredited (CGPA 3.46)",
+          "NBA Accredited Core Programs",
+          "NIRF Ranked · DTE Code 06220",
+          "AICTE Approved · 250+ Recruiters"
+        ],
+        "topBarLinks": [
+          {
+            "label": "Quick Links",
+            "url": "/quick-links"
+          },
+          {
+            "label": "Examination Cell",
+            "url": "/category/examination"
+          },
+          {
+            "label": "FRA Fee Structure",
+            "url": "/page/prospectus-fee-structure"
+          },
+          {
+            "label": "RTI Disclosure",
+            "url": "/page/rti-disclosure"
+          },
+          {
+            "label": "Mandatory Disclosures",
+            "url": "/page/about-overview"
+          },
+          {
+            "label": "Circulars & Notices",
+            "url": "/page/circulars-notices"
+          },
+          {
+            "label": "Placements",
+            "url": "/page/placement-cell"
+          }
+        ],
+        "footerColumns": [
+          {
+            "title": "UGC Mandatory Disclosure",
+            "links": [
+              {
+                "label": "About HEI & Statutes",
+                "url": "/page/about-overview"
+              },
+              {
+                "label": "Annual Reports & Audits",
+                "url": "/page/annual-accounts-audit"
+              },
+              {
+                "label": "Statutory Officers",
+                "url": "/page/statutory-officers"
+              },
+              {
+                "label": "IQAC Quality Cell",
+                "url": "/page/iqac"
+              }
+            ]
+          },
+          {
+            "title": "Autonomous Academics & Exam",
+            "links": [
+              {
+                "label": "Examination Cell & CoE",
+                "url": "/category/examination"
+              },
+              {
+                "label": "Exam Time Tables & Results",
+                "url": "/page/exam-timetable-hallticket"
+              },
+              {
+                "label": "Computer Science & Engg.",
+                "url": "/department/computer-science"
+              },
+              {
+                "label": "Mechanical & Core Depts",
+                "url": "/page/academic-programs"
+              }
+            ]
+          },
+          {
+            "title": "Student Support & Cells",
+            "links": [
+              {
+                "label": "Training & Placement Cell",
+                "url": "/page/placement-cell"
+              },
+              {
+                "label": "Student Grievance (SGRC)",
+                "url": "/page/sgrc"
+              },
+              {
+                "label": "Anti-Ragging & ICC",
+                "url": "/page/anti-ragging-cell"
+              },
+              {
+                "label": "Downloadable Repository",
+                "url": "/quick-links"
+              }
+            ]
+          }
+        ],
+        "socialLinks": {
+          "facebook": "https://facebook.com",
+          "linkedin": "https://linkedin.com",
+          "youtube": "https://youtube.com",
+          "twitter": "https://x.com"
+        },
+        "socialMediaLinks": [
+          {
+            "id": 1,
+            "platform": "facebook",
+            "label": "Facebook",
+            "url": "https://facebook.com",
+            "handle": "@svcoer",
+            "isActive": true,
+            "sortOrder": 1
+          },
+          {
+            "id": 2,
+            "platform": "linkedin",
+            "label": "LinkedIn",
+            "url": "https://linkedin.com",
+            "handle": "svcoer-pandharpur",
+            "isActive": true,
+            "sortOrder": 2
+          },
+          {
+            "id": 3,
+            "platform": "instagram",
+            "label": "Instagram",
+            "url": "https://instagram.com",
+            "handle": "@svcoer_official",
+            "isActive": true,
+            "sortOrder": 3
+          },
+          {
+            "id": 4,
+            "platform": "youtube",
+            "label": "YouTube",
+            "url": "https://youtube.com",
+            "handle": "@svcoer_edu",
+            "isActive": true,
+            "sortOrder": 4
+          },
+          {
+            "id": 5,
+            "platform": "twitter",
+            "label": "X (Twitter)",
+            "url": "https://x.com",
+            "handle": "@svcoer_edu",
+            "isActive": true,
+            "sortOrder": 5
+          }
+        ],
+        "socialSharing": {
+          "enabled": true,
+          "showIconsInHeader": true,
+          "showIconsInFooter": true,
+          "showOnPages": true,
+          "showOnResearch": true,
+          "showOnConferences": true,
+          "showOnPortals": true,
+          "shareHeading": "Share this update",
+          "defaultHashtags": "SVCOER,SVERI,Engineering,NEP2020,Pandharpur",
+          "twitterHandle": "svcoer_edu",
+          "platforms": {
+            "whatsapp": true,
+            "linkedin": true,
+            "twitter": true,
+            "facebook": true,
+            "telegram": true,
+            "email": true,
+            "copyLink": true,
+            "nativeShare": true
+          }
+        },
+        "headerConfig": {
+          "showTopUtilityBar": true,
+          "utilityTagline": "Autonomous Engineering Campus",
+          "showRegulatoryCodes": true,
+          "showAdminButton": true,
+          "showInstituteCodeBadge": true,
+          "showSearchBar": true,
+          "showStatutoryBar": true,
+          "statutoryBarLabel": "Statutory & Quick Access:"
+        },
+        "footerConfig": {
+          "showContactBlock": true,
+          "copyrightText": "",
+          "complianceNote": "Compliant with UGC Guidelines on Public Self-Disclosure (NEP 2020).",
+          "showBottomLinks": true,
+          "bottomBarLinks": [
+            {
+              "label": "Campus Facilities",
+              "url": "/facilities"
+            },
+            {
+              "label": "Tenders & Notices",
+              "url": "/tenders"
+            },
+            {
+              "label": "Sports & Gymkhana",
+              "url": "/sports"
+            },
+            {
+              "label": "Conferences & Events",
+              "url": "/conferences"
+            },
+            {
+              "label": "Training & Placements",
+              "url": "/placements"
+            },
+            {
+              "label": "Alumni Network",
+              "url": "/alumni"
+            },
+            {
+              "label": "RTI Cell",
+              "url": "/page/rti-disclosure"
+            },
+            {
+              "label": "Grievance Redressal",
+              "url": "/grievance"
+            },
+            {
+              "label": "Developers & Contributors",
+              "url": "/credits"
+            },
+            {
+              "label": "Staff CMS Login",
+              "url": "/admin"
+            }
+          ],
+          "showCreatorCreditBar": true,
+          "creatorCreditLabel": "Designed & Developed by",
+          "creatorCreditName": "Campus Web & Software Engineering Team",
+          "creatorCreditUrl": "/credits"
+        },
+        "creditsPage": {
+          "eyebrow": "Portal Architecture & Attribution",
+          "pageTitle": "Platform Creators, Developers & Contributors",
+          "pageSubtitle": "Meet the system architects, full-stack engineers, institutional coordinators, and content contributors who designed, built, and maintain the official web portal.",
+          "projectVersion": "2026 Enterprise Release",
+          "releaseYear": "2026",
+          "organizationCredit": "Institutional Web & Digital Systems Cell",
+          "licenseNote": "Built for UGC Public Self-Disclosure, Autonomous Governance & Security Compliance.",
+          "acknowledgementsHtml": "<p>This institutional digital portal was engineered to deliver transparent UGC NEP 2020 self-disclosure, departmental microsites, examination updates, research &amp; placement portals, and hardened RBAC administration. Every contributor, developer, faculty coordinator, and department administrator listed here plays an ongoing role in keeping public academic information accurate, accessible, and secure.</p>",
+          "isShareable": true,
+          "showContributorsSection": true,
+          "showTechStackSection": true,
+          "contributors": [
+            {
+              "id": 1,
+              "name": "Institutional Web & ERP Engineering Team",
+              "role": "Platform Creator & Systems Architect",
+              "category": "Creator",
+              "affiliation": "Centre for Digital Governance & Campus IT",
+              "email": "webmaster@coe.sveri.ac.in",
+              "websiteUrl": "",
+              "githubUrl": "",
+              "linkedinUrl": "",
+              "photoUrl": "",
+              "bio": "Conceptualized the modular UGC-compliant architecture, RBAC governance workflow, Super Admin content moderation queue, and full-stack backup/security stack.",
+              "contributions": "System Architecture · Security Shield · Dual-Stack React & PHP/MySQL Engine",
+              "isActive": true,
+              "sortOrder": 1
+            },
+            {
+              "id": 2,
+              "name": "Departmental CMS & IQAC Content Cell",
+              "role": "Editorial Coordinators & Disclosure Leads",
+              "category": "Core Contributor",
+              "affiliation": "Internal Quality Assurance Cell (IQAC) & HOD Desk",
+              "email": "iqac@coe.sveri.ac.in",
+              "websiteUrl": "",
+              "githubUrl": "",
+              "linkedinUrl": "",
+              "photoUrl": "",
+              "bio": "Curates statutory documentation, NAAC/NBA/NIRF disclosures, academic syllabi, and verified departmental micro-pages.",
+              "contributions": "Academic Governance · Statutory Disclosures · Accessibility Audits",
+              "isActive": true,
+              "sortOrder": 2
+            },
+            {
+              "id": 3,
+              "name": "Accessibility, SEO & Visual Experience Guild",
+              "role": "UI/UX & WCAG Compliance Contributors",
+              "category": "UI/UX Designer",
+              "affiliation": "Digital Media & Student Portal Group",
+              "email": "",
+              "websiteUrl": "",
+              "githubUrl": "",
+              "linkedinUrl": "",
+              "photoUrl": "",
+              "bio": "Designed bilingual support, dyslexia-friendly reading controls, screen-reader landmarks, OpenGraph cards, and responsive mobile-first layouts.",
+              "contributions": "Design System · WCAG AA Contrast · Multi-Language & TTS Controls",
+              "isActive": true,
+              "sortOrder": 3
+            }
+          ],
+          "techStack": [
+            {
+              "name": "Apache 2.4 + PHP 8.x PDO",
+              "category": "Deployment Runtime",
+              "description": "Webmin/Virtualmin-ready server runtime with prepared SQL statements, single-use SVG CAPTCHA, and clean .htaccess routing."
+            },
+            {
+              "name": "MySQL 8.0 / MariaDB",
+              "category": "Relational Storage",
+              "description": "ACID-compliant storage for UGC pages, departments, conferences, alumni, logs, and the Super Admin approval revision queue."
+            },
+            {
+              "name": "React + TypeScript + Vite",
+              "category": "Interactive Preview",
+              "description": "Real-time modular workspace and instant preview parity paired with Tailwind typography and accessible controls."
+            },
+            {
+              "name": "Security Shield & Audit Trail",
+              "category": "AppSec & Monitoring",
+              "description": "WAF threat inspection, CSRF tokens, IP blocklisting, rate limiting, GeoIP analytics, and Super Admin revision diffs."
+            }
+          ]
+        },
+        "mapEmbedQuery": "Pandharpur,Maharashtra,India",
+        "maxPhotoUploadMb": 2,
+        "maxDocumentUploadMb": 10,
+        "autoCropImages": true,
+        "homeSections": {
+          "showTicker": true,
+          "showSlider": true,
+          "showStatsAndRecognitions": true,
+          "showAboutAndDownloads": true,
+          "showApprovedAndVision": true,
+          "showLeadershipDesk": true,
+          "showExaminationSpotlight": true,
+          "showDepartments": true,
+          "showCategoriesDirectory": true,
+          "showEventsAndRecruiters": true,
+          "aboutHeading": "ABOUT US",
+          "downloadsHeading": "DOWNLOADS",
+          "leadershipHeading": "OUR DESK & LEADERSHIP",
+          "examinationHeading": "AUTONOMOUS EXAMINATION PORTAL",
+          "departmentsHeading": "Academic Departments",
+          "categoriesHeading": "Statutory Self-Disclosure & Autonomous Portals"
+        },
+        "customHomeComponents": [],
+        "researchSliderSlides": [
+          {
+            "id": 1,
+            "title": "ICAEST-2026: 3rd International Conference on Engineering & Smart Technology",
+            "caption": "Hybrid Flagship Conference · 18–19 Dec 2026 · Call for Papers Open",
+            "imageUrl": "/src/assets/images/hero_campus_aerial_1794512596442.jpg",
+            "ctaLabel": "Explore ICAEST-2026",
+            "ctaLink": "/conference/icaest-2026"
+          },
+          {
+            "id": 2,
+            "title": "NCEI-2026: National Conference on NEP 2020 & Sustainable Innovations",
+            "caption": "Indigenous Engineering Solutions, IDEA Lab Prototypes & ISBN Proceedings",
+            "imageUrl": "/src/assets/images/campus_convocation_1794512597749.jpg",
+            "ctaLabel": "Explore NCEI-2026",
+            "ctaLink": "/conference/ncei-2026"
+          },
+          {
+            "id": 3,
+            "title": "Hands-On Research Workshops, FDPs & Patent Clinics",
+            "caption": "Department-hosted technical workshops in Edge AI, EV Powertrains & VLSI Design",
+            "imageUrl": "/src/assets/images/hero_robotics_lab_1794512596365.jpg",
+            "ctaLabel": "View Research Workshops",
+            "ctaLink": "/conference/ai-edge-workshop-2026"
+          }
+        ],
+        "portalMenuItems": [
+          {
+            "id": 1,
+            "label": "Conferences",
+            "url": "/conferences",
+            "menuLocation": "main",
+            "sortOrder": 1
+          },
+          {
+            "id": 2,
+            "label": "Placements",
+            "url": "/placements",
+            "menuLocation": "main",
+            "sortOrder": 2
+          },
+          {
+            "id": 3,
+            "label": "Grievance & Anti-Ragging",
+            "url": "/grievance",
+            "menuLocation": "main",
+            "sortOrder": 3
+          },
+          {
+            "id": 4,
+            "label": "Alumni",
+            "url": "/alumni",
+            "menuLocation": "main",
+            "sortOrder": 4
+          },
+          {
+            "id": 5,
+            "label": "Gallery",
+            "url": "/gallery",
+            "menuLocation": "more",
+            "sortOrder": 5
+          },
+          {
+            "id": 6,
+            "label": "Contact Us",
+            "url": "/contact",
+            "menuLocation": "more",
+            "sortOrder": 6
+          },
+          {
+            "id": 7,
+            "label": "Quick Links & Disclosures",
+            "url": "/quick-links",
+            "menuLocation": "more",
+            "sortOrder": 7
+          },
+          {
+            "id": 8,
+            "label": "Facilities",
+            "url": "/facilities",
+            "menuLocation": "main",
+            "sortOrder": 2
+          },
+          {
+            "id": 10,
+            "label": "Tenders & Notices",
+            "url": "/tenders",
+            "menuLocation": "more",
+            "sortOrder": 6
+          },
+          {
+            "id": 9,
+            "label": "Complaint & Feedback",
+            "url": "/feedback",
+            "menuLocation": "more",
+            "sortOrder": 10
+          },
+          {
+            "id": 11,
+            "label": "Newspaper Cutouts & Media",
+            "url": "/press-coverage",
+            "menuLocation": "more",
+            "sortOrder": 7
+          }
+        ],
+        "grievancePortal": {
+          "heroTitle": "Online Student Grievance Redressal (SGRC) & Anti-Ragging Helpdesk",
+          "heroSubtitle": "AICTE & UGC Statutory 2023 Compliant Mechanism — Lodge confidential academic, examination, scholarship, hostel, ICC, or anti-ragging complaints and track committee action online.",
+          "ombudspersonName": "Hon. Dr. S. R. Chougule (Retd. Vice-Chancellor)",
+          "ombudspersonDesignation": "Appointed Institutional Ombudsperson (UGC SGRC Regulations 2023)",
+          "ombudspersonEmail": "ombudsperson@coe.sveri.ac.in",
+          "ombudspersonPhone": "+91-02186-216063",
+          "ombudspersonPhotoUrl": "/src/assets/images/leadership_principal_1794512597061.jpg",
+          "antiRaggingSquadPhone": "+91-94220-88100 (24x7 Squad)",
+          "iccCoordinatorName": "Dr. M. S. Kulkarni",
+          "iccCoordinatorEmail": "icc@coe.sveri.ac.in",
+          "ugcAffidavitUrl": "https://www.antiragging.in/",
+          "slaAcknowledgementHours": "24 Hours",
+          "slaResolutionDays": "15 Working Days",
+          "charterHtml": "<h3>Statutory Escalation &amp; Redressal SLA</h3><table class=\"cms-table cms-table-navy\"><thead><tr><th>Stage</th><th>Authority / Committee</th><th>Turnaround Timeline</th><th>Action Protocol</th></tr></thead><tbody><tr><td>Level 1</td><td>Departmental / Hostel Nodal Officer</td><td>Within 48 Hours</td><td>Ticket acknowledgement &amp; preliminary inquiry</td></tr><tr><td>Level 2</td><td>Institutional Student Grievance Redressal Committee (SGRC)</td><td>Within 15 Working Days</td><td>Formal hearing, documentary review &amp; written order</td></tr><tr><td>Level 3</td><td>Institutional Ombudsperson</td><td>Appeal within 15 Days</td><td>Independent appellate adjudication (UGC Guidelines)</td></tr><tr><td>Emergency</td><td>Anti-Ragging Squad / ICC Cell</td><td>Immediate (Zero Tolerance)</td><td>24x7 campus intervention, interim protection &amp; FIR protocol if warranted</td></tr></tbody></table>",
+          "committeeMembers": [
+            {
+              "id": 1,
+              "name": "Dr. Prashant M. Pawar",
+              "roleTitle": "Chairperson, SGRC",
+              "designation": "Principal & Professor",
+              "committeeName": "Student Grievance Redressal Committee",
+              "email": "principal@coe.sveri.ac.in",
+              "phone": "+91-02186-216063",
+              "photoUrl": "/src/assets/images/leadership_principal_1794512597061.jpg",
+              "sortOrder": 1
+            },
+            {
+              "id": 2,
+              "name": "Prof. S. S. Deshmukh",
+              "roleTitle": "Convener, Anti-Ragging Squad",
+              "designation": "Dean Student Affairs",
+              "committeeName": "24x7 Anti-Ragging Flying Squad",
+              "email": "antiragging@coe.sveri.ac.in",
+              "phone": "+91-94220-88100",
+              "photoUrl": "/src/assets/images/leadership_principal_1794512597061.jpg",
+              "sortOrder": 2
+            },
+            {
+              "id": 3,
+              "name": "Dr. M. S. Kulkarni",
+              "roleTitle": "Presiding Officer, ICC",
+              "designation": "Professor, Electronics & Telecom",
+              "committeeName": "Internal Complaint Committee (Women Safety)",
+              "email": "icc@coe.sveri.ac.in",
+              "phone": "+91-02186-216065",
+              "photoUrl": "/src/assets/images/leadership_principal_1794512597061.jpg",
+              "sortOrder": 3
+            }
+          ]
+        },
+        "intakePrograms": [
+          {
+            "id": 1,
+            "code": "622024510",
+            "programName": "B.Tech in Computer Science & Engineering",
+            "level": "UG (4 Years)",
+            "sanctionedIntake": 180,
+            "accreditationStatus": "NBA Accredited · Autonomous",
+            "annualFee": "₹1,14,500",
+            "sortOrder": 1
+          },
+          {
+            "id": 2,
+            "code": "622037210",
+            "programName": "B.Tech in Electronics & Telecommunication Engg.",
+            "level": "UG (4 Years)",
+            "sanctionedIntake": 120,
+            "accreditationStatus": "NBA Accredited · Autonomous",
+            "annualFee": "₹1,14,500",
+            "sortOrder": 2
+          },
+          {
+            "id": 3,
+            "code": "622061210",
+            "programName": "B.Tech in Mechanical Engineering",
+            "level": "UG (4 Years)",
+            "sanctionedIntake": 120,
+            "accreditationStatus": "NBA Accredited · Autonomous",
+            "annualFee": "₹1,14,500",
+            "sortOrder": 3
+          },
+          {
+            "id": 4,
+            "code": "622019110",
+            "programName": "B.Tech in Civil Engineering",
+            "level": "UG (4 Years)",
+            "sanctionedIntake": 60,
+            "accreditationStatus": "NAAC A+ · Autonomous",
+            "annualFee": "₹1,14,500",
+            "sortOrder": 4
+          },
+          {
+            "id": 5,
+            "code": "622029310",
+            "programName": "B.Tech in Electrical Engineering",
+            "level": "UG (4 Years)",
+            "sanctionedIntake": 60,
+            "accreditationStatus": "NAAC A+ · Autonomous",
+            "annualFee": "₹1,14,500",
+            "sortOrder": 5
+          },
+          {
+            "id": 6,
+            "code": "622010110",
+            "programName": "Master of Business Administration (MBA) & M.Tech",
+            "level": "PG (2 Years)",
+            "sanctionedIntake": 96,
+            "accreditationStatus": "AICTE & PAHSUS Approved",
+            "annualFee": "₹88,000",
+            "sortOrder": 6
+          }
+        ],
+        "languages": [
+          {
+            "code": "en",
+            "label": "English",
+            "englishName": "English",
+            "speechLang": "en-IN",
+            "isActive": true,
+            "sortOrder": 1
+          },
+          {
+            "code": "hi",
+            "label": "हिन्दी",
+            "englishName": "Hindi",
+            "speechLang": "hi-IN",
+            "isActive": true,
+            "sortOrder": 2
+          },
+          {
+            "code": "mr",
+            "label": "मराठी",
+            "englishName": "Marathi",
+            "speechLang": "mr-IN",
+            "isActive": true,
+            "sortOrder": 3
+          },
+          {
+            "code": "kn",
+            "label": "ಕನ್ನಡ",
+            "englishName": "Kannada",
+            "speechLang": "kn-IN",
+            "isActive": true,
+            "sortOrder": 4
+          },
+          {
+            "code": "ta",
+            "label": "தமிழ்",
+            "englishName": "Tamil",
+            "speechLang": "ta-IN",
+            "isActive": true,
+            "sortOrder": 5
+          }
+        ],
+        "documentCategories": [
+          {
+            "id": 1,
+            "name": "Fee Structure",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 1
+          },
+          {
+            "id": 2,
+            "name": "Academic Calendar",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 2
+          },
+          {
+            "id": 3,
+            "name": "Syllabus",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 3
+          },
+          {
+            "id": 4,
+            "name": "UGC & AICTE Approvals",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 4
+          },
+          {
+            "id": 5,
+            "name": "NAAC / NBA / NIRF",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 5
+          },
+          {
+            "id": 6,
+            "name": "Annual Reports & Audits",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 6
+          },
+          {
+            "id": 7,
+            "name": "Circulars & Forms",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 7
+          },
+          {
+            "id": 8,
+            "name": "Conference Proceedings",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 8
+          },
+          {
+            "id": 9,
+            "name": "Placement Brochures",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 9
+          },
+          {
+            "id": 10,
+            "name": "Admissions & Prospectus",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 10
+          },
+          {
+            "id": 11,
+            "name": "NAAC / AQAR / IQAC",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 11
+          },
+          {
+            "id": 12,
+            "name": "B.Tech Autonomous Question Papers",
+            "section": "question_papers",
+            "isActive": true,
+            "sortOrder": 12
+          },
+          {
+            "id": 13,
+            "name": "M.Tech Question Papers",
+            "section": "question_papers",
+            "isActive": true,
+            "sortOrder": 13
+          },
+          {
+            "id": 14,
+            "name": "MBA & MCA Question Papers",
+            "section": "question_papers",
+            "isActive": true,
+            "sortOrder": 14
+          },
+          {
+            "id": 15,
+            "name": "Supplementary / Backlog Question Papers",
+            "section": "question_papers",
+            "isActive": true,
+            "sortOrder": 15
+          },
+          {
+            "id": 16,
+            "name": "Model & Sample Question Banks",
+            "section": "question_papers",
+            "isActive": true,
+            "sortOrder": 16
+          },
+          {
+            "id": 17,
+            "name": "B.Tech End-Semester Results",
+            "section": "results",
+            "isActive": true,
+            "sortOrder": 17
+          },
+          {
+            "id": 18,
+            "name": "M.Tech Examination Results",
+            "section": "results",
+            "isActive": true,
+            "sortOrder": 18
+          },
+          {
+            "id": 19,
+            "name": "MBA & MCA Results",
+            "section": "results",
+            "isActive": true,
+            "sortOrder": 19
+          },
+          {
+            "id": 20,
+            "name": "Supplementary & Revaluation Results",
+            "section": "results",
+            "isActive": true,
+            "sortOrder": 20
+          },
+          {
+            "id": 21,
+            "name": "Grade Cards, Toppers & Merit Lists",
+            "section": "results",
+            "isActive": true,
+            "sortOrder": 21
+          }
+        ],
+        "schemaVersion": 16
+      },
+      "proposedPayload": {
+        "trustName": "Shri Vitthal Education & Research Institute (SVERI)",
+        "institutionName": "SVERI's College of Engineering, Pandharpur (Autonomous)",
+        "shortCode": "SVERI",
+        "logoUrl": "",
+        "affiliation": "Affiliated to PAHSUS Solapur · Approved by AICTE · Autonomous Status (AY 2024–25) · NAAC A+ (3.46)",
+        "aicteCode": "1-49281724",
+        "dteCode": "06220",
+        "address": "Gopalpur-Ranjani Road, P.B. No. 54, Gopalpur, Pandharpur – 413304, Dist. Solapur, Maharashtra, India",
+        "phone": "+91-02186-216063",
+        "email": "principal@coe.sveri.ac.in",
+        "emergencyHelpline": "+91-9545553888",
+        "antiRaggingHelpline": "1800-180-5522",
+        "defaultPaletteId": "royal-navy",
+        "primaryColor": "#0F294A",
+        "secondaryColor": "#B45309",
+        "designPreset": "heritage-navy",
+        "fontHeading": "'Playfair Display', Georgia, serif",
+        "fontBody": "'Plus Jakarta Sans', system-ui, sans-serif",
+        "cardRadius": "rounded",
+        "headerStyle": "classic",
+        "customCss": "",
+        "aboutSummary": "QUEUED_ABOUT_SUMMARY_PENDING_ADMIN",
+        "aboutImageUrl": "/src/assets/images/hero_campus_aerial_1794512596442.jpg",
+        "visionText": "To be nationally recognized among the best institutes in India for excellence in technical education.",
+        "missionItems": [
+          "To impart value-based technical education through innovation and excellence, empowering individuals to become leaders in their fields to create a positive impact.",
+          "To create an ambiance of academic excellence, research, and life skills by fostering a learning environment that empowers individuals to achieve their full potential.",
+          "To foster strong relationships amongst all stakeholders by inculcating a personal touch and mutual respect in all interactions."
+        ],
+        "highlightsStats": [
+          {
+            "label": "Placement Rate",
+            "value": "91.1%"
+          },
+          {
+            "label": "Recruiters",
+            "value": "250+"
+          },
+          {
+            "label": "NAAC Grade",
+            "value": "A+ (3.46)"
+          },
+          {
+            "label": "DTE Code",
+            "value": "06220"
+          },
+          {
+            "label": "Global Alumni",
+            "value": "11,500+"
+          }
+        ],
+        "approvedBodies": [
+          {
+            "name": "AICTE New Delhi",
+            "url": "/page/recognition-approval"
+          },
+          {
+            "name": "UGC Autonomous",
+            "url": "/page/recognition-approval"
+          },
+          {
+            "name": "NAAC A+ (3.46)",
+            "url": "/page/accreditation-ranking"
+          },
+          {
+            "name": "PAHSUS Solapur",
+            "url": "/page/affiliating-university"
+          },
+          {
+            "name": "DTE Code 06220",
+            "url": "/page/admission-process"
+          }
+        ],
+        "recruiters": [
+          "TCS (Digital & Ninja)",
+          "Infosys",
+          "Accenture",
+          "Deloitte",
+          "Wipro",
+          "Tech Mahindra",
+          "Hexaware",
+          "Bharat Forge",
+          "Mahindra & Mahindra",
+          "Atlas Copco"
+        ],
+        "accreditationHighlights": [
+          "Autonomous Status (AY 2024–25)",
+          "NAAC A+ Accredited (CGPA 3.46)",
+          "NBA Accredited Core Programs",
+          "NIRF Ranked · DTE Code 06220",
+          "AICTE Approved · 250+ Recruiters"
+        ],
+        "topBarLinks": [
+          {
+            "label": "Quick Links",
+            "url": "/quick-links"
+          },
+          {
+            "label": "Examination Cell",
+            "url": "/category/examination"
+          },
+          {
+            "label": "FRA Fee Structure",
+            "url": "/page/prospectus-fee-structure"
+          },
+          {
+            "label": "RTI Disclosure",
+            "url": "/page/rti-disclosure"
+          },
+          {
+            "label": "Mandatory Disclosures",
+            "url": "/page/about-overview"
+          },
+          {
+            "label": "Circulars & Notices",
+            "url": "/page/circulars-notices"
+          },
+          {
+            "label": "Placements",
+            "url": "/page/placement-cell"
+          }
+        ],
+        "footerColumns": [
+          {
+            "title": "UGC Mandatory Disclosure",
+            "links": [
+              {
+                "label": "About HEI & Statutes",
+                "url": "/page/about-overview"
+              },
+              {
+                "label": "Annual Reports & Audits",
+                "url": "/page/annual-accounts-audit"
+              },
+              {
+                "label": "Statutory Officers",
+                "url": "/page/statutory-officers"
+              },
+              {
+                "label": "IQAC Quality Cell",
+                "url": "/page/iqac"
+              }
+            ]
+          },
+          {
+            "title": "Autonomous Academics & Exam",
+            "links": [
+              {
+                "label": "Examination Cell & CoE",
+                "url": "/category/examination"
+              },
+              {
+                "label": "Exam Time Tables & Results",
+                "url": "/page/exam-timetable-hallticket"
+              },
+              {
+                "label": "Computer Science & Engg.",
+                "url": "/department/computer-science"
+              },
+              {
+                "label": "Mechanical & Core Depts",
+                "url": "/page/academic-programs"
+              }
+            ]
+          },
+          {
+            "title": "Student Support & Cells",
+            "links": [
+              {
+                "label": "Training & Placement Cell",
+                "url": "/page/placement-cell"
+              },
+              {
+                "label": "Student Grievance (SGRC)",
+                "url": "/page/sgrc"
+              },
+              {
+                "label": "Anti-Ragging & ICC",
+                "url": "/page/anti-ragging-cell"
+              },
+              {
+                "label": "Downloadable Repository",
+                "url": "/quick-links"
+              }
+            ]
+          }
+        ],
+        "socialLinks": {
+          "facebook": "https://facebook.com",
+          "linkedin": "https://linkedin.com",
+          "youtube": "https://youtube.com",
+          "twitter": "https://x.com"
+        },
+        "socialMediaLinks": [
+          {
+            "id": 1,
+            "platform": "facebook",
+            "label": "Facebook",
+            "url": "https://facebook.com",
+            "handle": "@svcoer",
+            "isActive": true,
+            "sortOrder": 1
+          },
+          {
+            "id": 2,
+            "platform": "linkedin",
+            "label": "LinkedIn",
+            "url": "https://linkedin.com",
+            "handle": "svcoer-pandharpur",
+            "isActive": true,
+            "sortOrder": 2
+          },
+          {
+            "id": 3,
+            "platform": "instagram",
+            "label": "Instagram",
+            "url": "https://instagram.com",
+            "handle": "@svcoer_official",
+            "isActive": true,
+            "sortOrder": 3
+          },
+          {
+            "id": 4,
+            "platform": "youtube",
+            "label": "YouTube",
+            "url": "https://youtube.com",
+            "handle": "@svcoer_edu",
+            "isActive": true,
+            "sortOrder": 4
+          },
+          {
+            "id": 5,
+            "platform": "twitter",
+            "label": "X (Twitter)",
+            "url": "https://x.com",
+            "handle": "@svcoer_edu",
+            "isActive": true,
+            "sortOrder": 5
+          }
+        ],
+        "socialSharing": {
+          "enabled": true,
+          "showIconsInHeader": true,
+          "showIconsInFooter": true,
+          "showOnPages": true,
+          "showOnResearch": true,
+          "showOnConferences": true,
+          "showOnPortals": true,
+          "shareHeading": "Share this update",
+          "defaultHashtags": "SVCOER,SVERI,Engineering,NEP2020,Pandharpur",
+          "twitterHandle": "svcoer_edu",
+          "platforms": {
+            "whatsapp": true,
+            "linkedin": true,
+            "twitter": true,
+            "facebook": true,
+            "telegram": true,
+            "email": true,
+            "copyLink": true,
+            "nativeShare": true
+          }
+        },
+        "headerConfig": {
+          "showTopUtilityBar": true,
+          "utilityTagline": "Autonomous Engineering Campus",
+          "showRegulatoryCodes": true,
+          "showAdminButton": true,
+          "showInstituteCodeBadge": true,
+          "showSearchBar": true,
+          "showStatutoryBar": true,
+          "statutoryBarLabel": "Statutory & Quick Access:"
+        },
+        "footerConfig": {
+          "showContactBlock": true,
+          "copyrightText": "",
+          "complianceNote": "Compliant with UGC Guidelines on Public Self-Disclosure (NEP 2020).",
+          "showBottomLinks": true,
+          "bottomBarLinks": [
+            {
+              "label": "Campus Facilities",
+              "url": "/facilities"
+            },
+            {
+              "label": "Tenders & Notices",
+              "url": "/tenders"
+            },
+            {
+              "label": "Sports & Gymkhana",
+              "url": "/sports"
+            },
+            {
+              "label": "Conferences & Events",
+              "url": "/conferences"
+            },
+            {
+              "label": "Training & Placements",
+              "url": "/placements"
+            },
+            {
+              "label": "Alumni Network",
+              "url": "/alumni"
+            },
+            {
+              "label": "RTI Cell",
+              "url": "/page/rti-disclosure"
+            },
+            {
+              "label": "Grievance Redressal",
+              "url": "/grievance"
+            },
+            {
+              "label": "Developers & Contributors",
+              "url": "/credits"
+            },
+            {
+              "label": "Staff CMS Login",
+              "url": "/admin"
+            }
+          ],
+          "showCreatorCreditBar": true,
+          "creatorCreditLabel": "Designed & Developed by",
+          "creatorCreditName": "Campus Web & Software Engineering Team",
+          "creatorCreditUrl": "/credits"
+        },
+        "creditsPage": {
+          "eyebrow": "Portal Architecture & Attribution",
+          "pageTitle": "Platform Creators, Developers & Contributors",
+          "pageSubtitle": "Meet the system architects, full-stack engineers, institutional coordinators, and content contributors who designed, built, and maintain the official web portal.",
+          "projectVersion": "2026 Enterprise Release",
+          "releaseYear": "2026",
+          "organizationCredit": "Institutional Web & Digital Systems Cell",
+          "licenseNote": "Built for UGC Public Self-Disclosure, Autonomous Governance & Security Compliance.",
+          "acknowledgementsHtml": "<p>This institutional digital portal was engineered to deliver transparent UGC NEP 2020 self-disclosure, departmental microsites, examination updates, research &amp; placement portals, and hardened RBAC administration. Every contributor, developer, faculty coordinator, and department administrator listed here plays an ongoing role in keeping public academic information accurate, accessible, and secure.</p>",
+          "isShareable": true,
+          "showContributorsSection": true,
+          "showTechStackSection": true,
+          "contributors": [
+            {
+              "id": 1,
+              "name": "Institutional Web & ERP Engineering Team",
+              "role": "Platform Creator & Systems Architect",
+              "category": "Creator",
+              "affiliation": "Centre for Digital Governance & Campus IT",
+              "email": "webmaster@coe.sveri.ac.in",
+              "websiteUrl": "",
+              "githubUrl": "",
+              "linkedinUrl": "",
+              "photoUrl": "",
+              "bio": "Conceptualized the modular UGC-compliant architecture, RBAC governance workflow, Super Admin content moderation queue, and full-stack backup/security stack.",
+              "contributions": "System Architecture · Security Shield · Dual-Stack React & PHP/MySQL Engine",
+              "isActive": true,
+              "sortOrder": 1
+            },
+            {
+              "id": 2,
+              "name": "Departmental CMS & IQAC Content Cell",
+              "role": "Editorial Coordinators & Disclosure Leads",
+              "category": "Core Contributor",
+              "affiliation": "Internal Quality Assurance Cell (IQAC) & HOD Desk",
+              "email": "iqac@coe.sveri.ac.in",
+              "websiteUrl": "",
+              "githubUrl": "",
+              "linkedinUrl": "",
+              "photoUrl": "",
+              "bio": "Curates statutory documentation, NAAC/NBA/NIRF disclosures, academic syllabi, and verified departmental micro-pages.",
+              "contributions": "Academic Governance · Statutory Disclosures · Accessibility Audits",
+              "isActive": true,
+              "sortOrder": 2
+            },
+            {
+              "id": 3,
+              "name": "Accessibility, SEO & Visual Experience Guild",
+              "role": "UI/UX & WCAG Compliance Contributors",
+              "category": "UI/UX Designer",
+              "affiliation": "Digital Media & Student Portal Group",
+              "email": "",
+              "websiteUrl": "",
+              "githubUrl": "",
+              "linkedinUrl": "",
+              "photoUrl": "",
+              "bio": "Designed bilingual support, dyslexia-friendly reading controls, screen-reader landmarks, OpenGraph cards, and responsive mobile-first layouts.",
+              "contributions": "Design System · WCAG AA Contrast · Multi-Language & TTS Controls",
+              "isActive": true,
+              "sortOrder": 3
+            }
+          ],
+          "techStack": [
+            {
+              "name": "Apache 2.4 + PHP 8.x PDO",
+              "category": "Deployment Runtime",
+              "description": "Webmin/Virtualmin-ready server runtime with prepared SQL statements, single-use SVG CAPTCHA, and clean .htaccess routing."
+            },
+            {
+              "name": "MySQL 8.0 / MariaDB",
+              "category": "Relational Storage",
+              "description": "ACID-compliant storage for UGC pages, departments, conferences, alumni, logs, and the Super Admin approval revision queue."
+            },
+            {
+              "name": "React + TypeScript + Vite",
+              "category": "Interactive Preview",
+              "description": "Real-time modular workspace and instant preview parity paired with Tailwind typography and accessible controls."
+            },
+            {
+              "name": "Security Shield & Audit Trail",
+              "category": "AppSec & Monitoring",
+              "description": "WAF threat inspection, CSRF tokens, IP blocklisting, rate limiting, GeoIP analytics, and Super Admin revision diffs."
+            }
+          ]
+        },
+        "mapEmbedQuery": "Pandharpur,Maharashtra,India",
+        "maxPhotoUploadMb": 2,
+        "maxDocumentUploadMb": 10,
+        "autoCropImages": true,
+        "homeSections": {
+          "showTicker": true,
+          "showSlider": true,
+          "showStatsAndRecognitions": true,
+          "showAboutAndDownloads": true,
+          "showApprovedAndVision": true,
+          "showLeadershipDesk": true,
+          "showExaminationSpotlight": true,
+          "showDepartments": true,
+          "showCategoriesDirectory": true,
+          "showEventsAndRecruiters": true,
+          "aboutHeading": "ABOUT US",
+          "downloadsHeading": "DOWNLOADS",
+          "leadershipHeading": "OUR DESK & LEADERSHIP",
+          "examinationHeading": "AUTONOMOUS EXAMINATION PORTAL",
+          "departmentsHeading": "Academic Departments",
+          "categoriesHeading": "Statutory Self-Disclosure & Autonomous Portals"
+        },
+        "customHomeComponents": [],
+        "researchSliderSlides": [
+          {
+            "id": 1,
+            "title": "ICAEST-2026: 3rd International Conference on Engineering & Smart Technology",
+            "caption": "Hybrid Flagship Conference · 18–19 Dec 2026 · Call for Papers Open",
+            "imageUrl": "/src/assets/images/hero_campus_aerial_1794512596442.jpg",
+            "ctaLabel": "Explore ICAEST-2026",
+            "ctaLink": "/conference/icaest-2026"
+          },
+          {
+            "id": 2,
+            "title": "NCEI-2026: National Conference on NEP 2020 & Sustainable Innovations",
+            "caption": "Indigenous Engineering Solutions, IDEA Lab Prototypes & ISBN Proceedings",
+            "imageUrl": "/src/assets/images/campus_convocation_1794512597749.jpg",
+            "ctaLabel": "Explore NCEI-2026",
+            "ctaLink": "/conference/ncei-2026"
+          },
+          {
+            "id": 3,
+            "title": "Hands-On Research Workshops, FDPs & Patent Clinics",
+            "caption": "Department-hosted technical workshops in Edge AI, EV Powertrains & VLSI Design",
+            "imageUrl": "/src/assets/images/hero_robotics_lab_1794512596365.jpg",
+            "ctaLabel": "View Research Workshops",
+            "ctaLink": "/conference/ai-edge-workshop-2026"
+          }
+        ],
+        "portalMenuItems": [
+          {
+            "id": 1,
+            "label": "Conferences",
+            "url": "/conferences",
+            "menuLocation": "main",
+            "sortOrder": 1
+          },
+          {
+            "id": 2,
+            "label": "Placements",
+            "url": "/placements",
+            "menuLocation": "main",
+            "sortOrder": 2
+          },
+          {
+            "id": 3,
+            "label": "Grievance & Anti-Ragging",
+            "url": "/grievance",
+            "menuLocation": "main",
+            "sortOrder": 3
+          },
+          {
+            "id": 4,
+            "label": "Alumni",
+            "url": "/alumni",
+            "menuLocation": "main",
+            "sortOrder": 4
+          },
+          {
+            "id": 5,
+            "label": "Gallery",
+            "url": "/gallery",
+            "menuLocation": "more",
+            "sortOrder": 5
+          },
+          {
+            "id": 6,
+            "label": "Contact Us",
+            "url": "/contact",
+            "menuLocation": "more",
+            "sortOrder": 6
+          },
+          {
+            "id": 7,
+            "label": "Quick Links & Disclosures",
+            "url": "/quick-links",
+            "menuLocation": "more",
+            "sortOrder": 7
+          },
+          {
+            "id": 8,
+            "label": "Facilities",
+            "url": "/facilities",
+            "menuLocation": "main",
+            "sortOrder": 2
+          },
+          {
+            "id": 10,
+            "label": "Tenders & Notices",
+            "url": "/tenders",
+            "menuLocation": "more",
+            "sortOrder": 6
+          },
+          {
+            "id": 9,
+            "label": "Complaint & Feedback",
+            "url": "/feedback",
+            "menuLocation": "more",
+            "sortOrder": 10
+          },
+          {
+            "id": 11,
+            "label": "Newspaper Cutouts & Media",
+            "url": "/press-coverage",
+            "menuLocation": "more",
+            "sortOrder": 7
+          }
+        ],
+        "grievancePortal": {
+          "heroTitle": "Online Student Grievance Redressal (SGRC) & Anti-Ragging Helpdesk",
+          "heroSubtitle": "AICTE & UGC Statutory 2023 Compliant Mechanism — Lodge confidential academic, examination, scholarship, hostel, ICC, or anti-ragging complaints and track committee action online.",
+          "ombudspersonName": "Hon. Dr. S. R. Chougule (Retd. Vice-Chancellor)",
+          "ombudspersonDesignation": "Appointed Institutional Ombudsperson (UGC SGRC Regulations 2023)",
+          "ombudspersonEmail": "ombudsperson@coe.sveri.ac.in",
+          "ombudspersonPhone": "+91-02186-216063",
+          "ombudspersonPhotoUrl": "/src/assets/images/leadership_principal_1794512597061.jpg",
+          "antiRaggingSquadPhone": "+91-94220-88100 (24x7 Squad)",
+          "iccCoordinatorName": "Dr. M. S. Kulkarni",
+          "iccCoordinatorEmail": "icc@coe.sveri.ac.in",
+          "ugcAffidavitUrl": "https://www.antiragging.in/",
+          "slaAcknowledgementHours": "24 Hours",
+          "slaResolutionDays": "15 Working Days",
+          "charterHtml": "<h3>Statutory Escalation &amp; Redressal SLA</h3><table class=\"cms-table cms-table-navy\"><thead><tr><th>Stage</th><th>Authority / Committee</th><th>Turnaround Timeline</th><th>Action Protocol</th></tr></thead><tbody><tr><td>Level 1</td><td>Departmental / Hostel Nodal Officer</td><td>Within 48 Hours</td><td>Ticket acknowledgement &amp; preliminary inquiry</td></tr><tr><td>Level 2</td><td>Institutional Student Grievance Redressal Committee (SGRC)</td><td>Within 15 Working Days</td><td>Formal hearing, documentary review &amp; written order</td></tr><tr><td>Level 3</td><td>Institutional Ombudsperson</td><td>Appeal within 15 Days</td><td>Independent appellate adjudication (UGC Guidelines)</td></tr><tr><td>Emergency</td><td>Anti-Ragging Squad / ICC Cell</td><td>Immediate (Zero Tolerance)</td><td>24x7 campus intervention, interim protection &amp; FIR protocol if warranted</td></tr></tbody></table>",
+          "committeeMembers": [
+            {
+              "id": 1,
+              "name": "Dr. Prashant M. Pawar",
+              "roleTitle": "Chairperson, SGRC",
+              "designation": "Principal & Professor",
+              "committeeName": "Student Grievance Redressal Committee",
+              "email": "principal@coe.sveri.ac.in",
+              "phone": "+91-02186-216063",
+              "photoUrl": "/src/assets/images/leadership_principal_1794512597061.jpg",
+              "sortOrder": 1
+            },
+            {
+              "id": 2,
+              "name": "Prof. S. S. Deshmukh",
+              "roleTitle": "Convener, Anti-Ragging Squad",
+              "designation": "Dean Student Affairs",
+              "committeeName": "24x7 Anti-Ragging Flying Squad",
+              "email": "antiragging@coe.sveri.ac.in",
+              "phone": "+91-94220-88100",
+              "photoUrl": "/src/assets/images/leadership_principal_1794512597061.jpg",
+              "sortOrder": 2
+            },
+            {
+              "id": 3,
+              "name": "Dr. M. S. Kulkarni",
+              "roleTitle": "Presiding Officer, ICC",
+              "designation": "Professor, Electronics & Telecom",
+              "committeeName": "Internal Complaint Committee (Women Safety)",
+              "email": "icc@coe.sveri.ac.in",
+              "phone": "+91-02186-216065",
+              "photoUrl": "/src/assets/images/leadership_principal_1794512597061.jpg",
+              "sortOrder": 3
+            }
+          ]
+        },
+        "intakePrograms": [
+          {
+            "id": 1,
+            "code": "622024510",
+            "programName": "B.Tech in Computer Science & Engineering",
+            "level": "UG (4 Years)",
+            "sanctionedIntake": 180,
+            "accreditationStatus": "NBA Accredited · Autonomous",
+            "annualFee": "₹1,14,500",
+            "sortOrder": 1
+          },
+          {
+            "id": 2,
+            "code": "622037210",
+            "programName": "B.Tech in Electronics & Telecommunication Engg.",
+            "level": "UG (4 Years)",
+            "sanctionedIntake": 120,
+            "accreditationStatus": "NBA Accredited · Autonomous",
+            "annualFee": "₹1,14,500",
+            "sortOrder": 2
+          },
+          {
+            "id": 3,
+            "code": "622061210",
+            "programName": "B.Tech in Mechanical Engineering",
+            "level": "UG (4 Years)",
+            "sanctionedIntake": 120,
+            "accreditationStatus": "NBA Accredited · Autonomous",
+            "annualFee": "₹1,14,500",
+            "sortOrder": 3
+          },
+          {
+            "id": 4,
+            "code": "622019110",
+            "programName": "B.Tech in Civil Engineering",
+            "level": "UG (4 Years)",
+            "sanctionedIntake": 60,
+            "accreditationStatus": "NAAC A+ · Autonomous",
+            "annualFee": "₹1,14,500",
+            "sortOrder": 4
+          },
+          {
+            "id": 5,
+            "code": "622029310",
+            "programName": "B.Tech in Electrical Engineering",
+            "level": "UG (4 Years)",
+            "sanctionedIntake": 60,
+            "accreditationStatus": "NAAC A+ · Autonomous",
+            "annualFee": "₹1,14,500",
+            "sortOrder": 5
+          },
+          {
+            "id": 6,
+            "code": "622010110",
+            "programName": "Master of Business Administration (MBA) & M.Tech",
+            "level": "PG (2 Years)",
+            "sanctionedIntake": 96,
+            "accreditationStatus": "AICTE & PAHSUS Approved",
+            "annualFee": "₹88,000",
+            "sortOrder": 6
+          }
+        ],
+        "languages": [
+          {
+            "code": "en",
+            "label": "English",
+            "englishName": "English",
+            "speechLang": "en-IN",
+            "isActive": true,
+            "sortOrder": 1
+          },
+          {
+            "code": "hi",
+            "label": "हिन्दी",
+            "englishName": "Hindi",
+            "speechLang": "hi-IN",
+            "isActive": true,
+            "sortOrder": 2
+          },
+          {
+            "code": "mr",
+            "label": "मराठी",
+            "englishName": "Marathi",
+            "speechLang": "mr-IN",
+            "isActive": true,
+            "sortOrder": 3
+          },
+          {
+            "code": "kn",
+            "label": "ಕನ್ನಡ",
+            "englishName": "Kannada",
+            "speechLang": "kn-IN",
+            "isActive": true,
+            "sortOrder": 4
+          },
+          {
+            "code": "ta",
+            "label": "தமிழ்",
+            "englishName": "Tamil",
+            "speechLang": "ta-IN",
+            "isActive": true,
+            "sortOrder": 5
+          }
+        ],
+        "documentCategories": [
+          {
+            "id": 1,
+            "name": "Fee Structure",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 1
+          },
+          {
+            "id": 2,
+            "name": "Academic Calendar",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 2
+          },
+          {
+            "id": 3,
+            "name": "Syllabus",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 3
+          },
+          {
+            "id": 4,
+            "name": "UGC & AICTE Approvals",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 4
+          },
+          {
+            "id": 5,
+            "name": "NAAC / NBA / NIRF",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 5
+          },
+          {
+            "id": 6,
+            "name": "Annual Reports & Audits",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 6
+          },
+          {
+            "id": 7,
+            "name": "Circulars & Forms",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 7
+          },
+          {
+            "id": 8,
+            "name": "Conference Proceedings",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 8
+          },
+          {
+            "id": 9,
+            "name": "Placement Brochures",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 9
+          },
+          {
+            "id": 10,
+            "name": "Admissions & Prospectus",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 10
+          },
+          {
+            "id": 11,
+            "name": "NAAC / AQAR / IQAC",
+            "section": "quick_links",
+            "isActive": true,
+            "sortOrder": 11
+          },
+          {
+            "id": 12,
+            "name": "B.Tech Autonomous Question Papers",
+            "section": "question_papers",
+            "isActive": true,
+            "sortOrder": 12
+          },
+          {
+            "id": 13,
+            "name": "M.Tech Question Papers",
+            "section": "question_papers",
+            "isActive": true,
+            "sortOrder": 13
+          },
+          {
+            "id": 14,
+            "name": "MBA & MCA Question Papers",
+            "section": "question_papers",
+            "isActive": true,
+            "sortOrder": 14
+          },
+          {
+            "id": 15,
+            "name": "Supplementary / Backlog Question Papers",
+            "section": "question_papers",
+            "isActive": true,
+            "sortOrder": 15
+          },
+          {
+            "id": 16,
+            "name": "Model & Sample Question Banks",
+            "section": "question_papers",
+            "isActive": true,
+            "sortOrder": 16
+          },
+          {
+            "id": 17,
+            "name": "B.Tech End-Semester Results",
+            "section": "results",
+            "isActive": true,
+            "sortOrder": 17
+          },
+          {
+            "id": 18,
+            "name": "M.Tech Examination Results",
+            "section": "results",
+            "isActive": true,
+            "sortOrder": 18
+          },
+          {
+            "id": 19,
+            "name": "MBA & MCA Results",
+            "section": "results",
+            "isActive": true,
+            "sortOrder": 19
+          },
+          {
+            "id": 20,
+            "name": "Supplementary & Revaluation Results",
+            "section": "results",
+            "isActive": true,
+            "sortOrder": 20
+          },
+          {
+            "id": 21,
+            "name": "Grade Cards, Toppers & Merit Lists",
+            "section": "results",
+            "isActive": true,
+            "sortOrder": 21
+          }
+        ],
+        "schemaVersion": 16,
+        "_configKey": "site_settings"
+      },
+      "submittedByUserId": 6,
+      "submittedByName": "Full Delegated Editor",
+      "submittedByEmail": "full-editor@svcoer.edu.in",
+      "submittedByRole": "content_editor",
+      "id": 5,
+      "status": "pending_approval",
+      "submittedAt": "2026-12-11T09:39:53.037Z"
+    },
+    {
+      "entityTable": "document_categories",
+      "entityId": 22,
+      "actionType": "create",
+      "entityTitle": "Queued Circulars Test (quick_links)",
+      "currentSnapshot": null,
+      "proposedPayload": {
+        "id": 22,
+        "name": "Queued Circulars Test",
+        "section": "quick_links",
+        "isActive": true,
+        "sortOrder": 22
+      },
+      "submittedByUserId": 6,
+      "submittedByName": "Full Delegated Editor",
+      "submittedByEmail": "full-editor@svcoer.edu.in",
+      "submittedByRole": "content_editor",
+      "id": 4,
+      "status": "pending_approval",
+      "submittedAt": "2026-12-11T09:39:53.024Z"
+    },
+    {
+      "entityTable": "singleton_config",
+      "entityId": 0,
+      "actionType": "update",
+      "entityTitle": "Campus Facilities Portal Configuration",
+      "currentSnapshot": {
+        "heroBadge": "Campus Infrastructure & Resources",
+        "heroTitle": "Institutional Facilities & Smart Campus Infrastructure",
+        "heroSubtitle": "Explore AICTE-compliant academic blocks, 10 Gbps IT & Cloud data centre, 24x7 central library, AICTE IDEA Lab, green solar microgrid, hostels, health centre, and barrier-free student amenities.",
+        "customFieldPresets": [
+          "Floor Area",
+          "Equipment Highlight",
+          "Access Policy",
+          "Power Backup",
+          "Network Speed"
+        ]
+      },
+      "proposedPayload": {
+        "heroBadge": "Campus Infrastructure & Resources",
+        "heroTitle": "QUEUED_FACILITY_TITLE",
+        "heroSubtitle": "Explore AICTE-compliant academic blocks, 10 Gbps IT & Cloud data centre, 24x7 central library, AICTE IDEA Lab, green solar microgrid, hostels, health centre, and barrier-free student amenities.",
+        "customFieldPresets": [
+          "Floor Area",
+          "Equipment Highlight",
+          "Access Policy",
+          "Power Backup",
+          "Network Speed"
+        ],
+        "_configKey": "facilities_portal_config"
+      },
+      "submittedByUserId": 6,
+      "submittedByName": "Full Delegated Editor",
+      "submittedByEmail": "full-editor@svcoer.edu.in",
+      "submittedByRole": "content_editor",
+      "id": 3,
+      "status": "pending_approval",
+      "submittedAt": "2026-12-11T09:39:53.013Z"
+    },
+    {
+      "entityTable": "singleton_config",
+      "entityId": 0,
+      "actionType": "update",
+      "entityTitle": "SEO & Discovery Configuration",
+      "currentSnapshot": {
+        "defaultTitle": "SVERI's College of Engineering, Pandharpur (Autonomous)",
+        "titleSuffix": "SVCOER Pandharpur (Autonomous)",
+        "defaultDescription": "Official institutional portal of SVERI's College of Engineering, Pandharpur (Autonomous). Explore B.Tech/M.Tech programs, Placements, R&D Conferences, Alumni Network, and UGC Disclosures.",
+        "defaultKeywords": "SVCOER Pandharpur, SVERI Engineering College, Autonomous Engineering College Maharashtra, Solapur University, B.Tech Pandharpur, Placements, NBA Accredited, NAAC",
+        "canonicalBaseUrl": "https://coe.sveri.ac.in",
+        "ogImageUrl": "/src/assets/images/hero_campus_aerial_1794512596442.jpg",
+        "schemaOrgType": "CollegeOrUniversity",
+        "enableJsonLd": true,
+        "allowIndexing": true,
+        "googleVerificationCode": "",
+        "bingVerificationCode": "",
+        "robotsTxtCustom": "",
+        "showHitCounterInFooter": true,
+        "hitCounterStartOffset": 12450,
+        "pageOverrides": [
+          {
+            "id": "seo-home",
+            "routePattern": "/",
+            "title": "SVERI's College of Engineering, Pandharpur (Autonomous) | Official Portal",
+            "description": "Empowered Autonomous Engineering Institute affiliated to PAH Solapur University with NBA/NAAC accreditation, 250+ campus recruiters, and UGC Self-Disclosure compliance.",
+            "keywords": "SVERI Pandharpur, Autonomous Engineering College, Admissions, Placements, UGC NEP 2020"
+          },
+          {
+            "id": "seo-placements",
+            "routePattern": "/placements",
+            "title": "Training & Placement Cell (T&P) | Campus Drives & Statistics",
+            "description": "Explore SVERI Pandharpur branch-wise placement statistics, upcoming campus drives, student notices, and achiever offers across IT and Core Engineering.",
+            "keywords": "SVERI Placements, Campus Drives, Training and Placement Cell, Engineering Packages"
+          },
+          {
+            "id": "seo-conferences",
+            "routePattern": "/conferences",
+            "title": "International Conferences, Workshops & Research Conclaves | SVCOER",
+            "description": "Submit peer-reviewed research papers, explore technical tracks, register as delegates, and attend IEEE/Scopus aligned conferences at SVERI Pandharpur.",
+            "keywords": "Engineering Conference Pandharpur, Call for Papers, R&D Workshops, IEEE Conference"
+          },
+          {
+            "id": "seo-alumni",
+            "routePattern": "/alumni",
+            "title": "SVERI Alumni Association | Directory, Mentorship & Career Portal",
+            "description": "Connect with global SVCOER engineering alumni chapters, explore alumni job referrals, post discussions, and support student scholarships.",
+            "keywords": "SVERI Alumni, Alumni Job Portal, Engineering Alumni Association Pandharpur"
+          }
+        ]
+      },
+      "proposedPayload": {
+        "defaultTitle": "SVERI's College of Engineering, Pandharpur (Autonomous)",
+        "titleSuffix": "SVCOER Pandharpur (Autonomous)",
+        "defaultDescription": "QUEUED_SEO_DESC_SHOULD_WAIT_FOR_ADMIN",
+        "defaultKeywords": "SVCOER Pandharpur, SVERI Engineering College, Autonomous Engineering College Maharashtra, Solapur University, B.Tech Pandharpur, Placements, NBA Accredited, NAAC",
+        "canonicalBaseUrl": "https://coe.sveri.ac.in",
+        "ogImageUrl": "/src/assets/images/hero_campus_aerial_1794512596442.jpg",
+        "schemaOrgType": "CollegeOrUniversity",
+        "enableJsonLd": true,
+        "allowIndexing": true,
+        "googleVerificationCode": "",
+        "bingVerificationCode": "",
+        "robotsTxtCustom": "",
+        "showHitCounterInFooter": true,
+        "hitCounterStartOffset": 12450,
+        "pageOverrides": [
+          {
+            "id": "seo-home",
+            "routePattern": "/",
+            "title": "SVERI's College of Engineering, Pandharpur (Autonomous) | Official Portal",
+            "description": "Empowered Autonomous Engineering Institute affiliated to PAH Solapur University with NBA/NAAC accreditation, 250+ campus recruiters, and UGC Self-Disclosure compliance.",
+            "keywords": "SVERI Pandharpur, Autonomous Engineering College, Admissions, Placements, UGC NEP 2020",
+            "ogImageUrl": "",
+            "noIndex": false
+          },
+          {
+            "id": "seo-placements",
+            "routePattern": "/placements",
+            "title": "Training & Placement Cell (T&P) | Campus Drives & Statistics",
+            "description": "Explore SVERI Pandharpur branch-wise placement statistics, upcoming campus drives, student notices, and achiever offers across IT and Core Engineering.",
+            "keywords": "SVERI Placements, Campus Drives, Training and Placement Cell, Engineering Packages",
+            "ogImageUrl": "",
+            "noIndex": false
+          },
+          {
+            "id": "seo-conferences",
+            "routePattern": "/conferences",
+            "title": "International Conferences, Workshops & Research Conclaves | SVCOER",
+            "description": "Submit peer-reviewed research papers, explore technical tracks, register as delegates, and attend IEEE/Scopus aligned conferences at SVERI Pandharpur.",
+            "keywords": "Engineering Conference Pandharpur, Call for Papers, R&D Workshops, IEEE Conference",
+            "ogImageUrl": "",
+            "noIndex": false
+          },
+          {
+            "id": "seo-alumni",
+            "routePattern": "/alumni",
+            "title": "SVERI Alumni Association | Directory, Mentorship & Career Portal",
+            "description": "Connect with global SVCOER engineering alumni chapters, explore alumni job referrals, post discussions, and support student scholarships.",
+            "keywords": "SVERI Alumni, Alumni Job Portal, Engineering Alumni Association Pandharpur",
+            "ogImageUrl": "",
+            "noIndex": false
+          }
+        ],
+        "_configKey": "seo"
+      },
+      "submittedByUserId": 6,
+      "submittedByName": "Full Delegated Editor",
+      "submittedByEmail": "full-editor@svcoer.edu.in",
+      "submittedByRole": "content_editor",
+      "id": 2,
+      "status": "pending_approval",
+      "submittedAt": "2026-12-11T09:39:52.998Z"
+    },
+    {
+      "entityTable": "categories",
+      "entityId": 12,
+      "actionType": "create",
+      "entityTitle": "Live Approval Test Menu",
+      "currentSnapshot": null,
+      "proposedPayload": {
+        "id": 12,
+        "slug": "live-approval-test-menu",
+        "name": "Live Approval Test Menu",
+        "shortLabel": "Live Approval Test Menu",
+        "ugcCode": "Autonomous Portal",
+        "description": "Official institutional section and micro-pages for Live Approval Test Menu.",
+        "sortOrder": 10,
+        "showInMenu": true,
+        "showOnHome": true,
+        "menuLocation": "more",
+        "_starterPage": {
+          "id": 1009,
+          "categorySlug": "live-approval-test-menu",
+          "slug": "live-approval-test-menu-overview",
+          "title": "Live Approval Test Menu: Overview",
+          "subtitle": "Autonomous Portal · Official Information",
+          "contentHtml": "<h2>Live Approval Test Menu</h2><p>Official institutional section and micro-pages for Live Approval Test Menu.</p><h3>Highlights &amp; Guidelines</h3><ul><li>Managed dynamically via Admin Dashboard &rarr; Pages &amp; UGC Content.</li><li>Add more micro-pages under the <strong>Live Approval Test Menu</strong> category to expand the left sidebar menu automatically.</li></ul>",
+          "showShareBar": true,
+          "isShareable": true,
+          "isPublished": true,
+          "status": "published",
+          "sortOrder": 1,
+          "updatedAt": "2026-12-11",
+          "updatedBy": "Prof. Sneha Patwardhan (PRO)"
+        }
+      },
+      "submittedByUserId": 2,
+      "submittedByName": "Prof. Sneha Patwardhan (PRO)",
+      "submittedByEmail": "pro@svcoer.edu.in",
+      "submittedByRole": "content_editor",
+      "id": 1,
+      "status": "pending_approval",
+      "submittedAt": "2026-12-11T09:39:52.985Z"
+    }
+  ]
 }

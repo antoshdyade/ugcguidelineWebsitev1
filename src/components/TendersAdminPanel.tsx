@@ -113,10 +113,14 @@ export function TendersAdminPanel({
     if (target < 0 || target >= items.length) return;
     [items[index], items[target]] = [items[target], items[index]];
     try {
-      await adminFetch('/api/admin/tenders/items/reorder', 'PUT', {
-        orderedIds: items.map((i) => i.id),
-      });
-      notify('ok', 'Reordered tender notice display sequence.');
+      const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+        '/api/admin/tenders/items/reorder',
+        'PUT',
+        {
+          orderedIds: items.map((i) => i.id),
+        },
+      );
+      notify('ok', res?.queuedForApproval && res.message ? res.message : 'Reordered tender notice display sequence.');
     } catch (err) {
       notify('err', (err as Error).message);
     }
@@ -176,14 +180,23 @@ export function TendersAdminPanel({
           onSubmit={async (e) => {
             e.preventDefault();
             try {
-              await adminFetch('/api/admin/tenders/config', 'PUT', {
-                ...cfgDraft,
-                customFieldPresets: presetText
-                  .split(',')
-                  .map((s) => s.trim())
-                  .filter(Boolean),
-              });
-              notify('ok', 'Saved Procurement Office & Tender Portal configuration.');
+              const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                '/api/admin/tenders/config',
+                'PUT',
+                {
+                  ...cfgDraft,
+                  customFieldPresets: presetText
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean),
+                },
+              );
+              notify(
+                'ok',
+                res?.queuedForApproval && res.message
+                  ? res.message
+                  : 'Saved Procurement Office & Tender Portal configuration.',
+              );
             } catch (err) {
               notify('err', (err as Error).message);
             }

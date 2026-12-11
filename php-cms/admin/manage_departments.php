@@ -104,7 +104,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: manage_departments.php?dept_id=' . $moveId . '&msg=reordered');
             exit;
         }
-        $err = 'Only Super Admin can directly reorder departments.';
+        cmsQueueCollectionSwapRevision($pdo, $user, 'departments', $moveId, $dir, 'Reorder Department #' . $moveId, null, null, 'id ASC');
+        $msg = 'Department order change submitted for Super Admin approval.';
     } elseif ($action === 'toggle_dept_publish' && $isFullDeptAdmin) {
         $togId = (int)$_POST['department_id'];
         $stCur = $pdo->prepare('SELECT * FROM departments WHERE id = ? LIMIT 1');
@@ -277,9 +278,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         } elseif ($action === 'move_subpage' && !empty($_POST['subpage_id'])) {
+            $spMoveId = (int)$_POST['subpage_id'];
             $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
-            if (swapSortOrder($pdo, 'department_subpages', (int)$_POST['subpage_id'], $dir, 'department_id', $deptId, 'id ASC')) {
-                $msg = 'Micro-page order updated.';
+            if ($isSuper) {
+                if (swapSortOrder($pdo, 'department_subpages', $spMoveId, $dir, 'department_id', $deptId, 'id ASC')) {
+                    $msg = 'Micro-page order updated.';
+                }
+            } else {
+                cmsQueueCollectionSwapRevision($pdo, $user, 'department_subpages', $spMoveId, $dir, 'Reorder Department Micro-page #' . $spMoveId, 'department_id', $deptId, 'id ASC');
+                $msg = 'Micro-page order change submitted for Super Admin approval.';
             }
         } elseif ($action === 'toggle_subpage_publish' && !empty($_POST['subpage_id'])) {
             $spId = (int)$_POST['subpage_id'];
@@ -508,59 +515,108 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $customJson = !empty($customMap) ? json_encode($customMap, JSON_UNESCAPED_UNICODE) : null;
 
             $facOrder = max(1, (int)($_POST['sort_order'] ?? 1));
+            $facName = trim((string)($_POST['name'] ?? ''));
+            $facPayload = [
+                'department_id'          => $deptId,
+                'name'                   => $facName,
+                'designation'            => trim((string)($_POST['designation'] ?? '')),
+                'qualification'          => trim((string)($_POST['qualification'] ?? '')),
+                'specialization'         => trim((string)($_POST['specialization'] ?? '')),
+                'email'                  => trim((string)($_POST['email'] ?? '')),
+                'phone'                  => trim((string)($_POST['phone'] ?? '')) ?: null,
+                'experience_years'       => (int)($_POST['experience_years'] ?? 5),
+                'photo_url'              => $photoUrl,
+                'external_profile_url'   => $extProfileUrl !== '' ? $extProfileUrl : null,
+                'external_profile_label' => trim((string)($_POST['external_profile_label'] ?? '')) ?: null,
+                'custom_fields_json'     => $customJson,
+                'is_hod'                 => isset($_POST['is_hod']) ? 1 : 0,
+                'sort_order'             => $facOrder,
+            ];
             if ($err === '') {
                 if ($action === 'update_faculty' && !empty($_POST['faculty_id'])) {
-                    $stmt = $pdo->prepare('UPDATE faculty SET name = ?, designation = ?, qualification = ?, specialization = ?, email = ?, phone = ?, experience_years = ?, photo_url = ?, external_profile_url = ?, external_profile_label = ?, custom_fields_json = ?, is_hod = ?, sort_order = ? WHERE id = ? AND department_id = ?');
-                    $stmt->execute([
-                        trim($_POST['name']),
-                        trim($_POST['designation']),
-                        trim($_POST['qualification']),
-                        trim($_POST['specialization']),
-                        trim($_POST['email']),
-                        trim($_POST['phone'] ?? '') ?: null,
-                        (int)($_POST['experience_years'] ?? 5),
-                        $photoUrl,
-                        $extProfileUrl !== '' ? $extProfileUrl : null,
-                        trim($_POST['external_profile_label'] ?? '') ?: null,
-                        $customJson,
-                        isset($_POST['is_hod']) ? 1 : 0,
-                        $facOrder,
-                        (int)$_POST['faculty_id'],
-                        $deptId,
-                    ]);
-                    logAudit($pdo, $user, 'UPDATE_FACULTY', 'Faculty', $_POST['name']);
-                    $msg = 'Faculty profile updated.';
+                    $fid = (int)$_POST['faculty_id'];
+                    if ($isSuper) {
+                        $stmt = $pdo->prepare('UPDATE faculty SET name = ?, designation = ?, qualification = ?, specialization = ?, email = ?, phone = ?, experience_years = ?, photo_url = ?, external_profile_url = ?, external_profile_label = ?, custom_fields_json = ?, is_hod = ?, sort_order = ? WHERE id = ? AND department_id = ?');
+                        $stmt->execute([
+                            $facPayload['name'],
+                            $facPayload['designation'],
+                            $facPayload['qualification'],
+                            $facPayload['specialization'],
+                            $facPayload['email'],
+                            $facPayload['phone'],
+                            $facPayload['experience_years'],
+                            $facPayload['photo_url'],
+                            $facPayload['external_profile_url'],
+                            $facPayload['external_profile_label'],
+                            $facPayload['custom_fields_json'],
+                            $facPayload['is_hod'],
+                            $facPayload['sort_order'],
+                            $fid,
+                            $deptId,
+                        ]);
+                        logAudit($pdo, $user, 'UPDATE_FACULTY', 'Faculty', $facName);
+                        $msg = 'Faculty profile updated.';
+                    } else {
+                        $stCur = $pdo->prepare('SELECT * FROM faculty WHERE id = ? AND department_id = ? LIMIT 1');
+                        $stCur->execute([$fid, $deptId]);
+                        $cur = $stCur->fetch() ?: [];
+                        cmsQueuePendingUpdate($pdo, $user, 'faculty', $fid, $facName ?: (string)($cur['name'] ?? 'Faculty #' . $fid), $cur, $facPayload);
+                        $msg = 'Faculty profile update submitted for Super Admin approval. Live faculty directory remains unchanged.';
+                    }
                 } else {
-                    $stmt = $pdo->prepare('INSERT INTO faculty (department_id, name, designation, qualification, specialization, email, phone, experience_years, photo_url, external_profile_url, external_profile_label, custom_fields_json, is_hod, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-                    $stmt->execute([
-                        $deptId,
-                        trim($_POST['name']),
-                        trim($_POST['designation']),
-                        trim($_POST['qualification']),
-                        trim($_POST['specialization']),
-                        trim($_POST['email']),
-                        trim($_POST['phone'] ?? '') ?: null,
-                        (int)($_POST['experience_years'] ?? 5),
-                        $photoUrl,
-                        $extProfileUrl !== '' ? $extProfileUrl : null,
-                        trim($_POST['external_profile_label'] ?? '') ?: null,
-                        $customJson,
-                        isset($_POST['is_hod']) ? 1 : 0,
-                        $facOrder,
-                    ]);
-                    logAudit($pdo, $user, 'ADD_FACULTY', 'Faculty', $_POST['name']);
-                    $msg = 'Faculty member added.';
+                    if ($isSuper) {
+                        $stmt = $pdo->prepare('INSERT INTO faculty (department_id, name, designation, qualification, specialization, email, phone, experience_years, photo_url, external_profile_url, external_profile_label, custom_fields_json, is_hod, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+                        $stmt->execute([
+                            $deptId,
+                            $facPayload['name'],
+                            $facPayload['designation'],
+                            $facPayload['qualification'],
+                            $facPayload['specialization'],
+                            $facPayload['email'],
+                            $facPayload['phone'],
+                            $facPayload['experience_years'],
+                            $facPayload['photo_url'],
+                            $facPayload['external_profile_url'],
+                            $facPayload['external_profile_label'],
+                            $facPayload['custom_fields_json'],
+                            $facPayload['is_hod'],
+                            $facPayload['sort_order'],
+                        ]);
+                        logAudit($pdo, $user, 'ADD_FACULTY', 'Faculty', $facName);
+                        $msg = 'Faculty member added.';
+                    } else {
+                        cmsQueueDeferredCreate($pdo, $user, 'faculty', $facName ?: 'Faculty Member', $facPayload);
+                        $msg = 'New faculty member submitted for Super Admin approval.';
+                    }
                 }
             }
         } elseif ($action === 'move_faculty' && !empty($_POST['faculty_id'])) {
+            $fid = (int)$_POST['faculty_id'];
             $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
-            if (swapSortOrder($pdo, 'faculty', (int)$_POST['faculty_id'], $dir, 'department_id', $deptId, 'id ASC')) {
-                logAudit($pdo, $user, 'REORDER_FACULTY', 'Faculty', 'Dept #' . $deptId);
-                $msg = 'Faculty display order updated.';
+            if ($isSuper) {
+                if (swapSortOrder($pdo, 'faculty', $fid, $dir, 'department_id', $deptId, 'id ASC')) {
+                    logAudit($pdo, $user, 'REORDER_FACULTY', 'Faculty', 'Dept #' . $deptId);
+                    $msg = 'Faculty display order updated.';
+                }
+            } else {
+                cmsQueueCollectionSwapRevision($pdo, $user, 'faculty', $fid, $dir, 'Reorder Faculty #' . $fid, 'department_id', $deptId, 'id ASC');
+                $msg = 'Faculty display order change submitted for Super Admin approval.';
             }
         } elseif ($action === 'delete_faculty') {
-            $pdo->prepare('DELETE FROM faculty WHERE id = ? AND department_id = ?')->execute([(int)$_POST['faculty_id'], $deptId]);
-            $msg = 'Faculty member removed.';
+            $fid = (int)$_POST['faculty_id'];
+            if ($isSuper) {
+                $pdo->prepare('DELETE FROM faculty WHERE id = ? AND department_id = ?')->execute([$fid, $deptId]);
+                logAudit($pdo, $user, 'DELETE_FACULTY', 'Faculty', 'ID #' . $fid);
+                $msg = 'Faculty member removed.';
+            } else {
+                $stCur = $pdo->prepare('SELECT * FROM faculty WHERE id = ? AND department_id = ? LIMIT 1');
+                $stCur->execute([$fid, $deptId]);
+                $cur = $stCur->fetch();
+                if ($cur) {
+                    cmsQueuePendingDelete($pdo, $user, 'faculty', $fid, (string)($cur['name'] ?? ('Faculty #' . $fid)), $cur);
+                    $msg = 'Faculty deletion submitted for Super Admin approval.';
+                }
+            }
         } elseif ($action === 'add_lab' || $action === 'update_lab') {
             $labPhoto = trim($_POST['existing_lab_photo'] ?? '');
             $labOrder = max(1, (int)($_POST['sort_order'] ?? 1));
@@ -569,25 +625,66 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($up['ok']) $labPhoto = $up['file_url'];
                 else $err = $up['error'];
             }
+            $labName = trim((string)($_POST['name'] ?? ''));
+            $labPayload = [
+                'department_id'     => $deptId,
+                'name'              => $labName,
+                'area_sqft'         => (int)($_POST['area_sqft'] ?? 0),
+                'equipment_summary' => trim((string)($_POST['equipment_summary'] ?? '')),
+                'incharge'          => trim((string)($_POST['incharge'] ?? '')),
+                'photo_url'         => $labPhoto ?: null,
+                'sort_order'        => $labOrder,
+            ];
             if ($err === '') {
                 if ($action === 'update_lab' && !empty($_POST['lab_id'])) {
-                    $pdo->prepare('UPDATE department_labs SET name = ?, area_sqft = ?, equipment_summary = ?, incharge = ?, photo_url = ?, sort_order = ? WHERE id = ? AND department_id = ?')
-                        ->execute([trim($_POST['name']), (int)$_POST['area_sqft'], trim($_POST['equipment_summary']), trim($_POST['incharge']), $labPhoto ?: null, $labOrder, (int)$_POST['lab_id'], $deptId]);
-                    $msg = 'Laboratory updated.';
+                    $lid = (int)$_POST['lab_id'];
+                    if ($isSuper) {
+                        $pdo->prepare('UPDATE department_labs SET name = ?, area_sqft = ?, equipment_summary = ?, incharge = ?, photo_url = ?, sort_order = ? WHERE id = ? AND department_id = ?')
+                            ->execute([$labPayload['name'], $labPayload['area_sqft'], $labPayload['equipment_summary'], $labPayload['incharge'], $labPayload['photo_url'], $labOrder, $lid, $deptId]);
+                        $msg = 'Laboratory updated.';
+                    } else {
+                        $stCur = $pdo->prepare('SELECT * FROM department_labs WHERE id = ? AND department_id = ? LIMIT 1');
+                        $stCur->execute([$lid, $deptId]);
+                        $cur = $stCur->fetch() ?: [];
+                        cmsQueuePendingUpdate($pdo, $user, 'department_labs', $lid, $labName ?: (string)($cur['name'] ?? 'Lab #' . $lid), $cur, $labPayload);
+                        $msg = 'Laboratory update submitted for Super Admin approval. Live lab page remains unchanged.';
+                    }
                 } else {
-                    $pdo->prepare('INSERT INTO department_labs (department_id, name, area_sqft, equipment_summary, incharge, photo_url, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)')
-                        ->execute([$deptId, trim($_POST['name']), (int)$_POST['area_sqft'], trim($_POST['equipment_summary']), trim($_POST['incharge']), $labPhoto ?: null, $labOrder]);
-                    $msg = 'Laboratory added.';
+                    if ($isSuper) {
+                        $pdo->prepare('INSERT INTO department_labs (department_id, name, area_sqft, equipment_summary, incharge, photo_url, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                            ->execute([$deptId, $labPayload['name'], $labPayload['area_sqft'], $labPayload['equipment_summary'], $labPayload['incharge'], $labPayload['photo_url'], $labOrder]);
+                        $msg = 'Laboratory added.';
+                    } else {
+                        cmsQueueDeferredCreate($pdo, $user, 'department_labs', $labName ?: 'Department Laboratory', $labPayload);
+                        $msg = 'New laboratory submitted for Super Admin approval.';
+                    }
                 }
             }
         } elseif ($action === 'move_lab' && !empty($_POST['lab_id'])) {
+            $lid = (int)$_POST['lab_id'];
             $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
-            if (swapSortOrder($pdo, 'department_labs', (int)$_POST['lab_id'], $dir, 'department_id', $deptId, 'id ASC')) {
-                $msg = 'Laboratory order updated.';
+            if ($isSuper) {
+                if (swapSortOrder($pdo, 'department_labs', $lid, $dir, 'department_id', $deptId, 'id ASC')) {
+                    $msg = 'Laboratory order updated.';
+                }
+            } else {
+                cmsQueueCollectionSwapRevision($pdo, $user, 'department_labs', $lid, $dir, 'Reorder Laboratory #' . $lid, 'department_id', $deptId, 'id ASC');
+                $msg = 'Laboratory order change submitted for Super Admin approval.';
             }
         } elseif ($action === 'delete_lab') {
-            $pdo->prepare('DELETE FROM department_labs WHERE id = ? AND department_id = ?')->execute([(int)$_POST['lab_id'], $deptId]);
-            $msg = 'Laboratory removed.';
+            $lid = (int)$_POST['lab_id'];
+            if ($isSuper) {
+                $pdo->prepare('DELETE FROM department_labs WHERE id = ? AND department_id = ?')->execute([$lid, $deptId]);
+                $msg = 'Laboratory removed.';
+            } else {
+                $stCur = $pdo->prepare('SELECT * FROM department_labs WHERE id = ? AND department_id = ? LIMIT 1');
+                $stCur->execute([$lid, $deptId]);
+                $cur = $stCur->fetch();
+                if ($cur) {
+                    cmsQueuePendingDelete($pdo, $user, 'department_labs', $lid, (string)($cur['name'] ?? ('Lab #' . $lid)), $cur);
+                    $msg = 'Laboratory deletion submitted for Super Admin approval.';
+                }
+            }
         }
     }
 }

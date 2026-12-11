@@ -170,10 +170,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'move_conference' && !empty($_POST['id'])) {
+        $cid = (int)$_POST['id'];
         $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
-        if (swapSortOrder($pdo, 'conferences', (int)$_POST['id'], $dir, null, null, 'id ASC')) {
-            logAudit($pdo, $user, 'REORDER_CONFERENCE', 'Conference', 'Event #' . (int)$_POST['id']);
-            $msg = 'Conference / Event display order updated.';
+        if ($isSuper) {
+            if (swapSortOrder($pdo, 'conferences', $cid, $dir, null, null, 'id ASC')) {
+                logAudit($pdo, $user, 'REORDER_CONFERENCE', 'Conference', 'Event #' . $cid);
+                $msg = 'Conference / Event display order updated.';
+            }
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'conferences', $cid, $dir, 'Reorder Conference #' . $cid, null, null, 'id ASC');
+            $msg = 'Conference display order change submitted for Super Admin approval.';
         }
     } elseif ($action === 'delete_conference' && !empty($_POST['id'])) {
         $cid = (int)$_POST['id'];
@@ -194,7 +200,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'save_research_slide') {
         $tab = 'research_slider';
-        $slides = getResearchSliderSlides($pdo);
+        $curSlides = getResearchSliderSlides($pdo);
+        $slides = $curSlides;
         $slideIdx = isset($_POST['slide_idx']) && $_POST['slide_idx'] !== '' ? (int)$_POST['slide_idx'] : -1;
         $imgUrl = trim((string)($_POST['existing_image'] ?? 'assets/images/hero_campus.jpg'));
         if (!empty($_FILES['slide_photo']['name'])) {
@@ -216,17 +223,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
             if ($slideIdx >= 0 && isset($slides[$slideIdx])) {
                 $slides[$slideIdx] = $newSlide;
-                $msg = 'Research slider slide updated.';
+                $actionMsg = 'Research slider slide updated.';
             } else {
                 $slides[] = $newSlide;
-                $msg = 'Research slider slide added.';
+                $actionMsg = 'Research slider slide added.';
             }
-            saveResearchSliderSlides($pdo, $slides);
-            logAudit($pdo, $user, 'UPDATE_RESEARCH_SLIDER', 'Research Slider', $newSlide['title']);
+            if ($isSuper) {
+                saveResearchSliderSlides($pdo, $slides);
+                logAudit($pdo, $user, 'UPDATE_RESEARCH_SLIDER', 'Research Slider', $newSlide['title']);
+                $msg = $actionMsg;
+            } else {
+                cmsQueueKvConfigRevision($pdo, $user, 'research_slider_slides', 'Research Slider: ' . $newSlide['title'], ['items' => $curSlides], ['items' => array_values($slides)]);
+                $msg = 'Research slider update submitted for Super Admin approval.';
+            }
         }
     } elseif ($action === 'move_research_slide') {
         $tab = 'research_slider';
-        $slides = getResearchSliderSlides($pdo);
+        $curSlides = getResearchSliderSlides($pdo);
+        $slides = $curSlides;
         $idx = (int)($_POST['slide_idx'] ?? -1);
         $dir = ($_POST['dir'] ?? 'up') === 'down' ? 1 : -1;
         $swap = $idx + $dir;
@@ -234,17 +248,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $tmp = $slides[$idx];
             $slides[$idx] = $slides[$swap];
             $slides[$swap] = $tmp;
-            saveResearchSliderSlides($pdo, $slides);
-            $msg = 'Research slider slide reordered.';
+            if ($isSuper) {
+                saveResearchSliderSlides($pdo, $slides);
+                $msg = 'Research slider slide reordered.';
+            } else {
+                cmsQueueKvConfigRevision($pdo, $user, 'research_slider_slides', 'Reorder Research Slider Slide #' . ($idx + 1), ['items' => $curSlides], ['items' => array_values($slides)]);
+                $msg = 'Research slider reorder submitted for Super Admin approval.';
+            }
         }
     } elseif ($action === 'delete_research_slide') {
         $tab = 'research_slider';
-        $slides = getResearchSliderSlides($pdo);
+        $curSlides = getResearchSliderSlides($pdo);
+        $slides = $curSlides;
         $idx = (int)($_POST['slide_idx'] ?? -1);
         if (isset($slides[$idx])) {
+            $removedTitle = (string)($slides[$idx]['title'] ?? ('Slide #' . ($idx + 1)));
             array_splice($slides, $idx, 1);
-            saveResearchSliderSlides($pdo, $slides);
-            $msg = 'Research slider slide deleted.';
+            if ($isSuper) {
+                saveResearchSliderSlides($pdo, $slides);
+                $msg = 'Research slider slide deleted.';
+            } else {
+                cmsQueueKvConfigRevision($pdo, $user, 'research_slider_slides', 'Delete Research Slider: ' . $removedTitle, ['items' => $curSlides], ['items' => array_values($slides)]);
+                $msg = 'Research slider deletion submitted for Super Admin approval.';
+            }
         }
     } elseif ($action === 'update_paper_status' && !empty($_POST['sub_id'])) {
         $tab = 'submissions';
@@ -261,7 +287,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $msg = 'Delegate registration status updated.';
     } elseif ($action === 'save_research_config') {
         $tab = 'projects';
-        saveResearchPortfolioConfig($pdo, [
+        $nextCfg = [
             'heroBadge'            => trim((string)($_POST['heroBadge'] ?? '')),
             'heroTitle'            => trim((string)($_POST['heroTitle'] ?? '')),
             'heroSubtitle'         => trim((string)($_POST['heroSubtitle'] ?? '')),
@@ -272,9 +298,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'totalGrantsHighlight' => trim((string)($_POST['totalGrantsHighlight'] ?? '')),
             'activeLabsHighlight'  => trim((string)($_POST['activeLabsHighlight'] ?? '')),
             'consultancyPolicyUrl' => trim((string)($_POST['consultancyPolicyUrl'] ?? 'quick-links.php')),
-        ]);
-        logAudit($pdo, $user, 'UPDATE_RESEARCH_CONFIG', 'Research Portfolio', (string)($_POST['deanName'] ?? 'R&D Config'));
-        $msg = 'R&D Dean desk & Research Portfolio banner saved.';
+        ];
+        if ($isSuper) {
+            saveResearchPortfolioConfig($pdo, $nextCfg);
+            logAudit($pdo, $user, 'UPDATE_RESEARCH_CONFIG', 'Research Portfolio', (string)($nextCfg['deanName'] ?: 'R&D Config'));
+            $msg = 'R&D Dean desk & Research Portfolio banner saved.';
+        } else {
+            $curPortfolio = getResearchPortfolioData($pdo, false);
+            $curCfg = is_array($curPortfolio['config'] ?? null) ? $curPortfolio['config'] : [];
+            cmsQueueKvConfigRevision($pdo, $user, 'research_portfolio_config', 'Research Portfolio Configuration', $curCfg, $nextCfg);
+            $msg = 'R&D Dean desk & Research Portfolio configuration submitted for Super Admin approval.';
+        }
     } elseif ($action === 'save_research_project') {
         $tab = 'projects';
         $pid = (int)($_POST['project_id'] ?? 0);
@@ -338,8 +372,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'move_research_project' && !empty($_POST['id'])) {
         $tab = 'projects';
-        swapSortOrder($pdo, 'research_projects', (int)$_POST['id'], ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up', null, null, 'id ASC');
-        $msg = 'Research project order updated.';
+        $pid = (int)$_POST['id'];
+        $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
+        if ($isSuper) {
+            swapSortOrder($pdo, 'research_projects', $pid, $dir, null, null, 'id ASC');
+            $msg = 'Research project order updated.';
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'research_projects', $pid, $dir, 'Reorder Research Project #' . $pid, null, null, 'id ASC');
+            $msg = 'Research project reorder submitted for Super Admin approval.';
+        }
     } elseif ($action === 'toggle_research_project' && !empty($_POST['id'])) {
         $tab = 'projects';
         $pid = (int)$_POST['id'];
@@ -425,8 +466,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'move_research_patent' && !empty($_POST['id'])) {
         $tab = 'patents';
-        swapSortOrder($pdo, 'research_patents', (int)$_POST['id'], ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up', null, null, 'id ASC');
-        $msg = 'IPR / Publication display order updated.';
+        $ipid = (int)$_POST['id'];
+        $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
+        if ($isSuper) {
+            swapSortOrder($pdo, 'research_patents', $ipid, $dir, null, null, 'id ASC');
+            $msg = 'IPR / Publication display order updated.';
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'research_patents', $ipid, $dir, 'Reorder Patent / IPR #' . $ipid, null, null, 'id ASC');
+            $msg = 'IPR / Publication reorder submitted for Super Admin approval.';
+        }
     } elseif ($action === 'toggle_research_patent' && !empty($_POST['id'])) {
         $tab = 'patents';
         $ipid = (int)$_POST['id'];

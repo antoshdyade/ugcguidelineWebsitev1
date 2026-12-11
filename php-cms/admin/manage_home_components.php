@@ -82,19 +82,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'move' && !empty($_POST['component_id'])) {
             $cid = (int)$_POST['component_id'];
             $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
-            $all = $pdo->query('SELECT id, sort_order FROM custom_home_components ORDER BY sort_order ASC, id ASC')->fetchAll();
-            foreach ($all as $idx => $row) {
-                if ((int)$row['id'] === $cid) {
-                    $swapIdx = $dir === 'up' ? $idx - 1 : $idx + 1;
-                    if (isset($all[$swapIdx])) {
-                        $other = $all[$swapIdx];
-                        $upd = $pdo->prepare('UPDATE custom_home_components SET sort_order = ? WHERE id = ?');
-                        $upd->execute([(int)$other['sort_order'], (int)$row['id']]);
-                        $upd->execute([(int)$row['sort_order'], (int)$other['id']]);
-                        $msg = 'Component order updated.';
+            if ($isSuper) {
+                $all = $pdo->query('SELECT id, sort_order FROM custom_home_components ORDER BY sort_order ASC, id ASC')->fetchAll();
+                foreach ($all as $idx => $row) {
+                    if ((int)$row['id'] === $cid) {
+                        $swapIdx = $dir === 'up' ? $idx - 1 : $idx + 1;
+                        if (isset($all[$swapIdx])) {
+                            $other = $all[$swapIdx];
+                            $upd = $pdo->prepare('UPDATE custom_home_components SET sort_order = ? WHERE id = ?');
+                            $upd->execute([(int)$other['sort_order'], (int)$row['id']]);
+                            $upd->execute([(int)$row['sort_order'], (int)$other['id']]);
+                            $msg = 'Component order updated.';
+                        }
+                        break;
                     }
-                    break;
                 }
+            } else {
+                cmsQueueCollectionSwapRevision($pdo, $user, 'custom_home_components', $cid, $dir, 'Reorder Home Component #' . $cid, null, null, 'id ASC');
+                $msg = 'Component reorder submitted for Super Admin approval.';
             }
         } elseif ($action === 'delete' && !empty($_POST['component_id'])) {
             $cid = (int)$_POST['component_id'];

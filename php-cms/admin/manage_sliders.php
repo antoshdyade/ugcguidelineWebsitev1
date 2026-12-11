@@ -60,9 +60,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'move_slide' && !empty($_POST['id'])) {
+        $sid = (int)$_POST['id'];
         $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
-        if (swapSortOrder($pdo, 'sliders', (int)$_POST['id'], $dir, null, null, 'id DESC')) {
-            $msg = 'Slide order updated.';
+        if ($isSuper) {
+            if (swapSortOrder($pdo, 'sliders', $sid, $dir, null, null, 'id DESC')) {
+                $msg = 'Slide order updated.';
+            }
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'sliders', $sid, $dir, 'Reorder Hero Slide #' . $sid, null, null, 'id DESC');
+            $msg = 'Hero slide reorder submitted for Super Admin approval.';
         }
     } elseif ($action === 'delete_slide') {
         $sid = (int)$_POST['id'];
@@ -113,9 +119,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'move_ticker' && !empty($_POST['id'])) {
+        $tid = (int)$_POST['id'];
         $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
-        if (swapSortOrder($pdo, 'ticker_items', (int)$_POST['id'], $dir, null, null, 'id DESC')) {
-            $msg = 'Ticker order updated.';
+        if ($isSuper) {
+            if (swapSortOrder($pdo, 'ticker_items', $tid, $dir, null, null, 'id DESC')) {
+                $msg = 'Ticker order updated.';
+            }
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'ticker_items', $tid, $dir, 'Reorder Ticker Announcement #' . $tid, null, null, 'id DESC');
+            $msg = 'Ticker reorder submitted for Super Admin approval.';
         }
     } elseif ($action === 'delete_ticker') {
         $tid = (int)$_POST['id'];
@@ -178,9 +190,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'move_event' && !empty($_POST['id'])) {
+        $eid = (int)$_POST['id'];
         $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
-        if (swapSortOrder($pdo, 'campus_events', (int)$_POST['id'], $dir, null, null, 'event_date DESC, id DESC')) {
-            $msg = 'Event display order updated.';
+        if ($isSuper) {
+            if (swapSortOrder($pdo, 'campus_events', $eid, $dir, null, null, 'event_date DESC, id DESC')) {
+                $msg = 'Event display order updated.';
+            }
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'campus_events', $eid, $dir, 'Reorder Campus Event #' . $eid, null, null, 'event_date DESC, id DESC');
+            $msg = 'Event reorder submitted for Super Admin approval.';
         }
     } elseif ($action === 'delete_event') {
         $eid = (int)$_POST['id'];

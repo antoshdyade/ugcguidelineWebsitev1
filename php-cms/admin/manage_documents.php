@@ -53,16 +53,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($dup) {
                 $err = 'Category "' . $catName . '" already exists in ' . $sectionLabel($catSec) . '.';
             } else {
-                $allDocCats[] = [
+                $nextCats = $allDocCats;
+                $nextCats[] = [
                     'id'        => $maxId + 1,
                     'name'      => $catName,
                     'section'   => $catSec,
                     'isActive'  => true,
-                    'sortOrder' => count($allDocCats) + 1,
+                    'sortOrder' => count($nextCats) + 1,
                 ];
-                $allDocCats = saveDocumentCategoryConfigs($pdo, $allDocCats);
-                logAudit($pdo, $user, 'ADD_DOC_CATEGORY', 'Document Category', $catName . ' (' . $catSec . ')');
-                $msg = 'Category "' . $catName . '" added under ' . $sectionLabel($catSec) . '.';
+                if (cmsIsSuperAdmin($user)) {
+                    $allDocCats = saveDocumentCategoryConfigs($pdo, $nextCats);
+                    logAudit($pdo, $user, 'ADD_DOC_CATEGORY', 'Document Category', $catName . ' (' . $catSec . ')');
+                    $msg = 'Category "' . $catName . '" added under ' . $sectionLabel($catSec) . '.';
+                } else {
+                    cmsQueueKvConfigRevision($pdo, $user, 'document_category_configs', 'Add Document Category: ' . $catName, ['categories' => $allDocCats], ['categories' => $nextCats]);
+                    $msg = 'New document category "' . $catName . '" submitted for Super Admin approval.';
+                }
             }
         }
     } elseif ($action === 'rename_doc_category' && !empty($_POST['cat_id'])) {
@@ -71,9 +77,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($newName === '') {
             $err = 'Category name cannot be empty.';
         } else {
+            $nextCats = $allDocCats;
             $found = false;
             $oldName = '';
-            foreach ($allDocCats as &$dc) {
+            foreach ($nextCats as &$dc) {
                 if ((int)$dc['id'] === $cid) {
                     if (!canUserManageDocCategoryOrSection($user, (string)$dc['section'], $allDocCats)) {
                         $err = 'Access Denied: You cannot modify categories outside Examination sections.';
@@ -87,37 +94,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             unset($dc);
             if ($err === '' && $found) {
-                $allDocCats = saveDocumentCategoryConfigs($pdo, $allDocCats);
-                if ($oldName !== '' && $oldName !== $newName) {
-                    $pdo->prepare('UPDATE documents SET category = ? WHERE category = ?')->execute([$newName, $oldName]);
+                if (cmsIsSuperAdmin($user)) {
+                    $allDocCats = saveDocumentCategoryConfigs($pdo, $nextCats);
+                    if ($oldName !== '' && $oldName !== $newName) {
+                        $pdo->prepare('UPDATE documents SET category = ? WHERE category = ?')->execute([$newName, $oldName]);
+                    }
+                    logAudit($pdo, $user, 'RENAME_DOC_CATEGORY', 'Document Category', $oldName . ' -> ' . $newName);
+                    $msg = 'Category renamed to "' . $newName . '".';
+                } else {
+                    cmsQueueKvConfigRevision($pdo, $user, 'document_category_configs', 'Rename Document Category: ' . $oldName . ' → ' . $newName, ['categories' => $allDocCats], [
+                        'categories'  => $nextCats,
+                        '_rename_old' => $oldName,
+                        '_rename_new' => $newName,
+                    ]);
+                    $msg = 'Category rename "' . $oldName . '" → "' . $newName . '" submitted for Super Admin approval.';
                 }
-                logAudit($pdo, $user, 'RENAME_DOC_CATEGORY', 'Document Category', $oldName . ' -> ' . $newName);
-                $msg = 'Category renamed to "' . $newName . '".';
             }
         }
     } elseif ($action === 'toggle_doc_category' && !empty($_POST['cat_id'])) {
         $cid = (int)$_POST['cat_id'];
-        foreach ($allDocCats as &$dc) {
+        $nextCats = $allDocCats;
+        $catLabel = '#' . $cid;
+        foreach ($nextCats as &$dc) {
             if ((int)$dc['id'] === $cid) {
                 if (!canUserManageDocCategoryOrSection($user, (string)$dc['section'], $allDocCats)) {
                     $err = 'Access Denied: You cannot toggle categories outside Examination sections.';
                     break;
                 }
                 $dc['isActive'] = empty($dc['isActive']);
+                $catLabel = (string)($dc['name'] ?? $catLabel);
                 break;
             }
         }
         unset($dc);
         if ($err === '') {
-            $allDocCats = saveDocumentCategoryConfigs($pdo, $allDocCats);
-            $msg = 'Category visibility updated.';
+            if (cmsIsSuperAdmin($user)) {
+                $allDocCats = saveDocumentCategoryConfigs($pdo, $nextCats);
+                $msg = 'Category visibility updated.';
+            } else {
+                cmsQueueKvConfigRevision($pdo, $user, 'document_category_configs', 'Toggle Document Category: ' . $catLabel, ['categories' => $allDocCats], ['categories' => $nextCats]);
+                $msg = 'Category visibility change submitted for Super Admin approval.';
+            }
         }
     } elseif ($action === 'move_doc_category' && !empty($_POST['cat_id'])) {
         $cid = (int)$_POST['cat_id'];
         $dir = ($_POST['dir'] ?? 'up') === 'down' ? 1 : -1;
+        $nextCats = $allDocCats;
         $permittedIdxs = [];
-        foreach ($allDocCats as $idx => $dc) {
-            if ($examRestricted && !canUserManageDocCategoryOrSection($user, (string)$dc['section'], $allDocCats)) {
+        foreach ($nextCats as $idx => $dc) {
+            if ($examRestricted && !canUserManageDocCategoryOrSection($user, (string)$dc['section'], $nextCats)) {
                 continue;
             }
             if ($secFilter !== 'all' && ($dc['section'] ?? '') !== $secFilter) {
@@ -125,40 +150,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $permittedIdxs[] = $idx;
         }
-        $posInPerm = array_search($cid, array_map(static fn($i) => (int)$allDocCats[$i]['id'], $permittedIdxs), true);
+        $posInPerm = array_search($cid, array_map(static fn($i) => (int)$nextCats[$i]['id'], $permittedIdxs), true);
         if ($posInPerm !== false) {
             $targetPos = $posInPerm + $dir;
             if (isset($permittedIdxs[$targetPos])) {
                 $idxA = $permittedIdxs[$posInPerm];
                 $idxB = $permittedIdxs[$targetPos];
-                $tmp = $allDocCats[$idxB];
-                $allDocCats[$idxB] = $allDocCats[$idxA];
-                $allDocCats[$idxA] = $tmp;
-                foreach ($allDocCats as $ord => &$row) {
+                $tmp = $nextCats[$idxB];
+                $nextCats[$idxB] = $nextCats[$idxA];
+                $nextCats[$idxA] = $tmp;
+                foreach ($nextCats as $ord => &$row) {
                     $row['sortOrder'] = $ord + 1;
                 }
                 unset($row);
-                $allDocCats = saveDocumentCategoryConfigs($pdo, $allDocCats);
-                $msg = 'Category order updated.';
+                if (cmsIsSuperAdmin($user)) {
+                    $allDocCats = saveDocumentCategoryConfigs($pdo, $nextCats);
+                    $msg = 'Category order updated.';
+                } else {
+                    cmsQueueKvConfigRevision($pdo, $user, 'document_category_configs', 'Reorder Document Category #' . $cid, ['categories' => $allDocCats], ['categories' => $nextCats]);
+                    $msg = 'Category reorder submitted for Super Admin approval.';
+                }
             }
         }
     } elseif ($action === 'delete_doc_category' && !empty($_POST['cat_id'])) {
         $cid = (int)$_POST['cat_id'];
         $nextCats = [];
+        $deletedName = '#' . $cid;
         foreach ($allDocCats as $dc) {
             if ((int)$dc['id'] === $cid) {
                 if (!canUserManageDocCategoryOrSection($user, (string)$dc['section'], $allDocCats)) {
                     $err = 'Access Denied: You cannot delete categories outside Examination sections.';
                     $nextCats[] = $dc;
+                } else {
+                    $deletedName = (string)($dc['name'] ?? $deletedName);
                 }
                 continue;
             }
             $nextCats[] = $dc;
         }
         if ($err === '') {
-            $allDocCats = saveDocumentCategoryConfigs($pdo, $nextCats);
-            logAudit($pdo, $user, 'DELETE_DOC_CATEGORY', 'Document Category', 'ID #' . $cid);
-            $msg = 'Repository category deleted.';
+            if (cmsIsSuperAdmin($user)) {
+                $allDocCats = saveDocumentCategoryConfigs($pdo, $nextCats);
+                logAudit($pdo, $user, 'DELETE_DOC_CATEGORY', 'Document Category', 'ID #' . $cid);
+                $msg = 'Repository category deleted.';
+            } else {
+                cmsQueueKvConfigRevision($pdo, $user, 'document_category_configs', 'Delete Document Category: ' . $deletedName, ['categories' => $allDocCats], ['categories' => array_values($nextCats)]);
+                $msg = 'Category deletion "' . $deletedName . '" submitted for Super Admin approval.';
+            }
         }
     } elseif ($action === 'upload') {
         $sourceType = ($_POST['source_type'] ?? 'upload') === 'external' ? 'external' : 'upload';
@@ -255,8 +293,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $err = 'Access Denied: Examination Coordinators cannot reorder documents outside Question Papers & Results.';
         } else {
             $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
-            if (swapSortOrder($pdo, 'documents', $docId, $dir, null, null, 'uploaded_at DESC, id DESC')) {
-                $msg = 'Document order updated.';
+            if (cmsIsSuperAdmin($user)) {
+                if (swapSortOrder($pdo, 'documents', $docId, $dir, null, null, 'uploaded_at DESC, id DESC')) {
+                    $msg = 'Document order updated.';
+                }
+            } else {
+                cmsQueueCollectionSwapRevision($pdo, $user, 'documents', $docId, $dir, 'Reorder Document: ' . (string)$curr['title'], null, null, 'uploaded_at DESC, id DESC');
+                $msg = 'Document reorder for "' . $curr['title'] . '" submitted for Super Admin approval.';
             }
         }
     } elseif ($action === 'delete' && !empty($_POST['doc_id'])) {

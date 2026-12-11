@@ -19,13 +19,21 @@ $err = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrfToken($_POST['csrf_token'] ?? null);
     $action = $_POST['action'] ?? '';
+    $isSuper = cmsIsSuperAdmin($user);
 
     if ($action === 'move_alumni') {
         $tbl = $_POST['table'] ?? '';
         $id = (int)($_POST['id'] ?? 0);
         $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
-        if (in_array($tbl, ['alumni_profiles', 'alumni_jobs', 'alumni_events', 'alumni_achievers'], true) && swapSortOrder($pdo, $tbl, $id, $dir)) {
-            $msg = 'Display order updated.';
+        if (in_array($tbl, ['alumni_profiles', 'alumni_jobs', 'alumni_events', 'alumni_achievers'], true)) {
+            if ($isSuper) {
+                if (swapSortOrder($pdo, $tbl, $id, $dir)) {
+                    $msg = 'Display order updated.';
+                }
+            } else {
+                cmsQueueCollectionSwapRevision($pdo, $user, $tbl, $id, $dir, "Reorder $tbl #$id", null, null, 'id ASC');
+                $msg = 'Display order change submitted for Super Admin approval.';
+            }
         }
     } elseif ($action === 'save_profile') {
         $subTab = 'profiles';
@@ -64,48 +72,128 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ($portalPw !== '' && strlen($portalPw) < 6) {
                 $err = 'Alumni portal password must be at least 6 characters.';
             } elseif ($editId > 0) {
-                $pdo->prepare(
-                    'UPDATE alumni_profiles SET full_name=?, email=?, phone=?, graduation_year=?, department_code=?, department_name=?, degree=?, current_company=?, designation=?, location=?, chapter=?, linkedin_url=?, photo_url=?, bio=?, open_to_mentorship=?, is_featured=?, status=? WHERE id=?'
-                )->execute([
-                    $fullName, $email, $phone !== '' ? $phone : null, $gradYear, $deptCode, $deptName, $degree,
-                    $company !== '' ? $company : null, $designation !== '' ? $designation : null,
-                    $location !== '' ? $location : null, $chapter, $linkedin !== '' ? $linkedin : null,
-                    $photoUrl, $bio !== '' ? $bio : null, $mentor, $featured, $status, $editId,
-                ]);
+                $profPayload = [
+                    'full_name'          => $fullName,
+                    'email'              => $email,
+                    'phone'              => $phone !== '' ? $phone : null,
+                    'graduation_year'    => $gradYear,
+                    'department_code'    => $deptCode,
+                    'department_name'    => $deptName,
+                    'degree'             => $degree,
+                    'current_company'    => $company !== '' ? $company : null,
+                    'designation'        => $designation !== '' ? $designation : null,
+                    'location'           => $location !== '' ? $location : null,
+                    'chapter'            => $chapter,
+                    'linkedin_url'       => $linkedin !== '' ? $linkedin : null,
+                    'photo_url'          => $photoUrl,
+                    'bio'                => $bio !== '' ? $bio : null,
+                    'open_to_mentorship' => $mentor,
+                    'is_featured'        => $featured,
+                    'status'             => $status,
+                ];
                 if ($portalPw !== '') {
-                    $pdo->prepare('UPDATE alumni_profiles SET password_hash = ? WHERE id = ?')
-                        ->execute([password_hash($portalPw, PASSWORD_DEFAULT), $editId]);
+                    $profPayload['password_hash'] = password_hash($portalPw, PASSWORD_DEFAULT);
                 }
-                logAudit($pdo, $user, 'UPDATE_ALUMNI_PROFILE', 'AlumniProfile', $fullName);
-                $msg = 'Alumni profile updated: ' . $fullName;
+                if ($isSuper) {
+                    $pdo->prepare(
+                        'UPDATE alumni_profiles SET full_name=?, email=?, phone=?, graduation_year=?, department_code=?, department_name=?, degree=?, current_company=?, designation=?, location=?, chapter=?, linkedin_url=?, photo_url=?, bio=?, open_to_mentorship=?, is_featured=?, status=? WHERE id=?'
+                    )->execute([
+                        $fullName, $email, $profPayload['phone'], $gradYear, $deptCode, $deptName, $degree,
+                        $profPayload['current_company'], $profPayload['designation'],
+                        $profPayload['location'], $chapter, $profPayload['linkedin_url'],
+                        $photoUrl, $profPayload['bio'], $mentor, $featured, $status, $editId,
+                    ]);
+                    if ($portalPw !== '') {
+                        $pdo->prepare('UPDATE alumni_profiles SET password_hash = ? WHERE id = ?')
+                            ->execute([$profPayload['password_hash'], $editId]);
+                    }
+                    logAudit($pdo, $user, 'UPDATE_ALUMNI_PROFILE', 'AlumniProfile', $fullName);
+                    $msg = 'Alumni profile updated: ' . $fullName;
+                } else {
+                    $stCur = $pdo->prepare('SELECT * FROM alumni_profiles WHERE id = ? LIMIT 1');
+                    $stCur->execute([$editId]);
+                    $cur = $stCur->fetch() ?: [];
+                    unset($cur['password_hash']);
+                    cmsQueuePendingUpdate($pdo, $user, 'alumni_profiles', $editId, $fullName, $cur, $profPayload);
+                    $msg = 'Alumni profile update for "' . $fullName . '" submitted for Super Admin approval.';
+                }
             } else {
                 $nextSort = ((int)$pdo->query('SELECT COALESCE(MAX(sort_order),0) FROM alumni_profiles')->fetchColumn()) + 1;
                 $pwHash = password_hash($portalPw !== '' ? $portalPw : 'Alumni@123', PASSWORD_DEFAULT);
-                $pdo->prepare(
-                    'INSERT INTO alumni_profiles (full_name, email, password_hash, phone, graduation_year, department_code, department_name, degree, current_company, designation, location, chapter, linkedin_url, photo_url, bio, open_to_mentorship, is_featured, status, sort_order, registered_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURDATE())'
-                )->execute([
-                    $fullName, $email, $pwHash, $phone !== '' ? $phone : null, $gradYear, $deptCode, $deptName, $degree,
-                    $company !== '' ? $company : null, $designation !== '' ? $designation : null,
-                    $location !== '' ? $location : null, $chapter, $linkedin !== '' ? $linkedin : null,
-                    $photoUrl, $bio !== '' ? $bio : null, $mentor, $featured, $status, $nextSort,
-                ]);
-                logAudit($pdo, $user, 'CREATE_ALUMNI_PROFILE', 'AlumniProfile', $fullName);
-                $msg = 'Alumni profile added: ' . $fullName;
+                $profPayload = [
+                    'full_name'          => $fullName,
+                    'email'              => $email,
+                    'password_hash'      => $pwHash,
+                    'phone'              => $phone !== '' ? $phone : null,
+                    'graduation_year'    => $gradYear,
+                    'department_code'    => $deptCode,
+                    'department_name'    => $deptName,
+                    'degree'             => $degree,
+                    'current_company'    => $company !== '' ? $company : null,
+                    'designation'        => $designation !== '' ? $designation : null,
+                    'location'           => $location !== '' ? $location : null,
+                    'chapter'            => $chapter,
+                    'linkedin_url'       => $linkedin !== '' ? $linkedin : null,
+                    'photo_url'          => $photoUrl,
+                    'bio'                => $bio !== '' ? $bio : null,
+                    'open_to_mentorship' => $mentor,
+                    'is_featured'        => $featured,
+                    'status'             => $status,
+                    'sort_order'         => $nextSort,
+                    'registered_at'      => date('Y-m-d'),
+                ];
+                if ($isSuper) {
+                    $pdo->prepare(
+                        'INSERT INTO alumni_profiles (full_name, email, password_hash, phone, graduation_year, department_code, department_name, degree, current_company, designation, location, chapter, linkedin_url, photo_url, bio, open_to_mentorship, is_featured, status, sort_order, registered_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURDATE())'
+                    )->execute([
+                        $fullName, $email, $pwHash, $profPayload['phone'], $gradYear, $deptCode, $deptName, $degree,
+                        $profPayload['current_company'], $profPayload['designation'],
+                        $profPayload['location'], $chapter, $profPayload['linkedin_url'],
+                        $photoUrl, $profPayload['bio'], $mentor, $featured, $status, $nextSort,
+                    ]);
+                    logAudit($pdo, $user, 'CREATE_ALUMNI_PROFILE', 'AlumniProfile', $fullName);
+                    $msg = 'Alumni profile added: ' . $fullName;
+                } else {
+                    cmsQueueDeferredCreate($pdo, $user, 'alumni_profiles', $fullName, $profPayload);
+                    $msg = 'New alumni profile "' . $fullName . '" submitted for Super Admin approval.';
+                }
             }
         }
     } elseif ($action === 'set_profile_status') {
         $subTab = 'profiles';
         $id = (int)($_POST['id'] ?? 0);
         $st = in_array($_POST['status'] ?? '', ['approved', 'pending', 'rejected'], true) ? $_POST['status'] : 'approved';
-        $pdo->prepare('UPDATE alumni_profiles SET status = ? WHERE id = ?')->execute([$st, $id]);
-        logAudit($pdo, $user, 'MODERATE_ALUMNI_PROFILE', 'AlumniProfile', "#$id -> $st");
-        $msg = "Alumni profile #$id marked as $st.";
+        if ($isSuper) {
+            $pdo->prepare('UPDATE alumni_profiles SET status = ? WHERE id = ?')->execute([$st, $id]);
+            logAudit($pdo, $user, 'MODERATE_ALUMNI_PROFILE', 'AlumniProfile', "#$id -> $st");
+            $msg = "Alumni profile #$id marked as $st.";
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM alumni_profiles WHERE id = ? LIMIT 1');
+            $stCur->execute([$id]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                unset($cur['password_hash']);
+                cmsQueuePendingUpdate($pdo, $user, 'alumni_profiles', $id, (string)($cur['full_name'] ?? "Alumni #$id"), $cur, ['status' => $st]);
+                $msg = "Alumni profile status change (#$id -> $st) submitted for Super Admin approval.";
+            }
+        }
     } elseif ($action === 'delete_profile') {
         $subTab = 'profiles';
         $id = (int)($_POST['id'] ?? 0);
-        $pdo->prepare('DELETE FROM alumni_profiles WHERE id = ?')->execute([$id]);
-        logAudit($pdo, $user, 'DELETE_ALUMNI_PROFILE', 'AlumniProfile', "#$id");
-        $msg = 'Alumni profile deleted.';
+        if ($isSuper) {
+            $pdo->prepare('DELETE FROM alumni_profiles WHERE id = ?')->execute([$id]);
+            logAudit($pdo, $user, 'DELETE_ALUMNI_PROFILE', 'AlumniProfile', "#$id");
+            $msg = 'Alumni profile deleted.';
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM alumni_profiles WHERE id = ? LIMIT 1');
+            $stCur->execute([$id]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                unset($cur['password_hash']);
+                cmsQueuePendingDelete($pdo, $user, 'alumni_profiles', $id, (string)($cur['full_name'] ?? "Alumni #$id"), $cur);
+                $msg = 'Alumni profile deletion submitted for Super Admin approval.';
+            }
+        }
     } elseif ($action === 'save_job') {
         $subTab = 'jobs';
         $editId = (int)($_POST['edit_job_id'] ?? 0);
@@ -123,37 +211,88 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $deadline = trim((string)($_POST['deadline_date'] ?? ''));
         $status = in_array($_POST['status'] ?? 'open', ['open', 'pending', 'closed'], true) ? $_POST['status'] : 'open';
 
+        $jobPayload = [
+            'title'                 => $title,
+            'company'               => $company,
+            'location'              => $location,
+            'job_type'              => $jobType,
+            'department_focus'      => $deptFocus,
+            'experience_range'      => $expRange,
+            'compensation'          => $comp !== '' ? $comp : null,
+            'description'           => $desc,
+            'apply_url_or_email'    => $applyTarget,
+            'posted_by_alumni_name' => $posterName,
+            'posted_by_batch'       => $posterBatch,
+            'deadline_date'         => $deadline !== '' ? $deadline : null,
+            'status'                => $status,
+        ];
+
         if ($title === '' || $company === '') {
             $err = 'Job title and company are required.';
         } elseif ($editId > 0) {
-            $pdo->prepare(
-                'UPDATE alumni_jobs SET title=?, company=?, location=?, job_type=?, department_focus=?, experience_range=?, compensation=?, description=?, apply_url_or_email=?, posted_by_alumni_name=?, posted_by_batch=?, deadline_date=?, status=? WHERE id=?'
-            )->execute([
-                $title, $company, $location, $jobType, $deptFocus, $expRange, $comp !== '' ? $comp : null,
-                $desc, $applyTarget, $posterName, $posterBatch, $deadline !== '' ? $deadline : null, $status, $editId,
-            ]);
-            $msg = 'Alumni job updated: ' . $title;
+            if ($isSuper) {
+                $pdo->prepare(
+                    'UPDATE alumni_jobs SET title=?, company=?, location=?, job_type=?, department_focus=?, experience_range=?, compensation=?, description=?, apply_url_or_email=?, posted_by_alumni_name=?, posted_by_batch=?, deadline_date=?, status=? WHERE id=?'
+                )->execute([
+                    $title, $company, $location, $jobType, $deptFocus, $expRange, $jobPayload['compensation'],
+                    $desc, $applyTarget, $posterName, $posterBatch, $jobPayload['deadline_date'], $status, $editId,
+                ]);
+                $msg = 'Alumni job updated: ' . $title;
+            } else {
+                $stCur = $pdo->prepare('SELECT * FROM alumni_jobs WHERE id = ? LIMIT 1');
+                $stCur->execute([$editId]);
+                $cur = $stCur->fetch() ?: [];
+                cmsQueuePendingUpdate($pdo, $user, 'alumni_jobs', $editId, $title . ' (' . $company . ')', $cur, $jobPayload);
+                $msg = 'Alumni job update "' . $title . '" submitted for Super Admin approval.';
+            }
         } else {
             $nextSort = ((int)$pdo->query('SELECT COALESCE(MAX(sort_order),0) FROM alumni_jobs')->fetchColumn()) + 1;
-            $pdo->prepare(
-                'INSERT INTO alumni_jobs (title, company, location, job_type, department_focus, experience_range, compensation, description, apply_url_or_email, posted_by_alumni_name, posted_by_batch, deadline_date, status, posted_at, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,CURDATE(),?)'
-            )->execute([
-                $title, $company, $location, $jobType, $deptFocus, $expRange, $comp !== '' ? $comp : null,
-                $desc, $applyTarget, $posterName, $posterBatch, $deadline !== '' ? $deadline : null, $status, $nextSort,
-            ]);
-            $msg = 'Alumni job published: ' . $title;
+            $jobPayload['posted_at'] = date('Y-m-d');
+            $jobPayload['sort_order'] = $nextSort;
+            if ($isSuper) {
+                $pdo->prepare(
+                    'INSERT INTO alumni_jobs (title, company, location, job_type, department_focus, experience_range, compensation, description, apply_url_or_email, posted_by_alumni_name, posted_by_batch, deadline_date, status, posted_at, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,CURDATE(),?)'
+                )->execute([
+                    $title, $company, $location, $jobType, $deptFocus, $expRange, $jobPayload['compensation'],
+                    $desc, $applyTarget, $posterName, $posterBatch, $jobPayload['deadline_date'], $status, $nextSort,
+                ]);
+                $msg = 'Alumni job published: ' . $title;
+            } else {
+                cmsQueueDeferredCreate($pdo, $user, 'alumni_jobs', $title . ' (' . $company . ')', $jobPayload);
+                $msg = 'New alumni job "' . $title . '" submitted for Super Admin approval.';
+            }
         }
     } elseif ($action === 'set_job_status') {
         $subTab = 'jobs';
         $id = (int)($_POST['id'] ?? 0);
         $st = in_array($_POST['status'] ?? '', ['open', 'pending', 'closed'], true) ? $_POST['status'] : 'open';
-        $pdo->prepare('UPDATE alumni_jobs SET status = ? WHERE id = ?')->execute([$st, $id]);
-        $msg = "Job #$id marked as $st.";
+        if ($isSuper) {
+            $pdo->prepare('UPDATE alumni_jobs SET status = ? WHERE id = ?')->execute([$st, $id]);
+            $msg = "Job #$id marked as $st.";
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM alumni_jobs WHERE id = ? LIMIT 1');
+            $stCur->execute([$id]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                cmsQueuePendingUpdate($pdo, $user, 'alumni_jobs', $id, (string)($cur['title'] ?? "Job #$id"), $cur, ['status' => $st]);
+                $msg = "Job #$id status change submitted for Super Admin approval.";
+            }
+        }
     } elseif ($action === 'delete_job') {
         $subTab = 'jobs';
         $id = (int)($_POST['id'] ?? 0);
-        $pdo->prepare('DELETE FROM alumni_jobs WHERE id = ?')->execute([$id]);
-        $msg = 'Job posting deleted.';
+        if ($isSuper) {
+            $pdo->prepare('DELETE FROM alumni_jobs WHERE id = ?')->execute([$id]);
+            $msg = 'Job posting deleted.';
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM alumni_jobs WHERE id = ? LIMIT 1');
+            $stCur->execute([$id]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                cmsQueuePendingDelete($pdo, $user, 'alumni_jobs', $id, (string)($cur['title'] ?? "Job #$id"), $cur);
+                $msg = 'Job deletion submitted for Super Admin approval.';
+            }
+        }
     } elseif ($action === 'save_event') {
         $subTab = 'events';
         $editId = (int)($_POST['edit_event_id'] ?? 0);
@@ -181,23 +320,71 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($title === '' || $venue === '') {
                 $err = 'Event title and venue are required.';
             } elseif ($editId > 0) {
-                $pdo->prepare(
-                    'UPDATE alumni_events SET title=?, chapter=?, event_date=?, venue=?, organizer=?, description=?, banner_url=?, registration_url=?, rsvp_count=?, is_active=? WHERE id=?'
-                )->execute([$title, $chapter, $eventDate, $venue, $organizer, $desc, $bannerUrl, $regUrl, $rsvpCount, $isActive, $editId]);
-                $msg = 'Chapter event updated: ' . $title;
+                $evPayload = [
+                    'title'            => $title,
+                    'chapter'          => $chapter,
+                    'event_date'       => $eventDate,
+                    'venue'            => $venue,
+                    'organizer'        => $organizer,
+                    'description'      => $desc,
+                    'banner_url'       => $bannerUrl,
+                    'registration_url' => $regUrl,
+                    'rsvp_count'       => $rsvpCount,
+                    'is_active'        => $isActive,
+                ];
+                if ($isSuper) {
+                    $pdo->prepare(
+                        'UPDATE alumni_events SET title=?, chapter=?, event_date=?, venue=?, organizer=?, description=?, banner_url=?, registration_url=?, rsvp_count=?, is_active=? WHERE id=?'
+                    )->execute([$title, $chapter, $eventDate, $venue, $organizer, $desc, $bannerUrl, $regUrl, $rsvpCount, $isActive, $editId]);
+                    $msg = 'Chapter event updated: ' . $title;
+                } else {
+                    $stCur = $pdo->prepare('SELECT * FROM alumni_events WHERE id = ? LIMIT 1');
+                    $stCur->execute([$editId]);
+                    $cur = $stCur->fetch() ?: [];
+                    cmsQueuePendingUpdate($pdo, $user, 'alumni_events', $editId, $title, $cur, $evPayload);
+                    $msg = 'Chapter event update "' . $title . '" submitted for Super Admin approval.';
+                }
             } else {
                 $nextSort = ((int)$pdo->query('SELECT COALESCE(MAX(sort_order),0) FROM alumni_events')->fetchColumn()) + 1;
-                $pdo->prepare(
-                    'INSERT INTO alumni_events (title, chapter, event_date, venue, organizer, description, banner_url, registration_url, rsvp_count, is_active, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?)'
-                )->execute([$title, $chapter, $eventDate, $venue, $organizer, $desc, $bannerUrl, $regUrl, $rsvpCount, $isActive, $nextSort]);
-                $msg = 'Chapter event added: ' . $title;
+                $evPayload = [
+                    'title'            => $title,
+                    'chapter'          => $chapter,
+                    'event_date'       => $eventDate,
+                    'venue'            => $venue,
+                    'organizer'        => $organizer,
+                    'description'      => $desc,
+                    'banner_url'       => $bannerUrl,
+                    'registration_url' => $regUrl,
+                    'rsvp_count'       => $rsvpCount,
+                    'is_active'        => $isActive,
+                    'sort_order'       => $nextSort,
+                ];
+                if ($isSuper) {
+                    $pdo->prepare(
+                        'INSERT INTO alumni_events (title, chapter, event_date, venue, organizer, description, banner_url, registration_url, rsvp_count, is_active, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?)'
+                    )->execute([$title, $chapter, $eventDate, $venue, $organizer, $desc, $bannerUrl, $regUrl, $rsvpCount, $isActive, $nextSort]);
+                    $msg = 'Chapter event added: ' . $title;
+                } else {
+                    cmsQueueDeferredCreate($pdo, $user, 'alumni_events', $title, $evPayload);
+                    $msg = 'New chapter event "' . $title . '" submitted for Super Admin approval.';
+                }
             }
         }
     } elseif ($action === 'delete_event') {
         $subTab = 'events';
         $id = (int)($_POST['id'] ?? 0);
-        $pdo->prepare('DELETE FROM alumni_events WHERE id = ?')->execute([$id]);
-        $msg = 'Chapter event deleted.';
+        if ($isSuper) {
+            $pdo->prepare('DELETE FROM alumni_events WHERE id = ?')->execute([$id]);
+            $msg = 'Chapter event deleted.';
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM alumni_events WHERE id = ? LIMIT 1');
+            $stCur->execute([$id]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                cmsQueuePendingDelete($pdo, $user, 'alumni_events', $id, (string)($cur['title'] ?? "Event #$id"), $cur);
+                $msg = 'Chapter event deletion submitted for Super Admin approval.';
+            }
+        }
     } elseif ($action === 'save_topic') {
         $subTab = 'discussions';
         $topicId = (int)($_POST['edit_topic_id'] ?? 0);
@@ -207,53 +394,132 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($title === '') {
             $err = 'Discussion topic title is required.';
         } elseif ($topicId > 0) {
-            $pdo->prepare('UPDATE alumni_discussion_topics SET title = ?, description = ?, is_active = ? WHERE id = ?')
-                ->execute([$title, $desc, $isActive, $topicId]);
-            logAudit($pdo, $user, 'UPDATE_ALUMNI_TOPIC', 'AlumniTopic', $title);
-            $msg = 'Discussion topic updated.';
+            if ($isSuper) {
+                $pdo->prepare('UPDATE alumni_discussion_topics SET title = ?, description = ?, is_active = ? WHERE id = ?')
+                    ->execute([$title, $desc, $isActive, $topicId]);
+                logAudit($pdo, $user, 'UPDATE_ALUMNI_TOPIC', 'AlumniTopic', $title);
+                $msg = 'Discussion topic updated.';
+            } else {
+                $stCur = $pdo->prepare('SELECT * FROM alumni_discussion_topics WHERE id = ? LIMIT 1');
+                $stCur->execute([$topicId]);
+                $cur = $stCur->fetch() ?: [];
+                cmsQueuePendingUpdate($pdo, $user, 'alumni_discussion_topics', $topicId, $title, $cur, [
+                    'title'       => $title,
+                    'description' => $desc,
+                    'is_active'   => $isActive,
+                ]);
+                $msg = 'Discussion topic update submitted for Super Admin approval.';
+            }
         } else {
             $slug = trim((string)preg_replace('/[^a-z0-9]+/', '-', strtolower($title)), '-') ?: ('topic-' . time());
+            $fullSlug = $slug . '-' . substr(bin2hex(random_bytes(2)), 0, 3);
             $nextSort = ((int)$pdo->query('SELECT COALESCE(MAX(sort_order),0) FROM alumni_discussion_topics')->fetchColumn()) + 1;
-            $pdo->prepare('INSERT INTO alumni_discussion_topics (slug, title, description, is_active, sort_order) VALUES (?,?,?,?,?)')
-                ->execute([$slug . '-' . substr(bin2hex(random_bytes(2)), 0, 3), $title, $desc, $isActive, $nextSort]);
-            logAudit($pdo, $user, 'CREATE_ALUMNI_TOPIC', 'AlumniTopic', $title);
-            $msg = 'Discussion topic created: ' . $title;
+            if ($isSuper) {
+                $pdo->prepare('INSERT INTO alumni_discussion_topics (slug, title, description, is_active, sort_order) VALUES (?,?,?,?,?)')
+                    ->execute([$fullSlug, $title, $desc, $isActive, $nextSort]);
+                logAudit($pdo, $user, 'CREATE_ALUMNI_TOPIC', 'AlumniTopic', $title);
+                $msg = 'Discussion topic created: ' . $title;
+            } else {
+                cmsQueueDeferredCreate($pdo, $user, 'alumni_discussion_topics', $title, [
+                    'slug'        => $fullSlug,
+                    'title'       => $title,
+                    'description' => $desc,
+                    'is_active'   => $isActive,
+                    'sort_order'  => $nextSort,
+                ]);
+                $msg = 'New discussion topic submitted for Super Admin approval.';
+            }
         }
     } elseif ($action === 'toggle_topic') {
         $subTab = 'discussions';
-        $pdo->prepare('UPDATE alumni_discussion_topics SET is_active = NOT is_active WHERE id = ?')->execute([(int)($_POST['id'] ?? 0)]);
-        $msg = 'Discussion topic visibility updated.';
+        $tid = (int)($_POST['id'] ?? 0);
+        if ($isSuper) {
+            $pdo->prepare('UPDATE alumni_discussion_topics SET is_active = NOT is_active WHERE id = ?')->execute([$tid]);
+            $msg = 'Discussion topic visibility updated.';
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM alumni_discussion_topics WHERE id = ? LIMIT 1');
+            $stCur->execute([$tid]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                $nextActive = empty($cur['is_active']) ? 1 : 0;
+                cmsQueuePendingUpdate($pdo, $user, 'alumni_discussion_topics', $tid, (string)($cur['title'] ?? "Topic #$tid"), $cur, ['is_active' => $nextActive]);
+                $msg = 'Discussion topic visibility change submitted for Super Admin approval.';
+            }
+        }
     } elseif ($action === 'delete_topic') {
         $subTab = 'discussions';
         $tid = (int)($_POST['id'] ?? 0);
-        $pdo->prepare('DELETE FROM alumni_discussion_posts WHERE topic_id = ?')->execute([$tid]);
-        $pdo->prepare('DELETE FROM alumni_discussion_topics WHERE id = ?')->execute([$tid]);
-        logAudit($pdo, $user, 'DELETE_ALUMNI_TOPIC', 'AlumniTopic', "#$tid");
-        $msg = 'Discussion topic deleted.';
+        if ($isSuper) {
+            $pdo->prepare('DELETE FROM alumni_discussion_posts WHERE topic_id = ?')->execute([$tid]);
+            $pdo->prepare('DELETE FROM alumni_discussion_topics WHERE id = ?')->execute([$tid]);
+            logAudit($pdo, $user, 'DELETE_ALUMNI_TOPIC', 'AlumniTopic', "#$tid");
+            $msg = 'Discussion topic deleted.';
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM alumni_discussion_topics WHERE id = ? LIMIT 1');
+            $stCur->execute([$tid]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                cmsQueuePendingDelete($pdo, $user, 'alumni_discussion_topics', $tid, (string)($cur['title'] ?? "Topic #$tid"), $cur);
+                $msg = 'Discussion topic deletion submitted for Super Admin approval.';
+            }
+        }
     } elseif ($action === 'moderate_post') {
         $subTab = 'discussions';
         $pid = (int)($_POST['id'] ?? 0);
         $modOp = $_POST['mod_op'] ?? '';
-        if ($modOp === 'approve') {
-            $pdo->prepare("UPDATE alumni_discussion_posts SET status = 'approved' WHERE id = ?")->execute([$pid]);
-            $msg = 'Discussion article approved.';
-        } elseif ($modOp === 'reject') {
-            $pdo->prepare("UPDATE alumni_discussion_posts SET status = 'rejected' WHERE id = ?")->execute([$pid]);
-            $msg = 'Discussion article hidden.';
-        } elseif ($modOp === 'pin') {
-            $pdo->prepare('UPDATE alumni_discussion_posts SET is_pinned = NOT is_pinned WHERE id = ?')->execute([$pid]);
-            $msg = 'Pin state toggled.';
-        } elseif ($modOp === 'delete') {
-            $pdo->prepare('DELETE FROM alumni_discussion_comments WHERE post_id = ?')->execute([$pid]);
-            $pdo->prepare('DELETE FROM alumni_discussion_posts WHERE id = ?')->execute([$pid]);
-            logAudit($pdo, $user, 'DELETE_ALUMNI_POST', 'AlumniDiscussion', "#$pid");
-            $msg = 'Discussion article deleted.';
+        if ($isSuper) {
+            if ($modOp === 'approve') {
+                $pdo->prepare("UPDATE alumni_discussion_posts SET status = 'approved' WHERE id = ?")->execute([$pid]);
+                $msg = 'Discussion article approved.';
+            } elseif ($modOp === 'reject') {
+                $pdo->prepare("UPDATE alumni_discussion_posts SET status = 'rejected' WHERE id = ?")->execute([$pid]);
+                $msg = 'Discussion article hidden.';
+            } elseif ($modOp === 'pin') {
+                $pdo->prepare('UPDATE alumni_discussion_posts SET is_pinned = NOT is_pinned WHERE id = ?')->execute([$pid]);
+                $msg = 'Pin state toggled.';
+            } elseif ($modOp === 'delete') {
+                $pdo->prepare('DELETE FROM alumni_discussion_comments WHERE post_id = ?')->execute([$pid]);
+                $pdo->prepare('DELETE FROM alumni_discussion_posts WHERE id = ?')->execute([$pid]);
+                logAudit($pdo, $user, 'DELETE_ALUMNI_POST', 'AlumniDiscussion', "#$pid");
+                $msg = 'Discussion article deleted.';
+            }
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM alumni_discussion_posts WHERE id = ? LIMIT 1');
+            $stCur->execute([$pid]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                $pTitle = (string)($cur['title'] ?? "Post #$pid");
+                if ($modOp === 'approve') {
+                    cmsQueuePendingUpdate($pdo, $user, 'alumni_discussion_posts', $pid, $pTitle, $cur, ['status' => 'approved']);
+                    $msg = 'Discussion article approval submitted for Super Admin approval.';
+                } elseif ($modOp === 'reject') {
+                    cmsQueuePendingUpdate($pdo, $user, 'alumni_discussion_posts', $pid, $pTitle, $cur, ['status' => 'rejected']);
+                    $msg = 'Discussion article hide action submitted for Super Admin approval.';
+                } elseif ($modOp === 'pin') {
+                    $nextPin = empty($cur['is_pinned']) ? 1 : 0;
+                    cmsQueuePendingUpdate($pdo, $user, 'alumni_discussion_posts', $pid, $pTitle, $cur, ['is_pinned' => $nextPin]);
+                    $msg = 'Discussion article pin toggle submitted for Super Admin approval.';
+                } elseif ($modOp === 'delete') {
+                    cmsQueuePendingDelete($pdo, $user, 'alumni_discussion_posts', $pid, $pTitle, $cur);
+                    $msg = 'Discussion article deletion submitted for Super Admin approval.';
+                }
+            }
         }
     } elseif ($action === 'delete_comment') {
         $subTab = 'discussions';
         $cid = (int)($_POST['comment_id'] ?? 0);
-        $pdo->prepare('DELETE FROM alumni_discussion_comments WHERE id = ?')->execute([$cid]);
-        $msg = 'Reply deleted.';
+        if ($isSuper) {
+            $pdo->prepare('DELETE FROM alumni_discussion_comments WHERE id = ?')->execute([$cid]);
+            $msg = 'Reply deleted.';
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM alumni_discussion_comments WHERE id = ? LIMIT 1');
+            $stCur->execute([$cid]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                cmsQueuePendingDelete($pdo, $user, 'alumni_discussion_comments', $cid, 'Reply by ' . (string)($cur['author_name'] ?? "#$cid"), $cur);
+                $msg = 'Reply deletion submitted for Super Admin approval.';
+            }
+        }
     } elseif ($action === 'save_alumni_settings') {
         $subTab = 'settings';
         $newSettings = [
@@ -267,9 +533,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'enableDiscussions'         => isset($_POST['enable_discussions']),
             'requireDiscussionApproval' => isset($_POST['require_discussion_approval']),
         ];
-        kvSet($pdo, 'alumni_settings', $newSettings);
-        logAudit($pdo, $user, 'UPDATE_ALUMNI_SETTINGS', 'AlumniSettings', 'Portal settings saved');
-        $msg = 'Alumni portal settings updated.';
+        if ($isSuper) {
+            kvSet($pdo, 'alumni_settings', $newSettings);
+            logAudit($pdo, $user, 'UPDATE_ALUMNI_SETTINGS', 'AlumniSettings', 'Portal settings saved');
+            $msg = 'Alumni portal settings updated.';
+        } else {
+            cmsQueueKvConfigRevision($pdo, $user, 'alumni_settings', 'Alumni Portal Settings', getAlumniSettings($pdo), $newSettings);
+            $msg = 'Alumni portal settings update submitted for Super Admin approval.';
+        }
     } elseif ($action === 'save_achiever') {
         $subTab = 'achievers';
         $editId = (int)($_POST['edit_achiever_id'] ?? 0);
@@ -295,39 +566,105 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($fullName === '' || $awardTitle === '') {
                 $err = 'Achiever full name and award title are required.';
             } elseif ($editId > 0) {
-                $pdo->prepare(
-                    'UPDATE alumni_achievers SET full_name=?, batch_year=?, department_code=?, designation=?, organization=?, award_title=?, citation=?, photo_url=?, linkedin_url=? WHERE id=?'
-                )->execute([$fullName, $batchYear, $deptCode, $designation, $org, $awardTitle, $citation, $photoUrl, $linkedin ?: null, $editId]);
-                logAudit($pdo, $user, 'UPDATE_ALUMNI_ACHIEVER', 'AlumniAchiever', $fullName);
-                $msg = 'Distinguished achiever updated: ' . $fullName;
+                $achPayload = [
+                    'full_name'       => $fullName,
+                    'batch_year'      => $batchYear,
+                    'department_code' => $deptCode,
+                    'designation'     => $designation,
+                    'organization'    => $org,
+                    'award_title'     => $awardTitle,
+                    'citation'        => $citation,
+                    'photo_url'       => $photoUrl,
+                    'linkedin_url'    => $linkedin ?: null,
+                ];
+                if ($isSuper) {
+                    $pdo->prepare(
+                        'UPDATE alumni_achievers SET full_name=?, batch_year=?, department_code=?, designation=?, organization=?, award_title=?, citation=?, photo_url=?, linkedin_url=? WHERE id=?'
+                    )->execute([$fullName, $batchYear, $deptCode, $designation, $org, $awardTitle, $citation, $photoUrl, $linkedin ?: null, $editId]);
+                    logAudit($pdo, $user, 'UPDATE_ALUMNI_ACHIEVER', 'AlumniAchiever', $fullName);
+                    $msg = 'Distinguished achiever updated: ' . $fullName;
+                } else {
+                    $stCur = $pdo->prepare('SELECT * FROM alumni_achievers WHERE id = ? LIMIT 1');
+                    $stCur->execute([$editId]);
+                    $cur = $stCur->fetch() ?: [];
+                    cmsQueuePendingUpdate($pdo, $user, 'alumni_achievers', $editId, $fullName, $cur, $achPayload);
+                    $msg = 'Distinguished achiever update "' . $fullName . '" submitted for Super Admin approval.';
+                }
             } else {
                 $nextSort = ((int)$pdo->query('SELECT COALESCE(MAX(sort_order),0) FROM alumni_achievers')->fetchColumn()) + 1;
-                $pdo->prepare(
-                    'INSERT INTO alumni_achievers (full_name, batch_year, department_code, designation, organization, award_title, citation, photo_url, linkedin_url, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?)'
-                )->execute([$fullName, $batchYear, $deptCode, $designation, $org, $awardTitle, $citation, $photoUrl, $linkedin ?: null, $nextSort]);
-                logAudit($pdo, $user, 'CREATE_ALUMNI_ACHIEVER', 'AlumniAchiever', $fullName);
-                $msg = 'Distinguished achiever added: ' . $fullName;
+                $achPayload = [
+                    'full_name'       => $fullName,
+                    'batch_year'      => $batchYear,
+                    'department_code' => $deptCode,
+                    'designation'     => $designation,
+                    'organization'    => $org,
+                    'award_title'     => $awardTitle,
+                    'citation'        => $citation,
+                    'photo_url'       => $photoUrl,
+                    'linkedin_url'    => $linkedin ?: null,
+                    'sort_order'      => $nextSort,
+                ];
+                if ($isSuper) {
+                    $pdo->prepare(
+                        'INSERT INTO alumni_achievers (full_name, batch_year, department_code, designation, organization, award_title, citation, photo_url, linkedin_url, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?)'
+                    )->execute([$fullName, $batchYear, $deptCode, $designation, $org, $awardTitle, $citation, $photoUrl, $linkedin ?: null, $nextSort]);
+                    logAudit($pdo, $user, 'CREATE_ALUMNI_ACHIEVER', 'AlumniAchiever', $fullName);
+                    $msg = 'Distinguished achiever added: ' . $fullName;
+                } else {
+                    cmsQueueDeferredCreate($pdo, $user, 'alumni_achievers', $fullName, $achPayload);
+                    $msg = 'Distinguished achiever "' . $fullName . '" submitted for Super Admin approval.';
+                }
             }
         }
     } elseif ($action === 'delete_achiever') {
         $subTab = 'achievers';
         $id = (int)($_POST['id'] ?? 0);
-        $pdo->prepare('DELETE FROM alumni_achievers WHERE id = ?')->execute([$id]);
-        logAudit($pdo, $user, 'DELETE_ALUMNI_ACHIEVER', 'AlumniAchiever', "#$id");
-        $msg = 'Achiever card deleted.';
+        if ($isSuper) {
+            $pdo->prepare('DELETE FROM alumni_achievers WHERE id = ?')->execute([$id]);
+            logAudit($pdo, $user, 'DELETE_ALUMNI_ACHIEVER', 'AlumniAchiever', "#$id");
+            $msg = 'Achiever card deleted.';
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM alumni_achievers WHERE id = ? LIMIT 1');
+            $stCur->execute([$id]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                cmsQueuePendingDelete($pdo, $user, 'alumni_achievers', $id, (string)($cur['full_name'] ?? "Achiever #$id"), $cur);
+                $msg = 'Achiever deletion submitted for Super Admin approval.';
+            }
+        }
     } elseif ($action === 'set_pledge_status') {
         $subTab = 'pledges';
         $id = (int)($_POST['id'] ?? 0);
         $st = in_array($_POST['status'] ?? '', ['pending', 'acknowledged', 'fulfilled'], true) ? $_POST['status'] : 'acknowledged';
-        $pdo->prepare('UPDATE alumni_pledges SET status = ? WHERE id = ?')->execute([$st, $id]);
-        logAudit($pdo, $user, 'UPDATE_ALUMNI_PLEDGE', 'AlumniPledge', "#$id -> $st");
-        $msg = "Pledge #$id marked as $st.";
+        if ($isSuper) {
+            $pdo->prepare('UPDATE alumni_pledges SET status = ? WHERE id = ?')->execute([$st, $id]);
+            logAudit($pdo, $user, 'UPDATE_ALUMNI_PLEDGE', 'AlumniPledge', "#$id -> $st");
+            $msg = "Pledge #$id marked as $st.";
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM alumni_pledges WHERE id = ? LIMIT 1');
+            $stCur->execute([$id]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                cmsQueuePendingUpdate($pdo, $user, 'alumni_pledges', $id, (string)($cur['full_name'] ?? "Pledge #$id"), $cur, ['status' => $st]);
+                $msg = "Pledge #$id status change submitted for Super Admin approval.";
+            }
+        }
     } elseif ($action === 'delete_pledge') {
         $subTab = 'pledges';
         $id = (int)($_POST['id'] ?? 0);
-        $pdo->prepare('DELETE FROM alumni_pledges WHERE id = ?')->execute([$id]);
-        logAudit($pdo, $user, 'DELETE_ALUMNI_PLEDGE', 'AlumniPledge', "#$id");
-        $msg = 'Pledge record deleted.';
+        if ($isSuper) {
+            $pdo->prepare('DELETE FROM alumni_pledges WHERE id = ?')->execute([$id]);
+            logAudit($pdo, $user, 'DELETE_ALUMNI_PLEDGE', 'AlumniPledge', "#$id");
+            $msg = 'Pledge record deleted.';
+        } else {
+            $stCur = $pdo->prepare('SELECT * FROM alumni_pledges WHERE id = ? LIMIT 1');
+            $stCur->execute([$id]);
+            $cur = $stCur->fetch();
+            if ($cur) {
+                cmsQueuePendingDelete($pdo, $user, 'alumni_pledges', $id, (string)($cur['full_name'] ?? "Pledge #$id"), $cur);
+                $msg = 'Pledge deletion submitted for Super Admin approval.';
+            }
+        }
     }
 }
 

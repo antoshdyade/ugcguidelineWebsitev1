@@ -228,9 +228,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $err = 'Access Denied: Cannot reorder a page outside your RBAC scope.';
         } else {
             $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
-            if (swapSortOrder($pdo, 'pages', (int)$existing['id'], $dir, 'category_id', (int)$existing['category_id'], 'id DESC')) {
-                logAudit($pdo, $user, 'REORDER_PAGES', 'Page', $existing['title']);
-                $msg = 'Page order updated.';
+            if (cmsIsSuperAdmin($user)) {
+                if (swapSortOrder($pdo, 'pages', (int)$existing['id'], $dir, 'category_id', (int)$existing['category_id'], 'id DESC')) {
+                    logAudit($pdo, $user, 'REORDER_PAGES', 'Page', $existing['title']);
+                    $msg = 'Page order updated.';
+                }
+            } else {
+                cmsQueueCollectionSwapRevision($pdo, $user, 'pages', (int)$existing['id'], $dir, 'Reorder Page: ' . (string)$existing['title'], 'category_id', (int)$existing['category_id'], 'id DESC');
+                $msg = 'Page reorder for "' . $existing['title'] . '" submitted for Super Admin approval.';
             }
         }
     }

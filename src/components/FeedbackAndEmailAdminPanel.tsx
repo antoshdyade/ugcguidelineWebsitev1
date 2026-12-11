@@ -130,8 +130,16 @@ export function FeedbackManagerPanel({
     if (idx < 0 || swap < 0 || swap >= sections.length) return;
     const ids = sections.map((s) => s.id);
     [ids[idx], ids[swap]] = [ids[swap], ids[idx]];
-    await adminFetch('/api/admin/feedback/sections/reorder', 'PUT', { orderedIds: ids });
-    notify('ok', 'Reordered feedback sections.');
+    try {
+      const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+        '/api/admin/feedback/sections/reorder',
+        'PUT',
+        { orderedIds: ids },
+      );
+      notify('ok', res?.queuedForApproval && res.message ? res.message : 'Reordered feedback sections.');
+    } catch (err) {
+      notify('err', (err as Error).message);
+    }
   };
 
   return (
@@ -366,11 +374,19 @@ export function FeedbackManagerPanel({
                   isActive: secActive,
                 };
                 if (editingSecId) {
-                  await adminFetch(`/api/admin/feedback/sections/${editingSecId}`, 'PUT', payload);
-                  notify('ok', `Updated feedback section "${secName}".`);
+                  const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                    `/api/admin/feedback/sections/${editingSecId}`,
+                    'PUT',
+                    payload,
+                  );
+                  notify('ok', res?.queuedForApproval && res.message ? res.message : `Updated feedback section "${secName}".`);
                 } else {
-                  await adminFetch('/api/admin/feedback/sections', 'POST', payload);
-                  notify('ok', `Added feedback section "${secName}".`);
+                  const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                    '/api/admin/feedback/sections',
+                    'POST',
+                    payload,
+                  );
+                  notify('ok', res?.queuedForApproval && res.message ? res.message : `Added feedback section "${secName}".`);
                 }
                 resetSecForm();
               } catch (err) {
@@ -518,8 +534,15 @@ export function FeedbackManagerPanel({
                   <button
                     type="button"
                     onClick={async () => {
-                      await adminFetch(`/api/admin/feedback/sections/${sec.id}`, 'DELETE');
-                      notify('ok', `Deleted "${sec.sectionName}".`);
+                      try {
+                        const res = await adminFetch<{ queuedForApproval?: boolean; message?: string }>(
+                          `/api/admin/feedback/sections/${sec.id}`,
+                          'DELETE',
+                        );
+                        notify('ok', res?.queuedForApproval && res.message ? res.message : `Deleted "${sec.sectionName}".`);
+                      } catch (err) {
+                        notify('err', (err as Error).message);
+                      }
                     }}
                     className="p-1.5 rounded text-rose-600 hover:bg-rose-50"
                   >

@@ -49,9 +49,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'generalTermsHtml'        => (string)($_POST['general_terms_html'] ?? ''),
             'customFieldPresets'      => $presetsArr,
         ];
-        saveTenderPortalConfig($pdo, $cfgNext);
-        logAudit($pdo, $user, 'UPDATE_TENDER_CONFIG', 'Tenders Portal', (string)($cfgNext['heroTitle'] ?: 'Procurement Cell'));
-        $msg = 'Tenders & Procurement Office configuration saved.';
+        if (cmsIsSuperAdmin($user)) {
+            saveTenderPortalConfig($pdo, $cfgNext);
+            logAudit($pdo, $user, 'UPDATE_TENDER_CONFIG', 'Tenders Portal', (string)($cfgNext['heroTitle'] ?: 'Procurement Cell'));
+            $msg = 'Tenders & Procurement Office configuration saved.';
+        } else {
+            $curCfg = getTenderPortalConfig($pdo);
+            cmsQueueKvConfigRevision($pdo, $user, 'tender_portal_config', 'Tenders & Procurement Office Configuration', $curCfg, $cfgNext);
+            $msg = 'Tenders portal configuration submitted for Super Admin approval.';
+        }
     } elseif ($action === 'save_tender') {
         $editId           = (int)($_POST['edit_id'] ?? 0);
         $referenceNumber  = trim((string)($_POST['reference_number'] ?? ''));
@@ -188,8 +194,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'move_tender' && !empty($_POST['id'])) {
-        swapSortOrder($pdo, 'tender_notices', (int)$_POST['id'], ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up');
-        $msg = 'Tender display order updated.';
+        $tid = (int)$_POST['id'];
+        $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
+        if (cmsIsSuperAdmin($user)) {
+            swapSortOrder($pdo, 'tender_notices', $tid, $dir);
+            $msg = 'Tender display order updated.';
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'tender_notices', $tid, $dir, 'Reorder Tender Notice #' . $tid);
+            $msg = 'Tender display order change submitted for Super Admin approval.';
+        }
     } elseif ($action === 'delete_tender' && !empty($_POST['id'])) {
         $delId = (int)$_POST['id'];
         $currStmt = $pdo->prepare('SELECT * FROM tender_notices WHERE id = ? LIMIT 1');
