@@ -126,6 +126,10 @@ export function normalizeAssetUrlForPhpSql(rawUrl?: string | null, fallback = ''
     [/press_cutout_naac_award[^/]*\.(jpg|jpeg|png|webp)$/i, 'assets/images/press_naac_award.jpg'],
     [/press_cutout_placement_drive[^/]*\.(jpg|jpeg|png|webp)$/i, 'assets/images/press_placement_drive.jpg'],
     [/press_cutout_research_patent[^/]*\.(jpg|jpeg|png|webp)$/i, 'assets/images/press_research_patent.jpg'],
+    [/news_academic_convocation[^/]*\.(jpg|jpeg|png|webp)$/i, 'assets/images/news_convocation.jpg'],
+    [/news_innovation_hub[^/]*\.(jpg|jpeg|png|webp)$/i, 'assets/images/news_innovation_hub.jpg'],
+    [/eureka_smart_pedagogy[^/]*\.(jpg|jpeg|png|webp)$/i, 'assets/images/eureka_pedagogy.jpg'],
+    [/eureka_clean_tech_lab[^/]*\.(jpg|jpeg|png|webp)$/i, 'assets/images/eureka_clean_tech.jpg'],
   ];
   for (const [rx, target] of bundledMap) {
     if (rx.test(url)) return target;
@@ -1116,6 +1120,104 @@ export function buildMySqlDumpFromCmsDatabase(
     })),
   );
 
+  // news_articles
+  emitTable(
+    'news_articles',
+    (db.newsArticles?.items || []).map((na) => {
+      const deptCode = (na.authorDepartmentCode || '').trim();
+      const matchedDept = deptCode && deptCode.toUpperCase() !== 'ALL'
+        ? (db.departments || []).find((d) => d.code.toLowerCase() === deptCode.toLowerCase())
+        : undefined;
+      return {
+        id: na.id,
+        slug: na.slug,
+        title: na.title,
+        subtitle: na.subtitle || '',
+        category: na.category || 'Academic & Research',
+        department_id: matchedDept ? matchedDept.id : null,
+        department_name: matchedDept ? matchedDept.name : deptCode,
+        author_name: na.authorName || 'Editorial Desk',
+        author_role: na.authorDesignation || '',
+        published_date: toMysqlDate(na.publishedDate),
+        read_time_minutes: Number(na.readingTimeMinutes || 3),
+        cover_image_url: normalizeAssetUrlForPhpSql(na.featuredImageUrl, 'assets/images/news_convocation.jpg'),
+        cover_caption: na.featuredImageCaption || '',
+        summary: na.summary || '',
+        content_html: na.contentHtml || '',
+        attachment_url: normalizeAssetUrlForPhpSql(na.attachmentUrl, ''),
+        attachment_label: na.attachmentLabel || '',
+        tags_json: toJson(na.tags || []),
+        custom_fields_json: toJson(na.customFields || []),
+        is_breaking: na.isBreaking ? 1 : 0,
+        is_featured: na.isFeatured ? 1 : 0,
+        is_pinned: na.isPinned ? 1 : 0,
+        is_published: na.isPublished !== false ? 1 : 0,
+        is_shareable: na.isShareable !== false ? 1 : 0,
+        view_count: Number(na.viewCount || 0),
+        moderation_status: mapEnum(na.moderationStatus, ['published', 'pending_approval', 'rejected', 'draft'] as const, 'published'),
+        submitted_by: na.submittedBy || '',
+        sort_order: na.sortOrder ?? na.id,
+      };
+    }),
+  );
+
+  // eureka_posts & eureka_comments
+  emitTable(
+    'eureka_posts',
+    (db.eureka?.posts || []).map((ep) => ({
+      id: ep.id,
+      slug: ep.slug,
+      title: ep.title,
+      department_id: ep.departmentId,
+      department_code: ep.departmentCode || 'GEN',
+      department_name: ep.departmentName || '',
+      practice_category: ep.practiceCategory || 'Pedagogy & Teaching-Learning',
+      author_name: ep.authorName || 'Department Coordinator',
+      author_designation: ep.authorDesignation || '',
+      academic_year: ep.academicYear || '2026-27',
+      published_date: toMysqlDate(ep.publishedDate),
+      cover_image_url: normalizeAssetUrlForPhpSql(ep.coverImageUrl, 'assets/images/eureka_pedagogy.jpg'),
+      summary: ep.summary || '',
+      problem_statement: ep.summary || '',
+      body_html: ep.contentHtml || '',
+      outcomes_and_impact: ep.outcomesAndImpact || '',
+      attachment_url: normalizeAssetUrlForPhpSql(ep.attachmentUrl || ep.externalDemoUrl, ''),
+      attachment_label: ep.attachmentLabel || '',
+      tags_json: toJson(ep.tags || []),
+      allow_comments: ep.allowComments !== false ? 1 : 0,
+      is_featured: ep.isFeatured ? 1 : 0,
+      is_published: ep.isPublished !== false ? 1 : 0,
+      is_shareable: ep.isShareable !== false ? 1 : 0,
+      moderation_status: mapEnum(ep.moderationStatus, ['published', 'pending_approval', 'rejected', 'draft'] as const, 'published'),
+      submitted_by: ep.submittedBy || '',
+      sort_order: ep.sortOrder ?? ep.id,
+    })),
+  );
+
+  emitTable(
+    'eureka_comments',
+    (db.eureka?.comments || []).map((ec) => {
+      const parentPost = (db.eureka?.posts || []).find((p) => p.id === ec.postId);
+      return {
+        id: ec.id,
+        post_id: ec.postId,
+        post_title: parentPost?.title || '',
+        department_id: parentPost?.departmentId ?? null,
+        department_code: parentPost?.departmentCode || '',
+        author_name: ec.authorName,
+        author_email: ec.authorEmail || '',
+        author_affiliation: ec.authorAffiliation || 'Campus Reader',
+        comment_body: ec.commentBody,
+        status: mapEnum(ec.status, ['pending_approval', 'approved', 'spam', 'rejected'] as const, 'pending_approval'),
+        moderator_note: ec.moderatorNote || '',
+        moderated_by: ec.moderatedBy || '',
+        moderated_at: ec.moderatedAt ? String(ec.moderatedAt).slice(0, 40) : null,
+        submitted_ip: ec.submittedIp || '',
+        submitted_at: String(ec.createdAt || generatedAt).slice(0, 40),
+      };
+    }),
+  );
+
   // research_projects & research_patents
   emitTable(
     'research_projects',
@@ -1331,6 +1433,8 @@ export function buildMySqlDumpFromCmsDatabase(
     shareable_synced_v1: 1,
     tenders_seeded_v1: 1,
     press_cutouts_seeded_v1: 1,
+    news_articles_seeded_v1: 1,
+    eureka_seeded_v1: 1,
     analytics_seo_seeded_v1: 1,
     academic_programs_v13_seeded: 1,
     admissions_iqac_v14_seeded: 1,
@@ -1370,6 +1474,8 @@ export function buildMySqlDumpFromCmsDatabase(
   if (db.facilities?.config) kvEntries.facilities_portal_config = db.facilities.config;
   if (db.tenders?.config) kvEntries.tender_portal_config = db.tenders.config;
   if (db.pressCoverage?.config) kvEntries.press_coverage_portal_config = db.pressCoverage.config;
+  if (db.newsArticles?.config) kvEntries.news_articles_portal_config = db.newsArticles.config;
+  if (db.eureka?.config) kvEntries.eureka_portal_config = db.eureka.config;
   if (db.researchPortfolio?.config) kvEntries.research_portfolio_config = db.researchPortfolio.config;
   if (db.emailPushConfig) kvEntries.email_push_config = db.emailPushConfig;
   if (db.seo) kvEntries.seo_settings = db.seo;

@@ -32,6 +32,8 @@ $icons = [
     'logout'     => $navSvg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>'),
     'check'      => $navSvg('<polyline points="20 6 9 17 4 12"/>'),
     'newspaper'  => $navSvg('<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/>'),
+    'book'       => $navSvg('<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>'),
+    'lightbulb'  => $navSvg('<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>'),
 ];
 $pendingApprovalsCount = (isset($pdo) && $pdo instanceof PDO && function_exists('cmsIsSuperAdmin') && cmsIsSuperAdmin($user ?? null) && function_exists('cmsCountPendingApprovals'))
     ? cmsCountPendingApprovals($pdo)
@@ -160,6 +162,12 @@ $uploadPolicy = isset($pdo)
         <?php endif; ?>
         <?php if (canAccessResource($user, 'press_cutouts')): ?>
           <a href="<?= e(baseUrl('admin/manage_press_cutouts.php')) ?>" class="<?= $activePage === 'manage_press_cutouts.php' ? 'active' : '' ?>"><?= $icons['newspaper'] ?><span>Newspaper Cutouts &amp; Media</span></a>
+        <?php endif; ?>
+        <?php if (canAccessResource($user, 'news_articles')): ?>
+          <a href="<?= e(baseUrl('admin/manage_news_articles.php')) ?>" class="<?= $activePage === 'manage_news_articles.php' ? 'active' : '' ?>"><?= $icons['book'] ?><span>News Articles &amp; Chronicles</span></a>
+        <?php endif; ?>
+        <?php if (canAccessResource($user, 'eureka')): ?>
+          <a href="<?= e(baseUrl('admin/manage_eureka.php')) ?>" class="<?= $activePage === 'manage_eureka.php' ? 'active' : '' ?>"><?= $icons['lightbulb'] ?><span>Eureka (Innovative Practices)</span></a>
         <?php endif; ?>
         <?php if (canAccessResource($user, 'gallery')): ?>
           <a href="<?= e(baseUrl('admin/manage_gallery.php')) ?>" class="<?= $activePage === 'manage_gallery.php' ? 'active' : '' ?>"><?= $icons['image'] ?><span>Picture Gallery</span></a>

@@ -26,6 +26,8 @@ export const BACKUP_DATA_KEYS = [
   'facilities',
   'tenders',
   'pressCoverage',
+  'newsArticles',
+  'eureka',
   'researchPortfolio',
   'grievances',
   'feedbackSections',
@@ -69,6 +71,8 @@ export function extractSnapshotData(
     facilities: db.facilities,
     tenders: db.tenders,
     pressCoverage: db.pressCoverage,
+    newsArticles: db.newsArticles,
+    eureka: db.eureka,
     researchPortfolio: db.researchPortfolio,
     grievances: db.grievances,
     feedbackSections: db.feedbackSections,
@@ -141,8 +145,11 @@ export function countDatabaseEntities(
       } else if (key === 'researchPortfolio' && ('projects' in val || 'patents' in val)) {
         const rp = val as { projects?: unknown[]; patents?: unknown[] };
         counts[key] = (rp.projects?.length ?? 0) + (rp.patents?.length ?? 0);
-      } else if ((key === 'facilities' || key === 'tenders' || key === 'pressCoverage') && 'items' in val && Array.isArray((val as { items?: unknown[] }).items)) {
+      } else if ((key === 'facilities' || key === 'tenders' || key === 'pressCoverage' || key === 'newsArticles') && 'items' in val && Array.isArray((val as { items?: unknown[] }).items)) {
         counts[key] = (val as { items: unknown[] }).items.length;
+      } else if (key === 'eureka' && ('posts' in val || 'comments' in val)) {
+        const eu = val as { posts?: unknown[]; comments?: unknown[] };
+        counts[key] = (eu.posts?.length ?? 0) + (eu.comments?.length ?? 0);
       } else {
         counts[key] = 1;
       }

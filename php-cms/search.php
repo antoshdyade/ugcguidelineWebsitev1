@@ -96,6 +96,18 @@ if (mb_strlen($q) >= 2) {
             $results[] = ['type' => 'Newspaper Cutout · ' . $r['publication_name'] . ' (' . $r['publication_date'] . ')', 'title' => $r['title'], 'url' => 'press-coverage.php?id=' . (int)$r['id']];
         }
 
+        $naStmt = $pdo->prepare("SELECT id, slug, title, category, published_date FROM news_articles WHERE is_published = 1 AND moderation_status = 'published' AND (title LIKE ? OR subtitle LIKE ? OR category LIKE ? OR author_name LIKE ? OR summary LIKE ? OR tags_json LIKE ?) ORDER BY is_pinned DESC, published_date DESC, id DESC LIMIT 6");
+        $naStmt->execute([$like, $like, $like, $like, $like, $like]);
+        foreach ($naStmt->fetchAll() as $r) {
+            $results[] = ['type' => 'News Article · ' . $r['category'] . ' (' . $r['published_date'] . ')', 'title' => $r['title'], 'url' => 'news-articles.php?slug=' . urlencode((string)$r['slug'])];
+        }
+
+        $euStmt = $pdo->prepare("SELECT id, slug, title, department_code, practice_category FROM eureka_posts WHERE is_published = 1 AND moderation_status = 'published' AND (title LIKE ? OR department_code LIKE ? OR department_name LIKE ? OR practice_category LIKE ? OR author_name LIKE ? OR summary LIKE ? OR outcomes_and_impact LIKE ?) ORDER BY is_featured DESC, published_date DESC, id DESC LIMIT 6");
+        $euStmt->execute([$like, $like, $like, $like, $like, $like, $like]);
+        foreach ($euStmt->fetchAll() as $r) {
+            $results[] = ['type' => 'Eureka Practice · ' . $r['department_code'] . ' (' . $r['practice_category'] . ')', 'title' => $r['title'], 'url' => 'eureka.php?slug=' . urlencode((string)$r['slug'])];
+        }
+
         if (function_exists('getCreditsPageConfig')) {
             $cpCfg = getCreditsPageConfig($pdo);
             $ql = strtolower($q);

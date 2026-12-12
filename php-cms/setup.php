@@ -111,6 +111,9 @@ try {
         && in_array('facilities', $tables, true)
         && in_array('tender_notices', $tables, true)
         && in_array('press_cutouts', $tables, true)
+        && in_array('news_articles', $tables, true)
+        && in_array('eureka_posts', $tables, true)
+        && in_array('eureka_comments', $tables, true)
         && in_array('content_pending_revisions', $tables, true);
     if (in_array('users', $tables, true)) {
         $usersCount = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();

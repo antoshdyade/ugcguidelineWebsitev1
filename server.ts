@@ -7,7 +7,9 @@ import { createServer as createViteServer } from 'vite';
 import {
   createSeedAlumniData,
   createSeedDatabase,
+  createSeedEurekaData,
   createSeedFacilitiesData,
+  createSeedNewsArticlesData,
   createSeedPressCoverageData,
   createSeedResearchPortfolio,
   createSeedSportsData,
@@ -62,12 +64,15 @@ import {
 import {
   DEFAULT_DOCUMENT_CATEGORIES,
   DEFAULT_EMAIL_PUSH_CONFIG,
+  DEFAULT_EUREKA_PORTAL_CONFIG,
   DEFAULT_FEEDBACK_SECTIONS,
   DEFAULT_GRIEVANCE_PORTAL_CONFIG,
+  DEFAULT_NEWS_ARTICLES_PORTAL_CONFIG,
   DEFAULT_PRESS_COVERAGE_PORTAL_CONFIG,
   canPublishDirectly,
   canUserManageDocumentCategory,
   computeFeedbackMetrics,
+  evaluateEurekaCommentSpam,
   generateReferenceCode,
   isExternalPaperSubmissionActive,
   isRecordPublished,
@@ -78,6 +83,7 @@ import {
   normalizeHeaderConfig,
   normalizeSocialSharingConfig,
   queuePendingRevision,
+  sanitizePublicEurekaComments,
   syncLegacySocialLinks,
   validateAlumniPledgeInput,
   validateConferenceRegistrationInput,
@@ -141,6 +147,10 @@ import type {
   DocumentSectionType,
   EmailDispatchLogEntry,
   EmailPushConfig,
+  EurekaCommentItem,
+  EurekaCommentStatus,
+  EurekaData,
+  EurekaPostItem,
   FacilitiesData,
   FacilityItem,
   FeedbackEntry,
@@ -148,6 +158,9 @@ import type {
   GrievanceStatus,
   GrievanceTicket,
   HomeComponentPlacement,
+  NewsArticleCustomField,
+  NewsArticleItem,
+  NewsArticlesData,
   NewspaperCutoutCustomField,
   NewspaperCutoutItem,
   PendingContentRevision,
@@ -585,6 +598,7 @@ async function startServer() {
 
   const rateWindowMap = new Map<string, number[]>();
   const loginFailureMap = new Map<string, { count: number; lockedUntil: number }>();
+  const eurekaCommentRateMap = new Map<string, number[]>();
 
   // Global WAF, IP Blocklist & Sliding-Window Rate Limiter
   app.use((req, res, next) => {
@@ -883,6 +897,8 @@ async function startServer() {
     const facilitiesRaw = db.facilities ?? createSeedFacilitiesData();
     const tendersRaw = db.tenders ?? createSeedTendersData();
     const pressRaw = db.pressCoverage ?? createSeedPressCoverageData();
+    const newsArticlesRaw = db.newsArticles ?? createSeedNewsArticlesData();
+    const eurekaRaw = db.eureka ?? createSeedEurekaData();
     const researchRaw = db.researchPortfolio ?? createSeedResearchPortfolio();
     const placementsRaw = db.placements ?? createSeedDatabase().placements!;
     const publicSettings = {
@@ -954,6 +970,25 @@ async function startServer() {
           ),
         ),
       },
+      newsArticles: {
+        config: { ...DEFAULT_NEWS_ARTICLES_PORTAL_CONFIG, ...(newsArticlesRaw.config || {}) },
+        items: sortByOrder(
+          (newsArticlesRaw.items ?? []).filter(
+            (item) => item.isPublished && isRecordPublished(item, 'moderationStatus'),
+          ),
+        ),
+      },
+      eureka: {
+        config: { ...DEFAULT_EUREKA_PORTAL_CONFIG, ...(eurekaRaw.config || {}) },
+        posts: sortByOrder(
+          (eurekaRaw.posts ?? []).filter(
+            (item) => item.isPublished && isRecordPublished(item, 'moderationStatus'),
+          ),
+        ),
+        comments: sanitizePublicEurekaComments(
+          (eurekaRaw.comments ?? []).filter((c) => c.status === 'approved'),
+        ),
+      },
       researchPortfolio: {
         config: researchRaw.config,
         projects: sortByOrder((researchRaw.projects ?? []).filter((p) => p.isPublished && isRecordPublished(p, 'moderationStatus'))),
@@ -970,6 +1005,153 @@ async function startServer() {
         uniqueVisitors: hitCounter.uniqueVisitors,
         lastHitAt: hitCounter.lastHitAt,
       },
+    });
+  });
+
+  // Public News Article view counter
+  app.post('/api/public/news-articles/:id/view', (req, res) => {
+    const na = ensureNewsArticlesState();
+    const article = na.items.find((x) => x.id === Number(req.params.id));
+    if (!article || !article.isPublished || !isRecordPublished(article, 'moderationStatus')) {
+      res.status(404).json({ error: 'News article not found.' });
+      return;
+    }
+    article.viewCount = Number(article.viewCount || 0) + 1;
+    db.newsArticles = na;
+    saveDatabase();
+    res.json({ ok: true, viewCount: article.viewCount });
+  });
+
+  // Public Eureka Innovative Practice Viewer Comment Submission (Anti-Spam + CAPTCHA + Admin Approval Queue)
+  app.post('/api/public/eureka/posts/:id/comments', (req, res) => {
+    const eu = ensureEurekaState();
+    const postId = Number(req.params.id);
+    const post = eu.posts.find((p) => p.id === postId);
+    if (!post || !post.isPublished || !isRecordPublished(post, 'moderationStatus')) {
+      res.status(404).json({ error: 'Eureka innovative practice post not found.' });
+      return;
+    }
+    if (eu.config.allowPublicComments === false || post.allowComments === false) {
+      res.status(403).json({ error: 'Comments are disabled for this innovative practice post.' });
+      return;
+    }
+
+    const clientIp = normalizeClientIp(
+      req.ip || req.socket.remoteAddress || '127.0.0.1',
+      typeof req.headers['x-forwarded-for'] === 'string' ? req.headers['x-forwarded-for'] : undefined,
+    );
+
+    // 1. Sliding-window rate limiting & minimum cooldown per IP + post
+    const rateKey = `${clientIp}:${postId}`;
+    const now = Date.now();
+    const recentHits = (eurekaCommentRateMap.get(rateKey) || []).filter((ts) => now - ts < 10 * 60_000);
+    const latestHit = recentHits[recentHits.length - 1];
+    if (recentHits.length >= 4 || (latestHit && now - latestHit < 25_000)) {
+      recordVisitorEvent(req, {
+        statusCode: 429,
+        severity: 'warning',
+        eventType: 'security_block',
+        threatCategory: 'Eureka Comment Rate Limit / Cooldown Triggered',
+      });
+      res.status(429).json({
+        error: 'Rate limit exceeded. Please wait at least 25 seconds before posting another comment.',
+      });
+      return;
+    }
+
+    const body = req.body as {
+      authorName?: string;
+      authorEmail?: string;
+      authorAffiliation?: string;
+      commentBody?: string;
+      captchaId?: string;
+      captchaAnswer?: string;
+      websiteUrl?: string;
+      formLoadedAt?: number;
+    };
+
+    // 2. Single-use CAPTCHA check (when required)
+    if (eu.config.requireCaptchaOnComments !== false) {
+      const captchaCheck = verifyCaptchaChallenge(body.captchaId, body.captchaAnswer);
+      if (!captchaCheck.valid) {
+        res.status(400).json({ error: captchaCheck.reason || 'Invalid CAPTCHA verification.' });
+        return;
+      }
+    }
+
+    // 3. Multi-layer anti-spam checks (honeypot, dwell time, link limit, HTML/XSS filter, spam keywords, duplicate flood)
+    const elapsedMs = typeof body.formLoadedAt === 'number' && Number.isFinite(body.formLoadedAt)
+      ? Math.max(0, now - body.formLoadedAt)
+      : undefined;
+    const recentBodies = eu.comments
+      .filter((c) => c.postId === postId)
+      .slice(-25)
+      .map((c) => c.commentBody);
+
+    const spamEval = evaluateEurekaCommentSpam({
+      authorName: String(body.authorName || ''),
+      authorEmail: String(body.authorEmail || ''),
+      commentBody: String(body.commentBody || ''),
+      honeypot: String(body.websiteUrl || ''),
+      elapsedMs,
+      recentBodies,
+    });
+
+    if (!spamEval.allowed || spamEval.isSpam) {
+      if (spamEval.isSpam) {
+        recordVisitorEvent(req, {
+          statusCode: 400,
+          severity: 'warning',
+          eventType: 'security_block',
+          threatCategory: `Eureka Comment Blocked (${spamEval.reason || 'Spam Filter'})`,
+        });
+      }
+      res.status(400).json({ error: spamEval.reason || 'Comment rejected by anti-spam verification.' });
+      return;
+    }
+
+    // Record successful rate timestamp
+    recentHits.push(now);
+    eurekaCommentRateMap.set(rateKey, recentHits);
+
+    const nextId = Math.max(0, ...eu.comments.map((c) => c.id)) + 1;
+    const newComment: EurekaCommentItem = {
+      id: nextId,
+      postId: post.id,
+      authorName: String(body.authorName).trim(),
+      authorEmail: body.authorEmail ? String(body.authorEmail).trim().toLowerCase() : '',
+      authorAffiliation: String(body.authorAffiliation || 'Campus Reader').trim(),
+      commentBody: String(body.commentBody).trim(),
+      status: 'pending_approval',
+      submittedIp: clientIp,
+      createdAt: new Date().toISOString().replace('T', ' ').slice(0, 16),
+    };
+
+    eu.comments.push(newComment);
+    db.eureka = eu;
+
+    // Also queue into Super Admin Pending Approvals alongside Eureka Comment Moderation
+    const revisionActor: CmsUser = {
+      id: 0,
+      fullName: newComment.authorName,
+      email: newComment.authorEmail || `visitor@${req.hostname || 'campus.local'}`,
+      role: 'content_editor',
+      isActive: true,
+    };
+    recordModerationQueue(revisionActor, {
+      entityTable: 'eureka_comments',
+      entityId: newComment.id,
+      actionType: 'update',
+      entityTitle: `Eureka Comment on "${post.title}" by ${newComment.authorName}`,
+      currentSnapshot: { status: 'pending_approval', commentBody: newComment.commentBody },
+      proposedPayload: { ...newComment, status: 'approved' },
+    });
+
+    saveDatabase();
+    res.status(201).json({
+      ok: true,
+      comment: sanitizePublicEurekaComments([newComment])[0],
+      message: 'Thank you! Your comment passed verification and is awaiting Administrator moderation before publishing.',
     });
   });
 
@@ -1991,6 +2173,8 @@ async function startServer() {
       facilities: ensureFacilitiesState(),
       tenders: ensureTendersState(),
       pressCoverage: ensurePressCoverageState(),
+      newsArticles: ensureNewsArticlesState(),
+      eureka: ensureEurekaState(),
       researchPortfolio: ensureResearchPortfolioState(),
       grievances: db.grievances ?? [],
       feedbackSections: sortByOrder(db.feedbackSections ?? DEFAULT_FEEDBACK_SECTIONS),
@@ -2066,6 +2250,27 @@ async function startServer() {
     return {
       config: { ...DEFAULT_PRESS_COVERAGE_PORTAL_CONFIG, ...(db.pressCoverage.config || {}) },
       items: sortByOrder(db.pressCoverage.items ?? []),
+    };
+  }
+
+  function ensureNewsArticlesState(): NewsArticlesData {
+    if (!db.newsArticles) {
+      db.newsArticles = createSeedNewsArticlesData();
+    }
+    return {
+      config: { ...DEFAULT_NEWS_ARTICLES_PORTAL_CONFIG, ...(db.newsArticles.config || {}) },
+      items: sortByOrder(db.newsArticles.items ?? []),
+    };
+  }
+
+  function ensureEurekaState(): EurekaData {
+    if (!db.eureka) {
+      db.eureka = createSeedEurekaData();
+    }
+    return {
+      config: { ...DEFAULT_EUREKA_PORTAL_CONFIG, ...(db.eureka.config || {}) },
+      posts: sortByOrder(db.eureka.posts ?? []),
+      comments: [...(db.eureka.comments ?? [])],
     };
   }
 
@@ -9907,6 +10112,750 @@ async function startServer() {
   });
 
   // ============================================================================
+  // NEWS ARTICLES PUBLISHING ADMIN CRUD (WITH RBAC & APPROVAL QUEUE)
+  // ============================================================================
+  function slugifyEditorial(text: string, fallbackPrefix: string): string {
+    const clean = text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 80);
+    return clean || `${fallbackPrefix}-${Date.now()}`;
+  }
+
+  app.put('/api/admin/news-articles/config', requireAdmin('news_articles'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const na = ensureNewsArticlesState();
+    const b = req.body as Partial<NewsArticlesData['config']>;
+    const nextConfig = {
+      ...na.config,
+      ...(b.heroBadge !== undefined ? { heroBadge: String(b.heroBadge).trim() } : {}),
+      ...(b.heroTitle !== undefined ? { heroTitle: String(b.heroTitle).trim() } : {}),
+      ...(b.heroSubtitle !== undefined ? { heroSubtitle: String(b.heroSubtitle).trim() } : {}),
+      ...(b.editorialDeskName !== undefined ? { editorialDeskName: String(b.editorialDeskName).trim() } : {}),
+      ...(b.editorialEmail !== undefined ? { editorialEmail: String(b.editorialEmail).trim() } : {}),
+      ...(b.editorialPhone !== undefined ? { editorialPhone: String(b.editorialPhone).trim() } : {}),
+      ...(b.officeAddress !== undefined ? { officeAddress: String(b.officeAddress).trim() } : {}),
+      ...(b.submissionGuidelines !== undefined ? { submissionGuidelines: String(b.submissionGuidelines).trim() } : {}),
+      ...(Array.isArray(b.customFieldPresets)
+        ? { customFieldPresets: b.customFieldPresets.map((s) => String(s).trim()).filter(Boolean) }
+        : {}),
+    };
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueSingletonConfigUpdate(actor, {
+        configKey: 'news_articles_portal_config',
+        entityTitle: 'News Articles Editorial Desk Configuration',
+        auditAction: 'UPDATE_NEWS_ARTICLES_CONFIG',
+        auditCategory: 'News Articles Portal',
+        currentSnapshot: structuredClone(na.config) as unknown as Record<string, unknown>,
+        proposedPayload: nextConfig as unknown as Record<string, unknown>,
+      }));
+      return;
+    }
+    na.config = nextConfig;
+    db.newsArticles = na;
+    addAudit(actor, 'UPDATE_NEWS_ARTICLES_CONFIG', 'News Articles Portal', na.config.heroTitle);
+    saveDatabase();
+    res.json(na.config);
+  });
+
+  app.post('/api/admin/news-articles/items', requireAdmin('news_articles'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const na = ensureNewsArticlesState();
+    const b = req.body as Partial<NewsArticleItem>;
+    if (!b.title?.trim() || !b.summary?.trim() || !b.publishedDate?.trim()) {
+      res.status(400).json({ error: 'Headline title, summary excerpt, and published date are required.' });
+      return;
+    }
+    let cleanCover = String(b.featuredImageUrl || '').trim();
+    if (cleanCover) {
+      const check = validateExternalDocumentUrl(cleanCover);
+      if (!check.valid || !check.normalizedUrl) {
+        res.status(400).json({ error: check.reason || 'Invalid featured image URL.' });
+        return;
+      }
+      cleanCover = check.normalizedUrl;
+    } else {
+      cleanCover = '/src/assets/images/news_academic_convocation_1796983392972.jpg';
+    }
+    let cleanAttachment = String(b.attachmentUrl || '').trim();
+    if (cleanAttachment) {
+      const check = validateExternalDocumentUrl(cleanAttachment);
+      if (!check.valid || !check.normalizedUrl) {
+        res.status(400).json({ error: check.reason || 'Invalid attachment URL.' });
+        return;
+      }
+      cleanAttachment = check.normalizedUrl;
+    }
+    let cleanExtRef = String(b.externalReferenceUrl || '').trim();
+    if (cleanExtRef) {
+      const check = validateExternalDocumentUrl(cleanExtRef);
+      if (!check.valid || !check.normalizedUrl) {
+        res.status(400).json({ error: check.reason || 'Invalid external reference URL.' });
+        return;
+      }
+      cleanExtRef = check.normalizedUrl;
+    }
+
+    const baseSlug = slugifyEditorial(String(b.slug || b.title), 'news');
+    let uniqueSlug = baseSlug;
+    let suffix = 2;
+    while (na.items.some((x) => x.slug === uniqueSlug)) {
+      uniqueSlug = `${baseSlug}-${suffix++}`;
+    }
+
+    const rawDeptCode = String(b.authorDepartmentCode || '').trim();
+    const matchedDept = rawDeptCode && rawDeptCode.toUpperCase() !== 'ALL'
+      ? db.departments.find((d) => d.code.toLowerCase() === rawDeptCode.toLowerCase())
+      : undefined;
+    const direct = canPublishDirectly(actor.role);
+    const nextId = Math.max(0, ...na.items.map((x) => x.id)) + 1;
+    const cleanCustomFields: NewsArticleCustomField[] = Array.isArray(b.customFields)
+      ? b.customFields
+          .filter((cf) => cf && String(cf.label || '').trim())
+          .map((cf) => ({ label: String(cf.label).trim(), value: String(cf.value || '').trim() }))
+      : [];
+
+    const item: NewsArticleItem = {
+      id: nextId,
+      slug: uniqueSlug,
+      title: b.title.trim(),
+      subtitle: String(b.subtitle || '').trim(),
+      category: String(b.category || 'Academic & Research').trim(),
+      authorDepartmentCode: matchedDept ? matchedDept.code : (rawDeptCode || 'ALL'),
+      authorName: String(b.authorName || actor.fullName || 'Editorial Desk').trim(),
+      authorDesignation: String(b.authorDesignation || 'Institutional Editorial Desk').trim(),
+      publishedDate: b.publishedDate.trim(),
+      readingTimeMinutes: Math.max(1, Number(b.readingTimeMinutes || 3)),
+      featuredImageUrl: cleanCover,
+      featuredImageCaption: String(b.featuredImageCaption || '').trim(),
+      summary: b.summary.trim(),
+      contentHtml: String(b.contentHtml || `<p>${b.summary.trim()}</p>`),
+      attachmentUrl: cleanAttachment,
+      attachmentLabel: String(b.attachmentLabel || '').trim(),
+      externalReferenceUrl: cleanExtRef,
+      tags: Array.isArray(b.tags) ? b.tags.map((t) => String(t).trim()).filter(Boolean) : [],
+      customFields: cleanCustomFields,
+      isBreaking: Boolean(b.isBreaking),
+      isFeatured: Boolean(b.isFeatured),
+      isPinned: Boolean(b.isPinned),
+      isPublished: direct ? b.isPublished !== false : false,
+      isShareable: b.isShareable !== undefined ? Boolean(b.isShareable) : true,
+      viewCount: 0,
+      moderationStatus: direct ? 'published' : 'pending_approval',
+      submittedBy: actor.email,
+      sortOrder: Number(b.sortOrder ?? na.items.length + 1),
+    };
+
+    na.items.push(item);
+    db.newsArticles = na;
+    if (!direct) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'newsArticles',
+        entityId: item.id,
+        actionType: 'create',
+        entityTitle: item.title,
+        currentSnapshot: null,
+        proposedPayload: { ...item, isPublished: b.isPublished !== false, moderationStatus: 'published' },
+      });
+      addAudit(actor, 'QUEUE_CREATE_NEWS_ARTICLE', 'News Articles', item.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item,
+        message: `News article "${item.title}" submitted for Super Admin approval.`,
+      });
+      return;
+    }
+    addAudit(actor, 'CREATE_NEWS_ARTICLE', 'News Articles', item.title);
+    saveDatabase();
+    res.status(201).json(item);
+  });
+
+  app.put('/api/admin/news-articles/items/reorder', requireAdmin('news_articles'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const na = ensureNewsArticlesState();
+    const { orderedIds } = req.body as { orderedIds?: number[] };
+    if (!Array.isArray(orderedIds)) {
+      res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
+    }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'newsArticles',
+        entityTitle: 'News Articles Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(na.items).map((x) => x.id),
+        auditCategory: 'News Articles',
+      }));
+      return;
+    }
+    na.items = applyReorderIds(na.items, orderedIds);
+    db.newsArticles = na;
+    addAudit(actor, 'REORDER_NEWS_ARTICLES', 'News Articles', `${orderedIds.length} articles`);
+    saveDatabase();
+    res.json({ ok: true, items: na.items });
+  });
+
+  app.put('/api/admin/news-articles/items/:id', requireAdmin('news_articles'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const na = ensureNewsArticlesState();
+    const item = na.items.find((x) => x.id === Number(req.params.id));
+    if (!item) {
+      res.status(404).json({ error: 'News article not found.' });
+      return;
+    }
+    const { id: _id, ...rawRest } = req.body as Partial<NewsArticleItem>;
+    const rest: Partial<NewsArticleItem> = { ...rawRest };
+    if (rest.featuredImageUrl !== undefined && String(rest.featuredImageUrl).trim()) {
+      const check = validateExternalDocumentUrl(String(rest.featuredImageUrl));
+      if (!check.valid || !check.normalizedUrl) {
+        res.status(400).json({ error: check.reason || 'Invalid featured image URL.' });
+        return;
+      }
+      rest.featuredImageUrl = check.normalizedUrl;
+    }
+    if (rest.attachmentUrl !== undefined && String(rest.attachmentUrl).trim()) {
+      const check = validateExternalDocumentUrl(String(rest.attachmentUrl));
+      if (!check.valid || !check.normalizedUrl) {
+        res.status(400).json({ error: check.reason || 'Invalid attachment URL.' });
+        return;
+      }
+      rest.attachmentUrl = check.normalizedUrl;
+    }
+    if (rest.externalReferenceUrl !== undefined && String(rest.externalReferenceUrl).trim()) {
+      const check = validateExternalDocumentUrl(String(rest.externalReferenceUrl));
+      if (!check.valid || !check.normalizedUrl) {
+        res.status(400).json({ error: check.reason || 'Invalid external reference URL.' });
+        return;
+      }
+      rest.externalReferenceUrl = check.normalizedUrl;
+    }
+    if (rest.authorDepartmentCode !== undefined) {
+      const rawCode = String(rest.authorDepartmentCode).trim();
+      const matchedDept = rawCode && rawCode.toUpperCase() !== 'ALL'
+        ? db.departments.find((d) => d.code.toLowerCase() === rawCode.toLowerCase())
+        : undefined;
+      rest.authorDepartmentCode = matchedDept ? matchedDept.code : (rawCode || 'ALL');
+    }
+    if (rest.slug !== undefined && String(rest.slug).trim()) {
+      const nextSlug = slugifyEditorial(String(rest.slug), 'news');
+      if (na.items.some((x) => x.id !== item.id && x.slug === nextSlug)) {
+        res.status(409).json({ error: `Slug "${nextSlug}" is already assigned to another article.` });
+        return;
+      }
+      rest.slug = nextSlug;
+    }
+
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(item) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'newsArticles',
+        entityId: item.id,
+        actionType: 'update',
+        entityTitle: String(rest.title || item.title),
+        currentSnapshot: snap,
+        proposedPayload: { ...snap, ...rest, moderationStatus: 'published' },
+      });
+      addAudit(actor, 'QUEUE_UPDATE_NEWS_ARTICLE', 'News Articles', item.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item,
+        message: `Updates to "${item.title}" queued for Super Admin approval.`,
+      });
+      return;
+    }
+    Object.assign(item, rest, { moderationStatus: 'published' });
+    db.newsArticles = na;
+    addAudit(actor, 'UPDATE_NEWS_ARTICLE', 'News Articles', item.title);
+    saveDatabase();
+    res.json(item);
+  });
+
+  app.delete('/api/admin/news-articles/items/:id', requireAdmin('news_articles'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const na = ensureNewsArticlesState();
+    const idx = na.items.findIndex((x) => x.id === Number(req.params.id));
+    if (idx === -1) {
+      res.status(404).json({ error: 'News article not found.' });
+      return;
+    }
+    const target = na.items[idx];
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(target) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'newsArticles',
+        entityId: target.id,
+        actionType: 'delete',
+        entityTitle: target.title,
+        currentSnapshot: snap,
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_NEWS_ARTICLE', 'News Articles', target.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: target,
+        message: `Deletion of "${target.title}" queued for Super Admin approval.`,
+      });
+      return;
+    }
+    const [removed] = na.items.splice(idx, 1);
+    db.newsArticles = na;
+    addAudit(actor, 'DELETE_NEWS_ARTICLE', 'News Articles', removed.title);
+    saveDatabase();
+    res.json({ ok: true });
+  });
+
+  // ============================================================================
+  // EUREKA — DEPARTMENT INNOVATIVE PRACTICES & COMMENT MODERATION (RBAC + QUEUE)
+  // ============================================================================
+  app.put('/api/admin/eureka/config', requireAdmin('eureka'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    if (actor.role === 'department_admin') {
+      res.status(403).json({ error: 'Department Coordinators cannot modify global Eureka Portal configuration.' });
+      return;
+    }
+    const eu = ensureEurekaState();
+    const b = req.body as Partial<EurekaData['config']>;
+    const nextConfig = {
+      ...eu.config,
+      ...(b.heroBadge !== undefined ? { heroBadge: String(b.heroBadge).trim() } : {}),
+      ...(b.heroTitle !== undefined ? { heroTitle: String(b.heroTitle).trim() } : {}),
+      ...(b.heroSubtitle !== undefined ? { heroSubtitle: String(b.heroSubtitle).trim() } : {}),
+      ...(b.editorialDeskName !== undefined ? { editorialDeskName: String(b.editorialDeskName).trim() } : {}),
+      ...(b.editorialEmail !== undefined ? { editorialEmail: String(b.editorialEmail).trim() } : {}),
+      ...(b.submissionGuidelines !== undefined ? { submissionGuidelines: String(b.submissionGuidelines).trim() } : {}),
+      ...(b.commentModerationNotice !== undefined ? { commentModerationNotice: String(b.commentModerationNotice).trim() } : {}),
+      ...(b.allowPublicComments !== undefined ? { allowPublicComments: Boolean(b.allowPublicComments) } : {}),
+      ...(b.requireCaptchaOnComments !== undefined ? { requireCaptchaOnComments: Boolean(b.requireCaptchaOnComments) } : {}),
+    };
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueSingletonConfigUpdate(actor, {
+        configKey: 'eureka_portal_config',
+        entityTitle: 'Eureka Innovative Practices Portal Configuration',
+        auditAction: 'UPDATE_EUREKA_CONFIG',
+        auditCategory: 'Eureka Portal',
+        currentSnapshot: structuredClone(eu.config) as unknown as Record<string, unknown>,
+        proposedPayload: nextConfig as unknown as Record<string, unknown>,
+      }));
+      return;
+    }
+    eu.config = nextConfig;
+    db.eureka = eu;
+    addAudit(actor, 'UPDATE_EUREKA_CONFIG', 'Eureka Portal', eu.config.heroTitle);
+    saveDatabase();
+    res.json(eu.config);
+  });
+
+  app.post('/api/admin/eureka/posts', requireAdmin('eureka'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const eu = ensureEurekaState();
+    const b = req.body as Partial<EurekaPostItem>;
+    const deptId = Number(b.departmentId || actor.assignedDepartmentId || actor.allowedDepartmentIds?.[0] || 0);
+    const dept = db.departments.find((d) => d.id === deptId);
+    if (!dept) {
+      res.status(400).json({ error: 'A valid Department must be selected for each Eureka innovative practice post.' });
+      return;
+    }
+    if (!canUserAccessResource(actor, 'eureka', dept.id)) {
+      res.status(403).json({
+        error: `Access denied: you are only authorized to publish Eureka posts for your assigned department.`,
+      });
+      return;
+    }
+    if (!b.title?.trim() || !b.summary?.trim() || !b.publishedDate?.trim()) {
+      res.status(400).json({ error: 'Practice title, summary, and published date are required.' });
+      return;
+    }
+
+    let cleanCover = String(b.coverImageUrl || '').trim();
+    if (cleanCover) {
+      const check = validateExternalDocumentUrl(cleanCover);
+      if (!check.valid || !check.normalizedUrl) {
+        res.status(400).json({ error: check.reason || 'Invalid cover image URL.' });
+        return;
+      }
+      cleanCover = check.normalizedUrl;
+    } else {
+      cleanCover = '/src/assets/images/eureka_smart_pedagogy_1796983394238.jpg';
+    }
+
+    let cleanAttachment = String(b.attachmentUrl || '').trim();
+    if (cleanAttachment) {
+      const check = validateExternalDocumentUrl(cleanAttachment);
+      if (!check.valid || !check.normalizedUrl) {
+        res.status(400).json({ error: check.reason || 'Invalid attachment URL.' });
+        return;
+      }
+      cleanAttachment = check.normalizedUrl;
+    }
+
+    let cleanDemoUrl = String(b.externalDemoUrl || '').trim();
+    if (cleanDemoUrl) {
+      const check = validateExternalDocumentUrl(cleanDemoUrl);
+      if (!check.valid || !check.normalizedUrl) {
+        res.status(400).json({ error: check.reason || 'Invalid external demo URL.' });
+        return;
+      }
+      cleanDemoUrl = check.normalizedUrl;
+    }
+
+    const baseSlug = slugifyEditorial(String(b.slug || `${dept.code}-${b.title}`), 'eureka');
+    let uniqueSlug = baseSlug;
+    let suffix = 2;
+    while (eu.posts.some((x) => x.slug === uniqueSlug)) {
+      uniqueSlug = `${baseSlug}-${suffix++}`;
+    }
+
+    const direct = canPublishDirectly(actor.role);
+    const nextId = Math.max(0, ...eu.posts.map((x) => x.id)) + 1;
+    const post: EurekaPostItem = {
+      id: nextId,
+      slug: uniqueSlug,
+      title: b.title.trim(),
+      departmentId: dept.id,
+      departmentCode: dept.code,
+      departmentName: dept.name,
+      practiceCategory: String(b.practiceCategory || 'Pedagogy & Teaching-Learning').trim(),
+      authorName: String(b.authorName || actor.fullName || `${dept.code} Faculty`).trim(),
+      authorDesignation: String(b.authorDesignation || 'Department Innovation Lead').trim(),
+      authorEmail: String(b.authorEmail || actor.email || '').trim(),
+      academicYear: String(b.academicYear || '2026-27').trim(),
+      publishedDate: b.publishedDate.trim(),
+      coverImageUrl: cleanCover,
+      coverImageCaption: String(b.coverImageCaption || '').trim(),
+      summary: b.summary.trim(),
+      contentHtml: String(b.contentHtml || `<p>${b.summary.trim()}</p>`),
+      outcomesAndImpact: String(b.outcomesAndImpact || '').trim(),
+      attachmentUrl: cleanAttachment,
+      attachmentLabel: String(b.attachmentLabel || '').trim(),
+      externalDemoUrl: cleanDemoUrl,
+      tags: Array.isArray(b.tags) ? b.tags.map((t) => String(t).trim()).filter(Boolean) : [],
+      allowComments: b.allowComments !== undefined ? Boolean(b.allowComments) : true,
+      isPinned: Boolean(b.isPinned),
+      isFeatured: Boolean(b.isFeatured),
+      isPublished: direct ? b.isPublished !== false : false,
+      isShareable: b.isShareable !== undefined ? Boolean(b.isShareable) : true,
+      moderationStatus: direct ? 'published' : 'pending_approval',
+      submittedBy: actor.email,
+      sortOrder: Number(b.sortOrder ?? eu.posts.length + 1),
+    };
+
+    eu.posts.push(post);
+    db.eureka = eu;
+    if (!direct) {
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'eurekaPosts',
+        entityId: post.id,
+        actionType: 'create',
+        entityTitle: `[${dept.code}] ${post.title}`,
+        currentSnapshot: null,
+        proposedPayload: { ...post, isPublished: b.isPublished !== false, moderationStatus: 'published' },
+      });
+      addAudit(actor, 'QUEUE_CREATE_EUREKA_POST', 'Eureka Portal', `${dept.code}: ${post.title}`);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: post,
+        message: `Innovative practice "${post.title}" submitted for Super Admin approval.`,
+      });
+      return;
+    }
+    addAudit(actor, 'CREATE_EUREKA_POST', 'Eureka Portal', `${dept.code}: ${post.title}`);
+    saveDatabase();
+    res.status(201).json(post);
+  });
+
+  app.put('/api/admin/eureka/posts/reorder', requireAdmin('eureka'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    if (actor.role === 'department_admin') {
+      res.status(403).json({ error: 'Department Coordinators cannot reorder cross-department Eureka posts.' });
+      return;
+    }
+    const eu = ensureEurekaState();
+    const { orderedIds } = req.body as { orderedIds?: number[] };
+    if (!Array.isArray(orderedIds)) {
+      res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
+    }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(queueCollectionReorder(actor, {
+        targetKey: 'eurekaPosts',
+        entityTitle: 'Eureka Innovative Practices Order',
+        orderedIds: orderedIds.map(Number),
+        currentIds: sortByOrder(eu.posts).map((x) => x.id),
+        auditCategory: 'Eureka Portal',
+      }));
+      return;
+    }
+    eu.posts = applyReorderIds(eu.posts, orderedIds);
+    db.eureka = eu;
+    addAudit(actor, 'REORDER_EUREKA_POSTS', 'Eureka Portal', `${orderedIds.length} posts`);
+    saveDatabase();
+    res.json({ ok: true, items: eu.posts });
+  });
+
+  app.put('/api/admin/eureka/posts/:id', requireAdmin('eureka'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const eu = ensureEurekaState();
+    const post = eu.posts.find((x) => x.id === Number(req.params.id));
+    if (!post) {
+      res.status(404).json({ error: 'Eureka innovative practice post not found.' });
+      return;
+    }
+    if (!canUserAccessResource(actor, 'eureka', post.departmentId)) {
+      res.status(403).json({ error: 'Access denied: you may only update Eureka posts for your assigned department.' });
+      return;
+    }
+    const { id: _id, ...rawRest } = req.body as Partial<EurekaPostItem>;
+    const rest: Partial<EurekaPostItem> = { ...rawRest };
+
+    if (rest.departmentId !== undefined) {
+      const targetDept = db.departments.find((d) => d.id === Number(rest.departmentId));
+      if (!targetDept) {
+        res.status(400).json({ error: 'Invalid target department.' });
+        return;
+      }
+      if (!canUserAccessResource(actor, 'eureka', targetDept.id)) {
+        res.status(403).json({ error: 'Access denied: cannot reassign post to another department.' });
+        return;
+      }
+      rest.departmentId = targetDept.id;
+      rest.departmentCode = targetDept.code;
+      rest.departmentName = targetDept.name;
+    }
+    if (rest.coverImageUrl !== undefined && String(rest.coverImageUrl).trim()) {
+      const check = validateExternalDocumentUrl(String(rest.coverImageUrl));
+      if (!check.valid || !check.normalizedUrl) {
+        res.status(400).json({ error: check.reason || 'Invalid cover image URL.' });
+        return;
+      }
+      rest.coverImageUrl = check.normalizedUrl;
+    }
+    if (rest.attachmentUrl !== undefined && String(rest.attachmentUrl).trim()) {
+      const check = validateExternalDocumentUrl(String(rest.attachmentUrl));
+      if (!check.valid || !check.normalizedUrl) {
+        res.status(400).json({ error: check.reason || 'Invalid attachment or demo URL.' });
+        return;
+      }
+      rest.attachmentUrl = check.normalizedUrl;
+    }
+    if (rest.externalDemoUrl !== undefined && String(rest.externalDemoUrl).trim()) {
+      const check = validateExternalDocumentUrl(String(rest.externalDemoUrl));
+      if (!check.valid || !check.normalizedUrl) {
+        res.status(400).json({ error: check.reason || 'Invalid external demo URL.' });
+        return;
+      }
+      rest.externalDemoUrl = check.normalizedUrl;
+    }
+    if (rest.slug !== undefined && String(rest.slug).trim()) {
+      const nextSlug = slugifyEditorial(String(rest.slug), 'eureka');
+      if (eu.posts.some((x) => x.id !== post.id && x.slug === nextSlug)) {
+        res.status(409).json({ error: `Slug "${nextSlug}" is already assigned to another Eureka post.` });
+        return;
+      }
+      rest.slug = nextSlug;
+    }
+
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(post) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'eurekaPosts',
+        entityId: post.id,
+        actionType: 'update',
+        entityTitle: `[${String(rest.departmentCode || post.departmentCode)}] ${String(rest.title || post.title)}`,
+        currentSnapshot: snap,
+        proposedPayload: { ...snap, ...rest, moderationStatus: 'published' },
+      });
+      addAudit(actor, 'QUEUE_UPDATE_EUREKA_POST', 'Eureka Portal', post.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: post,
+        message: `Updates to "${post.title}" queued for Super Admin approval.`,
+      });
+      return;
+    }
+    Object.assign(post, rest, { moderationStatus: 'published' });
+    db.eureka = eu;
+    addAudit(actor, 'UPDATE_EUREKA_POST', 'Eureka Portal', `${post.departmentCode}: ${post.title}`);
+    saveDatabase();
+    res.json(post);
+  });
+
+  app.delete('/api/admin/eureka/posts/:id', requireAdmin('eureka'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const eu = ensureEurekaState();
+    const idx = eu.posts.findIndex((x) => x.id === Number(req.params.id));
+    if (idx === -1) {
+      res.status(404).json({ error: 'Eureka innovative practice post not found.' });
+      return;
+    }
+    const target = eu.posts[idx];
+    if (!canUserAccessResource(actor, 'eureka', target.departmentId)) {
+      res.status(403).json({ error: 'Access denied: you may only delete Eureka posts for your assigned department.' });
+      return;
+    }
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(target) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'eurekaPosts',
+        entityId: target.id,
+        actionType: 'delete',
+        entityTitle: `[${target.departmentCode}] ${target.title}`,
+        currentSnapshot: snap,
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_EUREKA_POST', 'Eureka Portal', target.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: target,
+        message: `Deletion of "${target.title}" queued for Super Admin approval.`,
+      });
+      return;
+    }
+    const [removed] = eu.posts.splice(idx, 1);
+    eu.comments = eu.comments.filter((c) => c.postId !== removed.id);
+    db.eureka = eu;
+    addAudit(actor, 'DELETE_EUREKA_POST', 'Eureka Portal', `${removed.departmentCode}: ${removed.title}`);
+    saveDatabase();
+    res.json({ ok: true });
+  });
+
+  app.put('/api/admin/eureka/comments/:id', requireAdmin('eureka'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const eu = ensureEurekaState();
+    const comment = eu.comments.find((c) => c.id === Number(req.params.id));
+    if (!comment) {
+      res.status(404).json({ error: 'Eureka comment not found.' });
+      return;
+    }
+    const parentPost = eu.posts.find((p) => p.id === comment.postId);
+    const ownerDeptId = parentPost?.departmentId;
+    if (ownerDeptId && !canUserAccessResource(actor, 'eureka', ownerDeptId)) {
+      res.status(403).json({ error: 'Access denied: you may only moderate comments on your department Eureka posts.' });
+      return;
+    }
+
+    const { status, moderatorNote } = req.body as {
+      status?: EurekaCommentStatus;
+      moderatorNote?: string;
+    };
+    const allowedStatuses: EurekaCommentStatus[] = ['pending_approval', 'approved', 'spam', 'rejected'];
+    const nextStatus: EurekaCommentStatus = status && allowedStatuses.includes(status) ? status : 'approved';
+    const nextNote = moderatorNote !== undefined ? String(moderatorNote).trim() : (comment.moderatorNote || '');
+
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(comment) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'eureka_comments',
+        entityId: comment.id,
+        actionType: 'update',
+        entityTitle: `Eureka Comment (${nextStatus.toUpperCase()}) by ${comment.authorName}`,
+        currentSnapshot: snap,
+        proposedPayload: { ...snap, status: nextStatus, moderatorNote: nextNote, moderatedBy: actor.email },
+      });
+      addAudit(actor, 'QUEUE_MODERATE_EUREKA_COMMENT', 'Eureka Comments', `#${comment.id} -> ${nextStatus}`);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        comment,
+        message: `Comment moderation (${nextStatus}) queued for Super Admin approval.`,
+      });
+      return;
+    }
+
+    comment.status = nextStatus;
+    comment.moderatorNote = nextNote;
+    comment.moderatedBy = actor.email;
+    comment.moderatedAt = new Date().toISOString().replace('T', ' ').slice(0, 16);
+    db.eureka = eu;
+
+    // Resolve any pending moderation revision tied to this comment so queues stay in sync
+    for (const rev of ensurePendingRevisions()) {
+      if (rev.entityTable === 'eureka_comments' && Number(rev.entityId) === comment.id && rev.status === 'pending_approval') {
+        rev.status = nextStatus === 'approved' ? 'approved' : 'rejected';
+        rev.reviewedBy = actor.email;
+        rev.reviewedAt = new Date().toISOString();
+        rev.reviewNote = `Moderated directly in Eureka Panel (${nextStatus})`;
+      }
+    }
+
+    addAudit(actor, 'MODERATE_EUREKA_COMMENT', 'Eureka Comments', `${comment.authorName} -> ${nextStatus}`);
+    saveDatabase();
+    res.json({ ok: true, comment });
+  });
+
+  app.delete('/api/admin/eureka/comments/:id', requireAdmin('eureka'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const eu = ensureEurekaState();
+    const idx = eu.comments.findIndex((c) => c.id === Number(req.params.id));
+    if (idx === -1) {
+      res.status(404).json({ error: 'Eureka comment not found.' });
+      return;
+    }
+    const target = eu.comments[idx];
+    const parentPost = eu.posts.find((p) => p.id === target.postId);
+    const ownerDeptId = parentPost?.departmentId;
+    if (ownerDeptId && !canUserAccessResource(actor, 'eureka', ownerDeptId)) {
+      res.status(403).json({ error: 'Access denied: you may only delete comments on your department Eureka posts.' });
+      return;
+    }
+
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(target) as unknown as Record<string, unknown>;
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'eureka_comments',
+        entityId: target.id,
+        actionType: 'delete',
+        entityTitle: `Delete Eureka Comment by ${target.authorName}`,
+        currentSnapshot: snap,
+        proposedPayload: null,
+      });
+      addAudit(actor, 'QUEUE_DELETE_EUREKA_COMMENT', 'Eureka Comments', `#${target.id}`);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        message: `Deletion of comment by "${target.authorName}" queued for Super Admin approval.`,
+      });
+      return;
+    }
+
+    eu.comments.splice(idx, 1);
+    db.eureka = eu;
+    for (const rev of ensurePendingRevisions()) {
+      if (rev.entityTable === 'eureka_comments' && Number(rev.entityId) === target.id && rev.status === 'pending_approval') {
+        rev.status = 'rejected';
+        rev.reviewedBy = actor.email;
+        rev.reviewedAt = new Date().toISOString();
+        rev.reviewNote = 'Comment deleted by Super Admin';
+      }
+    }
+    addAudit(actor, 'DELETE_EUREKA_COMMENT', 'Eureka Comments', target.authorName);
+    saveDatabase();
+    res.json({ ok: true });
+  });
+
+  // ============================================================================
   // SUPER ADMIN CONTENT APPROVAL & MODERATION WORKFLOW API
   // ============================================================================
   function getModeratedCollectionTarget(entityTable: string): {
@@ -10024,6 +10973,21 @@ async function startServer() {
         const pc = ensurePressCoverageState();
         db.pressCoverage = pc;
         return { list: pc.items, statusField: 'moderationStatus', defaultApprovedStatus: 'published' };
+      }
+      case 'newsArticles': {
+        const na = ensureNewsArticlesState();
+        db.newsArticles = na;
+        return { list: na.items, statusField: 'moderationStatus', defaultApprovedStatus: 'published' };
+      }
+      case 'eurekaPosts': {
+        const eu = ensureEurekaState();
+        db.eureka = eu;
+        return { list: eu.posts, statusField: 'moderationStatus', defaultApprovedStatus: 'published' };
+      }
+      case 'eureka_comments': {
+        const eu = ensureEurekaState();
+        db.eureka = eu;
+        return { list: eu.comments, statusField: 'status', defaultApprovedStatus: 'approved' };
       }
       case 'alumni_profiles': {
         const al = ensureAlumniState();
@@ -10297,6 +11261,18 @@ async function startServer() {
         db.pressCoverage = pc;
         break;
       }
+      case 'news_articles_portal_config': {
+        const na = ensureNewsArticlesState();
+        na.config = { ...na.config, ...(cleanPayload as unknown as NewsArticlesData['config']) };
+        db.newsArticles = na;
+        break;
+      }
+      case 'eureka_portal_config': {
+        const eu = ensureEurekaState();
+        eu.config = { ...eu.config, ...(cleanPayload as unknown as EurekaData['config']) };
+        db.eureka = eu;
+        break;
+      }
       default:
         break;
     }
@@ -10428,6 +11404,18 @@ async function startServer() {
         const pc = ensurePressCoverageState();
         pc.items = applyReorderIds(pc.items, orderedIds);
         db.pressCoverage = pc;
+        break;
+      }
+      case 'newsArticles': {
+        const na = ensureNewsArticlesState();
+        na.items = applyReorderIds(na.items, orderedIds);
+        db.newsArticles = na;
+        break;
+      }
+      case 'eurekaPosts': {
+        const eu = ensureEurekaState();
+        eu.posts = applyReorderIds(eu.posts, orderedIds);
+        db.eureka = eu;
         break;
       }
       default:
@@ -10583,6 +11571,11 @@ async function startServer() {
           if (rev.entityTable === 'alumni_topics' && removedItem) {
             const al = ensureAlumniState();
             al.discussions = (al.discussions ?? []).filter((p) => p.topicId !== Number(removedItem.id));
+          }
+          if (rev.entityTable === 'eurekaPosts' && removedItem) {
+            const eu = ensureEurekaState();
+            eu.comments = eu.comments.filter((c) => c.postId !== Number(removedItem.id));
+            db.eureka = eu;
           }
           found.afterMutate?.();
         }

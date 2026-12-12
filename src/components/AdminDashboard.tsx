@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  BookOpen,
   Building2,
   Check,
   CheckSquare,
@@ -21,6 +22,7 @@ import {
   Landmark,
   Layers,
   LayoutGrid,
+  Lightbulb,
   LogOut,
   Newspaper,
   Phone,
@@ -100,6 +102,8 @@ import { ImageUploader } from './ImageUploader';
 import { LogSecurityAdminPanel } from './LogSecurityAdminPanel';
 import { PerPageRbacSelector } from './PerPageRbacSelector';
 import { PressCutoutsAdminPanel } from './PressCutoutsAdminPanel';
+import { NewsArticlesAdminPanel } from './NewsArticlesAdminPanel';
+import { EurekaAdminPanel } from './EurekaAdminPanel';
 import { RichTextEditor } from './RichTextEditor';
 import { SeoAdminPanel } from './SeoAdminPanel';
 import { SportsAdminPanel } from './SportsAdminPanel';
@@ -129,6 +133,7 @@ import type {
   DocumentSectionType,
   EmailDispatchLogEntry,
   EmailPushConfig,
+  EurekaData,
   FacilitiesData,
   FacultyCustomField,
   FacultyMember,
@@ -143,6 +148,7 @@ import type {
   LanguageOption,
   LeadershipProfile,
   MenuPlacementLocation,
+  NewsArticlesData,
   PageElementType,
   PendingContentRevision,
   PlacementsData,
@@ -187,6 +193,8 @@ interface AdminStatePayload {
   facilities?: FacilitiesData;
   tenders?: TendersData;
   pressCoverage?: PressCoverageData;
+  newsArticles?: NewsArticlesData;
+  eureka?: EurekaData;
   researchPortfolio?: ResearchPortfolioData;
   feedbackSections?: FeedbackSectionConfig[];
   feedbackEntries?: FeedbackEntry[];
@@ -216,6 +224,8 @@ type AdminTab =
   | 'facilities'
   | 'tenders'
   | 'press_cutouts'
+  | 'news_articles'
+  | 'eureka'
   | 'grievances'
   | 'alumni'
   | 'gallery'
@@ -250,6 +260,8 @@ function resolveInitialAdminTab(u: CmsUser): AdminTab {
     ['facilities', 'facilities'],
     ['tenders', 'tenders'],
     ['press_cutouts', 'press_cutouts'],
+    ['news_articles', 'news_articles'],
+    ['eureka', 'eureka'],
     ['grievances', 'grievances'],
     ['alumni', 'alumni'],
     ['gallery', 'gallery'],
@@ -1050,6 +1062,8 @@ export function AdminDashboard({
   const canFacilities = canUserAccessResource(user, 'facilities');
   const canTenders = canUserAccessResource(user, 'tenders');
   const canPressCutouts = canUserAccessResource(user, 'press_cutouts');
+  const canNewsArticles = canUserAccessResource(user, 'news_articles');
+  const canEureka = canUserAccessResource(user, 'eureka');
   const canGrievances = canUserAccessResource(user, 'grievances');
   const canAlumni = canUserAccessResource(user, 'alumni');
   const canGallery = canUserAccessResource(user, 'gallery');
@@ -1083,6 +1097,8 @@ export function AdminDashboard({
     { id: 'facilities', label: 'Campus Facilities', icon: <Landmark className="w-4 h-4" />, allowed: canFacilities },
     { id: 'tenders', label: 'Tenders & Purchase', icon: <FolderOpen className="w-4 h-4" />, allowed: canTenders },
     { id: 'press_cutouts', label: 'Newspaper Cutouts & Media', icon: <Newspaper className="w-4 h-4" />, allowed: canPressCutouts },
+    { id: 'news_articles', label: 'News Articles & Chronicles', icon: <BookOpen className="w-4 h-4" />, allowed: canNewsArticles },
+    { id: 'eureka', label: 'Eureka (Innovative Practices)', icon: <Lightbulb className="w-4 h-4" />, allowed: canEureka },
     { id: 'grievances', label: 'Grievance, Feedback & Mail', icon: <ShieldAlert className="w-4 h-4" />, allowed: canGrievances },
     { id: 'alumni', label: 'Alumni Network & Jobs', icon: <GraduationCap className="w-4 h-4" />, allowed: canAlumni },
     { id: 'gallery', label: 'Picture Gallery', icon: <ImageIcon className="w-4 h-4" />, allowed: canGallery },
@@ -10494,6 +10510,32 @@ export function AdminDashboard({
             pressCoverage={state.pressCoverage}
             settings={state.settings}
             userRole={user.role}
+            adminFetch={adminFetch}
+            uploadBinary={uploadBinaryFile}
+            notify={notify}
+          />
+        )}
+
+        {/* 10B6. NEWS ARTICLES & INSTITUTIONAL CHRONICLES ADMIN */}
+        {activeTab === 'news_articles' && canNewsArticles && state && state.newsArticles && (
+          <NewsArticlesAdminPanel
+            newsArticles={state.newsArticles}
+            departments={state.departments}
+            settings={state.settings}
+            userRole={user.role}
+            adminFetch={adminFetch}
+            uploadBinary={uploadBinaryFile}
+            notify={notify}
+          />
+        )}
+
+        {/* 10B7. EUREKA — DEPARTMENT INNOVATIVE PRACTICES & COMMENT MODERATION */}
+        {activeTab === 'eureka' && canEureka && state && state.eureka && (
+          <EurekaAdminPanel
+            eureka={state.eureka}
+            departments={state.departments}
+            settings={state.settings}
+            user={user}
             adminFetch={adminFetch}
             uploadBinary={uploadBinaryFile}
             notify={notify}

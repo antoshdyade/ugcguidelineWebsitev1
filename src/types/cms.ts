@@ -324,6 +324,8 @@ export type AdminModuleKey =
   | 'facilities'
   | 'tenders'
   | 'press_cutouts'
+  | 'news_articles'
+  | 'eureka'
   | 'grievances'
   | 'seo'
   | 'analytics';
@@ -1624,6 +1626,126 @@ export interface PressCoverageData {
   items: NewspaperCutoutItem[];
 }
 
+export interface NewsArticleCustomField {
+  label: string;
+  value: string;
+}
+
+export interface NewsArticlesPortalConfig {
+  heroBadge: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  editorialDeskName: string;
+  editorialEmail: string;
+  editorialPhone: string;
+  officeAddress: string;
+  submissionGuidelines: string;
+  customFieldPresets: string[];
+}
+
+export interface NewsArticleItem {
+  id: number;
+  title: string;
+  slug: string;
+  subtitle?: string;
+  category: string;
+  authorName: string;
+  authorDesignation?: string;
+  authorDepartmentCode?: string;
+  publishedDate: string;
+  readingTimeMinutes: number;
+  featuredImageUrl: string;
+  featuredImageCaption?: string;
+  summary: string;
+  contentHtml: string;
+  tags: string[];
+  attachmentUrl?: string;
+  attachmentLabel?: string;
+  externalReferenceUrl?: string;
+  customFields: NewsArticleCustomField[];
+  isBreaking: boolean;
+  isPinned: boolean;
+  isFeatured: boolean;
+  isPublished: boolean;
+  isShareable?: boolean;
+  moderationStatus?: ContentModerationStatus;
+  submittedBy?: string;
+  viewCount?: number;
+  sortOrder: number;
+}
+
+export interface NewsArticlesData {
+  config: NewsArticlesPortalConfig;
+  items: NewsArticleItem[];
+}
+
+export type EurekaCommentStatus = 'pending_approval' | 'approved' | 'rejected' | 'spam';
+
+export interface EurekaPortalConfig {
+  heroBadge: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  editorialDeskName: string;
+  editorialEmail: string;
+  submissionGuidelines: string;
+  commentModerationNotice: string;
+  requireCaptchaOnComments: boolean;
+  allowPublicComments: boolean;
+}
+
+export interface EurekaPostItem {
+  id: number;
+  title: string;
+  slug: string;
+  departmentId: number;
+  departmentCode: string;
+  departmentName: string;
+  practiceCategory: string;
+  academicYear: string;
+  authorName: string;
+  authorDesignation: string;
+  authorEmail?: string;
+  publishedDate: string;
+  coverImageUrl: string;
+  coverImageCaption?: string;
+  summary: string;
+  contentHtml: string;
+  outcomesAndImpact?: string;
+  attachmentUrl?: string;
+  attachmentLabel?: string;
+  externalDemoUrl?: string;
+  tags: string[];
+  allowComments: boolean;
+  isPinned: boolean;
+  isFeatured: boolean;
+  isPublished: boolean;
+  isShareable?: boolean;
+  moderationStatus?: ContentModerationStatus;
+  submittedBy?: string;
+  sortOrder: number;
+}
+
+export interface EurekaCommentItem {
+  id: number;
+  postId: number;
+  authorName: string;
+  authorEmail: string;
+  authorAffiliation: string;
+  commentBody: string;
+  status: EurekaCommentStatus;
+  moderatorNote?: string;
+  submittedIp?: string;
+  createdAt: string;
+  moderatedBy?: string;
+  moderatedAt?: string;
+}
+
+export interface EurekaData {
+  config: EurekaPortalConfig;
+  posts: EurekaPostItem[];
+  comments: EurekaCommentItem[];
+}
+
 export interface CmsDatabase {
   schemaVersion?: number;
   categories: CmsCategory[];
@@ -1645,6 +1767,8 @@ export interface CmsDatabase {
   facilities?: FacilitiesData;
   tenders?: TendersData;
   pressCoverage?: PressCoverageData;
+  newsArticles?: NewsArticlesData;
+  eureka?: EurekaData;
   researchPortfolio?: ResearchPortfolioData;
   grievances?: GrievanceTicket[];
   feedbackSections?: FeedbackSectionConfig[];
@@ -1666,7 +1790,7 @@ export interface CmsDatabase {
 
 export interface SearchResultItem {
   id: string;
-  type: 'page' | 'department' | 'faculty' | 'document' | 'notice' | 'alumni' | 'conference' | 'placement' | 'sports' | 'facility' | 'research' | 'tender' | 'press';
+  type: 'page' | 'department' | 'faculty' | 'document' | 'notice' | 'alumni' | 'conference' | 'placement' | 'sports' | 'facility' | 'research' | 'tender' | 'press' | 'news' | 'eureka';
   title: string;
   subtitle: string;
   url: string;

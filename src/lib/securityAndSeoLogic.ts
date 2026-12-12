@@ -106,6 +106,24 @@ export const DEFAULT_SEO_SETTINGS: SeoSettings = {
       keywords: 'SVCOER Newspaper Cutouts, Press Coverage, Media Clippings, Campus News Pandharpur',
       ogImageUrl: '/src/assets/images/press_cutout_naac_award_1796910761746.jpg',
     },
+    {
+      id: 'seo-news-articles',
+      routePattern: '/news-articles',
+      title: 'News & Editorial Articles | SVCOER Pandharpur',
+      description:
+        'Institutional editorial journalism, autonomous academic announcements, research milestones, and campus spotlights approved by the Editorial Desk.',
+      keywords: 'SVCOER News Articles, Institutional Editorial Desk, Campus News, Research Stories',
+      ogImageUrl: '/src/assets/images/news_academic_convocation_1796983392972.jpg',
+    },
+    {
+      id: 'seo-eureka',
+      routePattern: '/eureka',
+      title: 'Eureka — Departmental Innovative Practices | SVCOER Pandharpur',
+      description:
+        'Department-led innovative teaching-learning practices, project studios, lab breakthroughs, and moderated community commentary across SVCOER.',
+      keywords: 'SVCOER Eureka, Innovative Practices, OBE Pedagogy, Departmental Blog',
+      ogImageUrl: '/src/assets/images/eureka_smart_pedagogy_1796983394238.jpg',
+    },
   ],
 };
 
@@ -1039,10 +1057,23 @@ export function buildSitemapXml(baseUrl: string, db: CmsDatabase): string {
     { loc: `${origin}/grievance`, priority: '0.7', changefreq: 'monthly' },
     { loc: `${origin}/feedback`, priority: '0.75', changefreq: 'weekly' },
     { loc: `${origin}/tenders`, priority: '0.85', changefreq: 'daily' },
+    { loc: `${origin}/news-articles`, priority: '0.85', changefreq: 'daily' },
+    { loc: `${origin}/eureka`, priority: '0.85', changefreq: 'weekly' },
     { loc: `${origin}/press-coverage`, priority: '0.85', changefreq: 'weekly' },
     { loc: `${origin}/contact`, priority: '0.7', changefreq: 'monthly' },
     { loc: `${origin}/credits`, priority: '0.6', changefreq: 'monthly' },
   ];
+
+  for (const na of db.newsArticles?.items || []) {
+    if (na.isPublished && (!na.moderationStatus || na.moderationStatus === 'published') && na.slug) {
+      urls.push({ loc: `${origin}/news-articles?slug=${encodeURIComponent(na.slug)}`, priority: '0.75', changefreq: 'weekly' });
+    }
+  }
+  for (const ep of db.eureka?.posts || []) {
+    if (ep.isPublished && (!ep.moderationStatus || ep.moderationStatus === 'published') && ep.slug) {
+      urls.push({ loc: `${origin}/eureka?slug=${encodeURIComponent(ep.slug)}`, priority: '0.75', changefreq: 'weekly' });
+    }
+  }
 
   for (const cat of db.categories || []) {
     if (cat.menuLocation !== 'hidden') {

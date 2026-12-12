@@ -183,6 +183,8 @@ export type AdminResource =
   | 'facilities'
   | 'tenders'
   | 'press_cutouts'
+  | 'news_articles'
+  | 'eureka'
   | 'grievances'
   | 'seo'
   | 'analytics';
@@ -205,6 +207,8 @@ export const ALL_RBAC_MODULE_OPTIONS: RbacModuleOption[] = [
   { id: 'facilities', label: 'Campus Facilities & Infrastructure', description: 'Infrastructural, IT, student facilities & custom fields' },
   { id: 'tenders', label: 'Tenders & Purchase Notices', description: 'NITs, BOQs, corrigenda, procurement rules & awards' },
   { id: 'press_cutouts', label: 'Newspaper Cutouts & Media', description: 'Newspaper clippings, thumbnails, external links & approvals' },
+  { id: 'news_articles', label: 'News Articles Publishing Desk', description: 'Full-fledged institutional news articles, editorial drafts & approvals' },
+  { id: 'eureka', label: 'Eureka — Innovative Practices', description: 'Department innovative practice blogs, viewer comments & moderation' },
   { id: 'grievances', label: 'Grievance & Anti-Ragging Helpdesk', description: 'Review tickets & post resolution responses' },
   { id: 'alumni', label: 'Alumni Network, Jobs & Forum', description: 'Profiles, jobs, achievers, discussions & pledges' },
   { id: 'gallery', label: 'Picture Gallery', description: 'Campus photo albums & event pictures' },
@@ -261,6 +265,19 @@ export function canUserAccessResource(
       }
       return explicitModules.includes('departments');
     }
+    if (resource === 'eureka') {
+      if (!explicitModules.includes('eureka')) return false;
+      if (targetDepartmentId === undefined || targetDepartmentId === null) {
+        return true;
+      }
+      if (role === 'department_admin') {
+        if (explicitDepts.length > 0) return explicitDepts.includes(targetDepartmentId);
+        if (user.assignedDepartmentId) return user.assignedDepartmentId === targetDepartmentId;
+        return false;
+      }
+      if (explicitDepts.length > 0) return explicitDepts.includes(targetDepartmentId);
+      return true;
+    }
     if (resource === 'pages' && (explicitModules.includes('pages') || hasExplicitPageScope)) {
       return true;
     }
@@ -285,8 +302,27 @@ export function canUserAccessResource(
     case 'facilities':
     case 'tenders':
     case 'press_cutouts':
+    case 'news_articles':
     case 'grievances':
       return role === 'content_editor' || role === 'iqac_officer';
+    case 'eureka':
+      if (role === 'content_editor' || role === 'iqac_officer') {
+        if (targetDepartmentId !== undefined && targetDepartmentId !== null && explicitDepts.length > 0) {
+          return explicitDepts.includes(targetDepartmentId);
+        }
+        return true;
+      }
+      if (role === 'department_admin') {
+        if (explicitDepts.length > 0) {
+          if (targetDepartmentId === undefined || targetDepartmentId === null) return true;
+          return explicitDepts.includes(targetDepartmentId);
+        }
+        if (targetDepartmentId === undefined || targetDepartmentId === null) {
+          return Boolean(user.assignedDepartmentId);
+        }
+        return user.assignedDepartmentId === targetDepartmentId;
+      }
+      return false;
     case 'pages':
       return (
         role === 'content_editor' ||
@@ -502,7 +538,7 @@ export function searchCmsContent(
   query: string,
   db: Pick<
     CmsDatabase,
-    'pages' | 'departments' | 'documents' | 'events' | 'conferences' | 'sports' | 'facilities' | 'tenders' | 'pressCoverage' | 'researchPortfolio'
+    'pages' | 'departments' | 'documents' | 'events' | 'conferences' | 'sports' | 'facilities' | 'tenders' | 'pressCoverage' | 'newsArticles' | 'eureka' | 'researchPortfolio'
   > & { settings?: CmsDatabase['settings'] },
 ): SearchResultItem[] {
   const q = query.trim().toLowerCase();
@@ -806,6 +842,56 @@ export function searchCmsContent(
         subtitle: `${pc.publicationName} · ${pc.publicationDate} · ${pc.category}`,
         url: `/press-coverage?id=${encodeURIComponent(String(pc.id))}`,
         meta: `${pc.editionOrLocation || 'Press Cutout'}`,
+      });
+    }
+  }
+
+  for (const na of db.newsArticles?.items || []) {
+    if (na.isPublished === false || !isRecordPublished(na, 'moderationStatus')) continue;
+    const plain = (na.contentHtml || '').replace(/<[^>]+>/g, ' ').toLowerCase();
+    const tagsStr = (na.tags || []).join(' ').toLowerCase();
+    if (
+      na.title.toLowerCase().includes(q) ||
+      (na.subtitle || '').toLowerCase().includes(q) ||
+      na.category.toLowerCase().includes(q) ||
+      na.authorName.toLowerCase().includes(q) ||
+      na.summary.toLowerCase().includes(q) ||
+      plain.includes(q) ||
+      tagsStr.includes(q)
+    ) {
+      results.push({
+        id: `news-${na.id}`,
+        type: 'news',
+        title: na.title,
+        subtitle: `${na.category} · By ${na.authorName} · ${na.publishedDate}`,
+        url: `/news-articles?slug=${encodeURIComponent(na.slug)}`,
+        meta: `News Desk · ${na.readingTimeMinutes || 3} min read`,
+      });
+    }
+  }
+
+  for (const ep of db.eureka?.posts || []) {
+    if (ep.isPublished === false || !isRecordPublished(ep, 'moderationStatus')) continue;
+    const plain = (ep.contentHtml || '').replace(/<[^>]+>/g, ' ').toLowerCase();
+    const tagsStr = (ep.tags || []).join(' ').toLowerCase();
+    if (
+      ep.title.toLowerCase().includes(q) ||
+      ep.departmentName.toLowerCase().includes(q) ||
+      ep.departmentCode.toLowerCase().includes(q) ||
+      ep.practiceCategory.toLowerCase().includes(q) ||
+      ep.authorName.toLowerCase().includes(q) ||
+      ep.summary.toLowerCase().includes(q) ||
+      (ep.outcomesAndImpact || '').toLowerCase().includes(q) ||
+      plain.includes(q) ||
+      tagsStr.includes(q)
+    ) {
+      results.push({
+        id: `eureka-${ep.id}`,
+        type: 'eureka',
+        title: ep.title,
+        subtitle: `${ep.departmentCode} · ${ep.practiceCategory} · By ${ep.authorName}`,
+        url: `/eureka?slug=${encodeURIComponent(ep.slug)}`,
+        meta: `Eureka Innovation · ${ep.publishedDate}`,
       });
     }
   }

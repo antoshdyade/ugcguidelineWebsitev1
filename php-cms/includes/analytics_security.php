@@ -119,6 +119,24 @@ function defaultSeoSettings(): array
                 'ogImageUrl'  => 'assets/images/press_naac_award.jpg',
                 'noIndex'     => false,
             ],
+            [
+                'id'          => 9,
+                'path'        => 'news-articles.php',
+                'title'       => 'Campus News Articles & Chronicles | Institutional Newsroom',
+                'description' => 'Official news articles, academic convocation dispatches, research breakthroughs, and campus announcements.',
+                'keywords'    => 'News Articles, Campus Chronicles, Announcements, Convocation',
+                'ogImageUrl'  => 'assets/images/news_convocation.jpg',
+                'noIndex'     => false,
+            ],
+            [
+                'id'          => 10,
+                'path'        => 'eureka.php',
+                'title'       => 'Eureka — Department Innovative Practices | IQAC Blog',
+                'description' => 'Faculty-led pedagogical breakthroughs, OBE lab models, and rural/clean-tech engineering innovations across academic departments.',
+                'keywords'    => 'Eureka, Innovative Practices, IQAC Best Practices, Pedagogy',
+                'ogImageUrl'  => 'assets/images/eureka_pedagogy.jpg',
+                'noIndex'     => false,
+            ],
         ],
     ];
 }
@@ -1078,6 +1096,8 @@ function buildPhpSitemapXml(PDO $pdo, string $baseUrl): string
         ['loc' => $base . '/facilities.php', 'priority' => '0.9', 'changefreq' => 'weekly'],
         ['loc' => $base . '/tenders.php', 'priority' => '0.85', 'changefreq' => 'daily'],
         ['loc' => $base . '/press-coverage.php', 'priority' => '0.85', 'changefreq' => 'weekly'],
+        ['loc' => $base . '/news-articles.php', 'priority' => '0.9', 'changefreq' => 'daily'],
+        ['loc' => $base . '/eureka.php', 'priority' => '0.9', 'changefreq' => 'weekly'],
         ['loc' => $base . '/sports.php', 'priority' => '0.85', 'changefreq' => 'weekly'],
         ['loc' => $base . '/placements.php', 'priority' => '0.9', 'changefreq' => 'weekly'],
         ['loc' => $base . '/conferences.php', 'priority' => '0.9', 'changefreq' => 'weekly'],
@@ -1102,6 +1122,12 @@ function buildPhpSitemapXml(PDO $pdo, string $baseUrl): string
         }
         foreach ($pdo->query("SELECT slug FROM conferences WHERE is_published = 1 AND status = 'published' ORDER BY sort_order ASC")->fetchAll() as $c) {
             $urls[] = ['loc' => $base . '/conference.php?slug=' . rawurlencode((string)$c['slug']), 'priority' => '0.85', 'changefreq' => 'weekly'];
+        }
+        foreach ($pdo->query("SELECT slug FROM news_articles WHERE is_published = 1 AND moderation_status = 'published' ORDER BY published_date DESC, id DESC")->fetchAll() as $na) {
+            $urls[] = ['loc' => $base . '/news-articles.php?slug=' . rawurlencode((string)$na['slug']), 'priority' => '0.85', 'changefreq' => 'weekly'];
+        }
+        foreach ($pdo->query("SELECT slug FROM eureka_posts WHERE is_published = 1 AND moderation_status = 'published' ORDER BY published_date DESC, id DESC")->fetchAll() as $eu) {
+            $urls[] = ['loc' => $base . '/eureka.php?slug=' . rawurlencode((string)$eu['slug']), 'priority' => '0.85', 'changefreq' => 'weekly'];
         }
     } catch (Throwable $ignored) {
     }

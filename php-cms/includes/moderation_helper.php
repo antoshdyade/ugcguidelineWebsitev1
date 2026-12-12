@@ -339,6 +339,51 @@ function cmsModerationTableConfig(): array
                 'submitted_by', 'sort_order',
             ],
         ],
+        'news_articles' => [
+            'label'        => 'News Article & Chronicle',
+            'status_col'   => 'moderation_status',
+            'pub_col'      => 'is_published',
+            'share_col'    => 'is_shareable',
+            'title_cols'   => ['title', 'category'],
+            'allowed_cols' => [
+                'slug', 'title', 'subtitle', 'category', 'department_id', 'department_name',
+                'author_name', 'author_role', 'published_date', 'read_time_minutes',
+                'cover_image_url', 'cover_caption', 'summary', 'content_html',
+                'attachment_url', 'attachment_label', 'tags_json', 'custom_fields_json',
+                'is_breaking', 'is_featured', 'is_pinned', 'is_published', 'is_shareable',
+                'view_count', 'moderation_status', 'submitted_by', 'sort_order',
+            ],
+        ],
+        'eureka_posts' => [
+            'label'        => 'Eureka Innovative Practice',
+            'status_col'   => 'moderation_status',
+            'pub_col'      => 'is_published',
+            'share_col'    => 'is_shareable',
+            'title_cols'   => ['department_code', 'title'],
+            'allowed_cols' => [
+                'slug', 'title', 'department_id', 'department_code', 'department_name',
+                'practice_category', 'author_name', 'author_designation', 'academic_year',
+                'published_date', 'cover_image_url', 'summary', 'problem_statement',
+                'body_html', 'outcomes_and_impact', 'attachment_url', 'attachment_label',
+                'tags_json', 'allow_comments', 'is_featured', 'is_published', 'is_shareable',
+                'moderation_status', 'submitted_by', 'sort_order',
+            ],
+        ],
+        'eureka_comments' => [
+            'label'           => 'Eureka Viewer Comment',
+            'status_col'      => 'status',
+            'approved_status' => 'approved',
+            'rejected_status' => 'rejected',
+            'pub_col'         => null,
+            'share_col'       => null,
+            'title_cols'      => ['author_name', 'post_title'],
+            'allowed_cols'    => [
+                'post_id', 'post_title', 'department_id', 'department_code',
+                'author_name', 'author_email', 'author_affiliation', 'comment_body',
+                'status', 'moderator_note', 'moderated_by', 'moderated_at',
+                'submitted_ip', 'submitted_at',
+            ],
+        ],
         'alumni_profiles' => [
             'label'           => 'Alumni Profile',
             'status_col'      => 'status',
@@ -643,6 +688,18 @@ function cmsApplyKvConfigApproval(PDO $pdo, array $proposed): array
             }
             return ['ok' => true];
 
+        case 'news_articles_portal_config':
+            if (function_exists('saveNewsArticlesPortalConfig')) {
+                saveNewsArticlesPortalConfig($pdo, $payload);
+            }
+            return ['ok' => true];
+
+        case 'eureka_portal_config':
+            if (function_exists('saveEurekaPortalConfig')) {
+                saveEurekaPortalConfig($pdo, $payload);
+            }
+            return ['ok' => true];
+
         case 'grievance_portal_config':
             if (function_exists('saveGrievancePortalConfig')) {
                 saveGrievancePortalConfig($pdo, $payload);
@@ -909,6 +966,8 @@ function cmsApprovePendingRevision(PDO $pdo, array $reviewer, int $revisionId, s
                     $pdo->prepare('DELETE FROM alumni_discussion_posts WHERE topic_id = ?')->execute([$entityId]);
                 } elseif ($table === 'alumni_discussion_posts') {
                     $pdo->prepare('DELETE FROM alumni_discussion_comments WHERE post_id = ?')->execute([$entityId]);
+                } elseif ($table === 'eureka_posts') {
+                    $pdo->prepare('DELETE FROM eureka_comments WHERE post_id = ?')->execute([$entityId]);
                 }
                 $pdo->prepare("DELETE FROM `$table` WHERE id = ?")->execute([$entityId]);
             }

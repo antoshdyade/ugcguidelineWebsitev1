@@ -26,6 +26,9 @@ import type {
   HeaderPortalMenuItem,
   HeroSlide,
   HitCounterStats,
+  NewsArticleItem,
+  NewsArticlesData,
+  NewsArticlesPortalConfig,
   NewspaperCutoutItem,
   PendingContentRevision,
   PlacementsData,
@@ -50,6 +53,10 @@ import type {
   TendersData,
   UserRole,
   VisitorLogEntry,
+  EurekaCommentItem,
+  EurekaData,
+  EurekaPortalConfig,
+  EurekaPostItem,
 } from '../types/cms';
 import {
   DEFAULT_SECURITY_CONFIG,
@@ -59,7 +66,7 @@ import {
 } from './securityAndSeoLogic';
 import { normalizeLanguages } from './translatorLogic';
 
-export const CURRENT_SCHEMA_VERSION = 16;
+export const CURRENT_SCHEMA_VERSION = 17;
 
 export const CONTRIBUTOR_ROLE_PRESETS = [
   'Creator',
@@ -89,6 +96,8 @@ export const DEFAULT_FOOTER_CONFIG: FooterConfig = {
   bottomBarLinks: [
     { label: 'Campus Facilities', url: '/facilities' },
     { label: 'Tenders & Notices', url: '/tenders' },
+    { label: 'News Articles', url: '/news-articles' },
+    { label: 'Eureka Practices', url: '/eureka' },
     { label: 'Press & Newspaper Cutouts', url: '/press-coverage' },
     { label: 'Sports & Gymkhana', url: '/sports' },
     { label: 'Conferences & Events', url: '/conferences' },
@@ -413,18 +422,70 @@ export const DEFAULT_PRESS_COVERAGE_PORTAL_CONFIG: PressCoveragePortalConfig = {
   customFieldPresets: ['Circulation Edition', 'Headline Language', 'Event Tie-in', 'Archive Box / Ref'],
 };
 
+export const NEWS_ARTICLE_CATEGORY_PRESETS = [
+  'Academic & Research',
+  'Campus Initiatives',
+  'Student Achievements',
+  'Industry & MoUs',
+  'Examinations & Policy',
+  'Events & Symposia',
+  'Alumni & Placements',
+  'Accreditation & Governance',
+] as const;
+
+export const DEFAULT_NEWS_ARTICLES_PORTAL_CONFIG: NewsArticlesPortalConfig = {
+  heroBadge: 'Institutional Editorial Desk · Verified Campus Journalism',
+  heroTitle: 'News & Editorial Articles',
+  heroSubtitle:
+    'In-depth institutional reports, academic milestones, research breakthroughs, autonomous policy announcements, and student accomplishment stories approved by the Editorial Desk.',
+  editorialDeskName: 'Office of Institutional Communications & Editorial Board',
+  editorialEmail: 'editorial@coe.sveri.ac.in',
+  editorialPhone: '+91-02186-216063',
+  officeAddress: 'Editorial & Media Cell, Administrative Block, Gopalpur, Pandharpur - 413304',
+  submissionGuidelines:
+    'Authorized editors and coordinators may author full-length institutional articles with cover photography, bylines, and reference attachments. All non-Super Admin submissions enter Pending Approvals before publishing live.',
+  customFieldPresets: ['Academic Year', 'Lead Department / Cell', 'Report Reference', 'Series / Volume'],
+};
+
+export const EUREKA_PRACTICE_CATEGORY_PRESETS = [
+  'Pedagogy & Teaching-Learning',
+  'Project-Based Learning (PBL)',
+  'AI & Digital Assessment Tools',
+  'Lab & Research Innovation',
+  'Industry & Community Extension',
+  'Student Mentoring & Inclusion',
+  'Green Campus & Sustainability',
+] as const;
+
+export const DEFAULT_EUREKA_PORTAL_CONFIG: EurekaPortalConfig = {
+  heroBadge: 'Departmental Innovation Journal · Peer & Stakeholder Exchange',
+  heroTitle: 'Eureka — Departmental Innovative Practices',
+  heroSubtitle:
+    'A collaborative campus publication where each academic department shares reproducible teaching methodologies, lab innovations, student mentoring models, and community extensions—complete with moderated reader commentary.',
+  editorialDeskName: 'IQAC & Center for Teaching-Learning Innovation',
+  editorialEmail: 'eureka@coe.sveri.ac.in',
+  submissionGuidelines:
+    'Department coordinators and authorized faculty publish innovative practices under their assigned department with problem context, methodology, outcomes, and supporting media. Every practice post and every viewer comment requires Admin verification before publishing publicly.',
+  commentModerationNotice:
+    'Viewer comments are protected by single-use security verification, automated spam filtering, and mandatory Admin approval prior to appearing publicly.',
+  requireCaptchaOnComments: true,
+  allowPublicComments: true,
+};
+
 export const DEFAULT_PORTAL_MENU_ITEMS: HeaderPortalMenuItem[] = [
   { id: 1, label: 'Conferences', url: '/conferences', menuLocation: 'main', sortOrder: 1 },
   { id: 8, label: 'Facilities', url: '/facilities', menuLocation: 'main', sortOrder: 2 },
   { id: 2, label: 'Placements', url: '/placements', menuLocation: 'main', sortOrder: 3 },
   { id: 3, label: 'Grievance & Anti-Ragging', url: '/grievance', menuLocation: 'main', sortOrder: 4 },
   { id: 4, label: 'Alumni', url: '/alumni', menuLocation: 'main', sortOrder: 5 },
-  { id: 10, label: 'Tenders & Notices', url: '/tenders', menuLocation: 'more', sortOrder: 6 },
-  { id: 11, label: 'Newspaper Cutouts & Media', url: '/press-coverage', menuLocation: 'more', sortOrder: 7 },
-  { id: 5, label: 'Gallery', url: '/gallery', menuLocation: 'more', sortOrder: 8 },
-  { id: 6, label: 'Contact Us', url: '/contact', menuLocation: 'more', sortOrder: 9 },
-  { id: 7, label: 'Quick Links & Disclosures', url: '/quick-links', menuLocation: 'more', sortOrder: 10 },
-  { id: 9, label: 'Complaint & Feedback', url: '/feedback', menuLocation: 'more', sortOrder: 11 },
+  { id: 12, label: 'News Articles', url: '/news-articles', menuLocation: 'more', sortOrder: 6 },
+  { id: 13, label: 'Eureka', url: '/eureka', menuLocation: 'more', sortOrder: 7 },
+  { id: 10, label: 'Tenders & Notices', url: '/tenders', menuLocation: 'more', sortOrder: 8 },
+  { id: 11, label: 'Newspaper Cutouts & Media', url: '/press-coverage', menuLocation: 'more', sortOrder: 9 },
+  { id: 5, label: 'Gallery', url: '/gallery', menuLocation: 'more', sortOrder: 10 },
+  { id: 6, label: 'Contact Us', url: '/contact', menuLocation: 'more', sortOrder: 11 },
+  { id: 7, label: 'Quick Links & Disclosures', url: '/quick-links', menuLocation: 'more', sortOrder: 12 },
+  { id: 9, label: 'Complaint & Feedback', url: '/feedback', menuLocation: 'more', sortOrder: 13 },
 ];
 
 export const FEEDBACK_SUBMISSION_TYPE_PRESETS = [
@@ -1575,6 +1636,45 @@ export function migrateDatabaseInPlace(
       : ((upgraded = true),
         structuredClone(seed.pressCoverage || { config: DEFAULT_PRESS_COVERAGE_PORTAL_CONFIG, items: [] }));
 
+  const mergedNewsArticles: NewsArticlesData =
+    existing.newsArticles && Array.isArray(existing.newsArticles.items)
+      ? {
+          config: {
+            ...DEFAULT_NEWS_ARTICLES_PORTAL_CONFIG,
+            ...(seed.newsArticles?.config || {}),
+            ...(existing.newsArticles.config || {}),
+          },
+          items: existing.newsArticles.items.map((item) => ({
+            ...item,
+            tags: Array.isArray(item.tags) ? item.tags : [],
+            customFields: Array.isArray(item.customFields) ? item.customFields : [],
+            isShareable: item.isShareable ?? true,
+            moderationStatus: item.moderationStatus || 'published',
+          })),
+        }
+      : ((upgraded = true),
+        structuredClone(seed.newsArticles || { config: DEFAULT_NEWS_ARTICLES_PORTAL_CONFIG, items: [] }));
+
+  const mergedEureka: EurekaData =
+    existing.eureka && Array.isArray(existing.eureka.posts)
+      ? {
+          config: {
+            ...DEFAULT_EUREKA_PORTAL_CONFIG,
+            ...(seed.eureka?.config || {}),
+            ...(existing.eureka.config || {}),
+          },
+          posts: existing.eureka.posts.map((post) => ({
+            ...post,
+            tags: Array.isArray(post.tags) ? post.tags : [],
+            allowComments: post.allowComments !== false,
+            isShareable: post.isShareable ?? true,
+            moderationStatus: post.moderationStatus || 'published',
+          })),
+          comments: Array.isArray(existing.eureka.comments) ? existing.eureka.comments : [],
+        }
+      : ((upgraded = true),
+        structuredClone(seed.eureka || { config: DEFAULT_EUREKA_PORTAL_CONFIG, posts: [], comments: [] }));
+
   const mergedResearchPortfolio: ResearchPortfolioData =
     existing.researchPortfolio && Array.isArray(existing.researchPortfolio.projects)
       ? {
@@ -1857,6 +1957,8 @@ export function migrateDatabaseInPlace(
     facilities: mergedFacilities,
     tenders: mergedTenders,
     pressCoverage: mergedPressCoverage,
+    newsArticles: mergedNewsArticles,
+    eureka: mergedEureka,
     researchPortfolio: mergedResearchPortfolio,
     grievances,
     feedbackSections,
@@ -2232,4 +2334,157 @@ export function filterPressCutouts(
     }
     return (a.sortOrder ?? 999) - (b.sortOrder ?? 999);
   });
+}
+
+export function filterNewsArticles(
+  items: NewsArticleItem[] | undefined,
+  category = 'All',
+  departmentCode = 'All',
+  query = '',
+  sortBy: 'latest' | 'featured' | 'order' = 'latest',
+): NewsArticleItem[] {
+  const catNorm = category.trim().toLowerCase();
+  const deptNorm = departmentCode.trim().toLowerCase();
+  const qNorm = query.trim().toLowerCase();
+  const filtered = [...(items || [])].filter((item) => {
+    if (catNorm && catNorm !== 'all' && (item.category || '').trim().toLowerCase() !== catNorm) {
+      return false;
+    }
+    if (deptNorm && deptNorm !== 'all' && (item.authorDepartmentCode || '').trim().toLowerCase() !== deptNorm) {
+      return false;
+    }
+    if (qNorm) {
+      const plain = (item.contentHtml || '').replace(/<[^>]+>/g, ' ');
+      const tags = (item.tags || []).join(' ');
+      const hay = `${item.title} ${item.subtitle || ''} ${item.category} ${item.authorName} ${item.summary} ${plain} ${tags}`.toLowerCase();
+      if (!hay.includes(qNorm)) return false;
+    }
+    return true;
+  });
+
+  return filtered.sort((a, b) => {
+    const brkDiff = Number(Boolean(b.isBreaking)) - Number(Boolean(a.isBreaking));
+    if (brkDiff !== 0) return brkDiff;
+    const pinDiff = Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned));
+    if (pinDiff !== 0) return pinDiff;
+    if (sortBy === 'featured') {
+      const featDiff = Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured));
+      if (featDiff !== 0) return featDiff;
+    }
+    if (sortBy === 'latest') {
+      const dCmp = (b.publishedDate || '').localeCompare(a.publishedDate || '');
+      if (dCmp !== 0) return dCmp;
+    }
+    return (a.sortOrder ?? 999) - (b.sortOrder ?? 999);
+  });
+}
+
+export function filterEurekaPosts(
+  posts: EurekaPostItem[] | undefined,
+  departmentCode = 'All',
+  practiceCategory = 'All',
+  query = '',
+  sortBy: 'latest' | 'featured' | 'order' = 'latest',
+): EurekaPostItem[] {
+  const deptNorm = departmentCode.trim().toLowerCase();
+  const catNorm = practiceCategory.trim().toLowerCase();
+  const qNorm = query.trim().toLowerCase();
+  const filtered = [...(posts || [])].filter((post) => {
+    if (deptNorm && deptNorm !== 'all' && (post.departmentCode || '').trim().toLowerCase() !== deptNorm) {
+      return false;
+    }
+    if (catNorm && catNorm !== 'all' && (post.practiceCategory || '').trim().toLowerCase() !== catNorm) {
+      return false;
+    }
+    if (qNorm) {
+      const plain = (post.contentHtml || '').replace(/<[^>]+>/g, ' ');
+      const tags = (post.tags || []).join(' ');
+      const hay = `${post.title} ${post.departmentName} ${post.departmentCode} ${post.practiceCategory} ${post.authorName} ${post.summary} ${post.outcomesAndImpact || ''} ${plain} ${tags}`.toLowerCase();
+      if (!hay.includes(qNorm)) return false;
+    }
+    return true;
+  });
+
+  return filtered.sort((a, b) => {
+    const pinDiff = Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned));
+    if (pinDiff !== 0) return pinDiff;
+    if (sortBy === 'featured') {
+      const featDiff = Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured));
+      if (featDiff !== 0) return featDiff;
+    }
+    if (sortBy === 'latest') {
+      const dCmp = (b.publishedDate || '').localeCompare(a.publishedDate || '');
+      if (dCmp !== 0) return dCmp;
+    }
+    return (a.sortOrder ?? 999) - (b.sortOrder ?? 999);
+  });
+}
+
+const EUREKA_SPAM_PATTERNS: RegExp[] = [
+  /<script|<iframe|javascript:|on\w+\s*=|vbscript:/i,
+  /\b(casino|viagra|cialis|porn|xxx|Escort|Crypto\s*Giveaway|binary\s*options|buy\s*followers|payday\s*loan|seo\s*backlinks|whatsapp\s*hacker)\b/i,
+  /bit\.ly\/|tinyurl\.com\/|t\.me\//i,
+];
+
+export interface EurekaCommentSpamResult {
+  allowed: boolean;
+  isSpam: boolean;
+  reason?: string;
+}
+
+export function evaluateEurekaCommentSpam(input: {
+  authorName?: string;
+  authorEmail?: string;
+  commentBody?: string;
+  honeypot?: string;
+  elapsedMs?: number;
+  recentBodies?: string[];
+}): EurekaCommentSpamResult {
+  if ((input.honeypot || '').trim().length > 0) {
+    return { allowed: false, isSpam: true, reason: 'Automated spam trap triggered.' };
+  }
+  if (typeof input.elapsedMs === 'number' && Number.isFinite(input.elapsedMs) && input.elapsedMs < 2000) {
+    return { allowed: false, isSpam: true, reason: 'Submission occurred too rapidly. Please review and try again.' };
+  }
+
+  const name = (input.authorName || '').trim();
+  const email = (input.authorEmail || '').trim();
+  const body = (input.commentBody || '').trim();
+
+  if (name.length < 2 || name.length > 100) {
+    return { allowed: false, isSpam: false, reason: 'Please enter your full name (2–100 characters).' };
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { allowed: false, isSpam: false, reason: 'Please enter a valid email address for moderation verification.' };
+  }
+  if (body.length < 8 || body.length > 1500) {
+    return { allowed: false, isSpam: false, reason: 'Comment must be between 8 and 1500 characters.' };
+  }
+  if (/<[^>]+>/.test(body)) {
+    return { allowed: false, isSpam: true, reason: 'HTML tags or markup are not allowed inside reader comments.' };
+  }
+  const urlMatches = body.match(/https?:\/\/|www\./gi) || [];
+  if (urlMatches.length > 1) {
+    return { allowed: false, isSpam: true, reason: 'Multiple external links detected. Promotional links are blocked.' };
+  }
+  for (const pat of EUREKA_SPAM_PATTERNS) {
+    if (pat.test(body) || pat.test(name)) {
+      return { allowed: false, isSpam: true, reason: 'Your comment contains prohibited promotional or unsafe content.' };
+    }
+  }
+  // Repetition flood (e.g. "aaaaa..." or repeated words)
+  if (/(.)\1{10,}/i.test(body)) {
+    return { allowed: false, isSpam: true, reason: 'Excessive repeated characters detected.' };
+  }
+  const normBody = body.toLowerCase().replace(/\s+/g, ' ');
+  if (Array.isArray(input.recentBodies) && input.recentBodies.some((b) => (b || '').trim().toLowerCase().replace(/\s+/g, ' ') === normBody)) {
+    return { allowed: false, isSpam: true, reason: 'Duplicate comment detected on this post.' };
+  }
+  return { allowed: true, isSpam: false };
+}
+
+export function sanitizePublicEurekaComments(comments: EurekaCommentItem[] | undefined): Omit<EurekaCommentItem, 'authorEmail' | 'submittedIp' | 'moderatorNote'>[] {
+  return (comments || [])
+    .filter((c) => c.status === 'approved')
+    .map(({ authorEmail: _e, submittedIp: _ip, moderatorNote: _mn, ...pub }) => pub);
 }

@@ -205,6 +205,15 @@ function canAccessResource(array $user, string $resource, ?int $targetDeptId = n
             }
             return false;
         }
+        if ($resource === 'eureka') {
+            if (in_array('eureka', $allowedModules, true)) {
+                if ($role === 'department_admin' && $targetDeptId !== null) {
+                    return count($allowedDepts) > 0 && in_array($targetDeptId, $allowedDepts, true);
+                }
+                return true;
+            }
+            return false;
+        }
         return in_array($resource, $allowedModules, true);
     }
 
@@ -235,8 +244,17 @@ function canAccessResource(array $user, string $resource, ?int $targetDeptId = n
         case 'facilities':
         case 'tenders':
         case 'press_cutouts':
+        case 'news_articles':
         case 'seo':
             return in_array($role, ['content_editor', 'iqac_officer'], true);
+        case 'eureka':
+            if (in_array($role, ['content_editor', 'iqac_officer'], true)) {
+                return true;
+            }
+            if ($role === 'department_admin') {
+                return $targetDeptId === null ? count($allowedDepts) > 0 : in_array($targetDeptId, $allowedDepts, true);
+            }
+            return false;
         case 'grievances':
             return in_array($role, ['iqac_officer', 'content_editor', 'exam_controller'], true);
         case 'analytics':
@@ -264,6 +282,8 @@ function rbacModuleOptions(): array
         'facilities'     => 'Campus Facilities & Infrastructure',
         'tenders'        => 'Tenders & Purchase Notices',
         'press_cutouts'  => 'Newspaper Cutouts & Media',
+        'news_articles'  => 'News Articles & Chronicles',
+        'eureka'         => 'Eureka (Dept Innovative Practices)',
         'grievances'     => 'Grievance Redressal Desk',
         'seo'            => 'SEO Studio & Hit Counter',
         'analytics'      => 'Log Analyzer & Security Shield',
@@ -482,6 +502,178 @@ function savePressCoveragePortalConfig(PDO $pdo, array $cfg): void
         ->execute([json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
 }
 
+function newsArticleCategoryPresets(): array
+{
+    return [
+        'Academic & Convocation',
+        'Research & Innovation',
+        'Industry & Placements',
+        'Campus Chronicle',
+        'Student Achievements',
+        'Autonomous Governance',
+    ];
+}
+
+function defaultNewsArticlesPortalConfig(): array
+{
+    return [
+        'heroBadge'             => 'Official Institutional Newsroom & Chronicles',
+        'heroTitle'             => 'Campus News Articles & Dispatches',
+        'heroSubtitle'          => 'In-depth institutional journalism, academic convocations, research breakthroughs, MoUs, and alumni spotlights curated with editorial verification and Super Admin approval.',
+        'editorName'            => 'Dr. R. K. Joshi',
+        'editorTitle'           => 'Chief Editor, Institutional Newsroom & Publications Cell',
+        'editorEmail'           => 'newsroom@coe.sveri.ac.in',
+        'editorialGuidelines'   => 'Articles authored by PROs, IQAC officers, or department coordinators pass through editorial review and Super Admin approval prior to public release.',
+        'allowViewerSubmissions' => false,
+        'customFieldPresets'    => ['Event Venue', 'Guest / Dignitary', 'Press Release Ref', 'Department Liaison'],
+    ];
+}
+
+function getNewsArticlesPortalConfig(PDO $pdo): array
+{
+    $def = defaultNewsArticlesPortalConfig();
+    try {
+        $raw = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'news_articles_portal_config' LIMIT 1")->fetchColumn();
+        if ($raw) {
+            $dec = json_decode((string)$raw, true);
+            if (is_array($dec)) {
+                $merged = array_merge($def, $dec);
+                if (empty($dec['editorName']) && !empty($dec['editorialDeskName'])) {
+                    $merged['editorName'] = (string)$dec['editorialDeskName'];
+                }
+                if (empty($dec['editorEmail']) && !empty($dec['editorialEmail'])) {
+                    $merged['editorEmail'] = (string)$dec['editorialEmail'];
+                }
+                if (empty($dec['editorialGuidelines']) && !empty($dec['submissionGuidelines'])) {
+                    $merged['editorialGuidelines'] = (string)$dec['submissionGuidelines'];
+                }
+                return $merged;
+            }
+        }
+    } catch (Throwable $ignored) {
+    }
+    return $def;
+}
+
+function saveNewsArticlesPortalConfig(PDO $pdo, array $cfg): void
+{
+    if (!isset($cfg['editorialDeskName']) && isset($cfg['editorName'])) {
+        $cfg['editorialDeskName'] = $cfg['editorName'];
+    }
+    if (!isset($cfg['editorialEmail']) && isset($cfg['editorEmail'])) {
+        $cfg['editorialEmail'] = $cfg['editorEmail'];
+    }
+    if (!isset($cfg['submissionGuidelines']) && isset($cfg['editorialGuidelines'])) {
+        $cfg['submissionGuidelines'] = $cfg['editorialGuidelines'];
+    }
+    $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('news_articles_portal_config', ?) ON DUPLICATE KEY UPDATE val_json = VALUES(val_json)")
+        ->execute([json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+}
+
+function eurekaPracticeCategoryPresets(): array
+{
+    return [
+        'Pedagogy & Flipped Learning',
+        'OBE & Continuous Assessment',
+        'Community & Rural Innovation',
+        'Clean Tech & Sustainability Lab',
+        'AI & Digital Twin Classroom',
+        'Industry Mentorship & Capstones',
+    ];
+}
+
+function defaultEurekaPortalConfig(): array
+{
+    return [
+        'heroBadge'               => 'IQAC Best Practices · Department Innovation Blog',
+        'heroTitle'               => 'Eureka — Department Innovative Practices',
+        'heroSubtitle'            => 'Faculty-led pedagogical breakthroughs, OBE assessment innovations, clean-tech student laboratories, and community engineering models shared openly across academic departments with moderated peer feedback.',
+        'coordinatorName'         => 'Prof. V. P. Deshmukh',
+        'coordinatorEmail'        => 'iqac@coe.sveri.ac.in',
+        'submissionGuidelines'    => 'Department coordinators document classroom, laboratory, or community engineering practices exclusively for their assigned department. Every new post and reader comment is moderated prior to public release.',
+        'commentModerationNotice' => 'All reader comments are protected against automated spam and held for Administrator approval before appearing publicly.',
+        'allowPublicComments'     => true,
+        'requireCaptchaOnComments' => true,
+    ];
+}
+
+function getEurekaPortalConfig(PDO $pdo): array
+{
+    $def = defaultEurekaPortalConfig();
+    try {
+        $raw = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'eureka_portal_config' LIMIT 1")->fetchColumn();
+        if ($raw) {
+            $dec = json_decode((string)$raw, true);
+            if (is_array($dec)) {
+                $merged = array_merge($def, $dec);
+                if (empty($dec['coordinatorName']) && !empty($dec['editorialDeskName'])) {
+                    $merged['coordinatorName'] = (string)$dec['editorialDeskName'];
+                }
+                if (empty($dec['coordinatorEmail']) && !empty($dec['editorialEmail'])) {
+                    $merged['coordinatorEmail'] = (string)$dec['editorialEmail'];
+                }
+                return $merged;
+            }
+        }
+    } catch (Throwable $ignored) {
+    }
+    return $def;
+}
+
+function saveEurekaPortalConfig(PDO $pdo, array $cfg): void
+{
+    if (!isset($cfg['editorialDeskName']) && isset($cfg['coordinatorName'])) {
+        $cfg['editorialDeskName'] = $cfg['coordinatorName'];
+    }
+    if (!isset($cfg['editorialEmail']) && isset($cfg['coordinatorEmail'])) {
+        $cfg['editorialEmail'] = $cfg['coordinatorEmail'];
+    }
+    $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('eureka_portal_config', ?) ON DUPLICATE KEY UPDATE val_json = VALUES(val_json)")
+        ->execute([json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+}
+
+function evaluateEurekaCommentSpam(string $authorName, string $authorEmail, string $commentBody, string $honeypot, ?int $elapsedMs = null, array $recentBodies = []): array
+{
+    if (trim($honeypot) !== '') {
+        return ['isSpam' => true, 'reason' => 'Automated spam trap triggered.'];
+    }
+    if ($elapsedMs !== null && $elapsedMs < 2000) {
+        return ['isSpam' => true, 'reason' => 'Comment submitted too quickly. Please review your message before posting.'];
+    }
+    $cleanName = trim($authorName);
+    $cleanBody = trim($commentBody);
+    $cleanEmail = trim($authorEmail);
+    if (strlen($cleanName) < 2 || strlen($cleanName) > 80) {
+        return ['isSpam' => true, 'reason' => 'Author name must be between 2 and 80 characters.'];
+    }
+    if ($cleanEmail !== '' && !filter_var($cleanEmail, FILTER_VALIDATE_EMAIL)) {
+        return ['isSpam' => true, 'reason' => 'Please enter a valid email address or leave email blank.'];
+    }
+    if (strlen($cleanBody) < 10 || strlen($cleanBody) > 1200) {
+        return ['isSpam' => true, 'reason' => 'Comment must be between 10 and 1200 characters.'];
+    }
+    if (preg_match('/<\s*(?:script|iframe|a\b|img\b|object|embed|svg|form)/i', $cleanBody) === 1 || str_contains(strtolower($cleanBody), '[url=')) {
+        return ['isSpam' => true, 'reason' => 'HTML tags and BBCode links are not permitted in public comments.'];
+    }
+    preg_match_all('/(?:https?:\/\/|www\.)\S+/i', $cleanBody, $links);
+    if (count($links[0] ?? []) > 1) {
+        return ['isSpam' => true, 'reason' => 'Multiple external URLs are blocked by the anti-spam filter.'];
+    }
+    if (preg_match('/\b(viagra|cialis|casino|crypto\s*giveaway|buy\s+followers|whatsapp\s*loan|seo\s*service|telegram\s*signal|poker|slot\s*machine|payday\s*loan|escort)\b/i', $cleanBody) === 1) {
+        return ['isSpam' => true, 'reason' => 'Comment flagged by promotional spam keyword filter.'];
+    }
+    if (preg_match('/(.)\1{8,}/', $cleanBody) === 1) {
+        return ['isSpam' => true, 'reason' => 'Excessive repeated characters detected.'];
+    }
+    $normBody = preg_replace('/\s+/', ' ', strtolower($cleanBody));
+    foreach ($recentBodies as $rb) {
+        if (preg_replace('/\s+/', ' ', strtolower(trim((string)$rb))) === $normBody) {
+            return ['isSpam' => true, 'reason' => 'Duplicate comment detected on this practice post.'];
+        }
+    }
+    return ['isSpam' => false, 'reason' => ''];
+}
+
 function conferenceModePresets(): array
 {
     return [
@@ -608,10 +800,12 @@ function defaultPortalMenuItems(): array
         ['id' => 'feedback',    'label' => 'Feedback Cell', 'href' => 'feedback.php', 'matchScripts' => ['feedback.php'], 'menuLocation' => 'more', 'sortOrder' => 5, 'isSystem' => true, 'openInNewTab' => false],
         ['id' => 'tenders',        'label' => 'Tenders & Notices',         'href' => 'tenders.php',        'matchScripts' => ['tenders.php'],        'menuLocation' => 'more', 'sortOrder' => 6, 'isSystem' => true, 'openInNewTab' => false],
         ['id' => 'press-coverage', 'label' => 'Newspaper Cutouts & Media', 'href' => 'press-coverage.php', 'matchScripts' => ['press-coverage.php'], 'menuLocation' => 'more', 'sortOrder' => 7, 'isSystem' => true, 'openInNewTab' => false],
-        ['id' => 'alumni',         'label' => 'Alumni',                    'href' => 'alumni.php',         'matchScripts' => ['alumni.php'],         'menuLocation' => 'main', 'sortOrder' => 8, 'isSystem' => true, 'openInNewTab' => false],
-        ['id' => 'gallery',        'label' => 'Gallery',                   'href' => 'gallery.php',        'matchScripts' => ['gallery.php'],        'menuLocation' => 'more', 'sortOrder' => 9, 'isSystem' => true, 'openInNewTab' => false],
-        ['id' => 'contact',        'label' => 'Contact Us',                'href' => 'contact.php',        'matchScripts' => ['contact.php'],        'menuLocation' => 'more', 'sortOrder' => 10, 'isSystem' => true, 'openInNewTab' => false],
-        ['id' => 'quick-links',    'label' => 'Quick Links & Disclosures', 'href' => 'quick-links.php',    'matchScripts' => ['quick-links.php'],    'menuLocation' => 'more', 'sortOrder' => 11, 'isSystem' => true, 'openInNewTab' => false],
+        ['id' => 'news-articles',  'label' => 'News Articles & Chronicles', 'href' => 'news-articles.php', 'matchScripts' => ['news-articles.php'], 'menuLocation' => 'more', 'sortOrder' => 8, 'isSystem' => true, 'openInNewTab' => false],
+        ['id' => 'eureka',         'label' => 'Eureka',                     'href' => 'eureka.php',        'matchScripts' => ['eureka.php'],        'menuLocation' => 'more', 'sortOrder' => 9, 'isSystem' => true, 'openInNewTab' => false],
+        ['id' => 'alumni',         'label' => 'Alumni',                    'href' => 'alumni.php',         'matchScripts' => ['alumni.php'],         'menuLocation' => 'main', 'sortOrder' => 10, 'isSystem' => true, 'openInNewTab' => false],
+        ['id' => 'gallery',        'label' => 'Gallery',                   'href' => 'gallery.php',        'matchScripts' => ['gallery.php'],        'menuLocation' => 'more', 'sortOrder' => 11, 'isSystem' => true, 'openInNewTab' => false],
+        ['id' => 'contact',        'label' => 'Contact Us',                'href' => 'contact.php',        'matchScripts' => ['contact.php'],        'menuLocation' => 'more', 'sortOrder' => 12, 'isSystem' => true, 'openInNewTab' => false],
+        ['id' => 'quick-links',    'label' => 'Quick Links & Disclosures', 'href' => 'quick-links.php',    'matchScripts' => ['quick-links.php'],    'menuLocation' => 'more', 'sortOrder' => 13, 'isSystem' => true, 'openInNewTab' => false],
     ];
 }
 
@@ -1524,6 +1718,8 @@ function resolveConfigurableLinkUrl(string $rawUrl): string
         'facilities'     => 'facilities.php',
         'tenders'        => 'tenders.php',
         'press-coverage' => 'press-coverage.php',
+        'news-articles'  => 'news-articles.php',
+        'eureka'         => 'eureka.php',
         'sports'         => 'sports.php',
         'placements'  => 'placements.php',
         'conferences' => 'conferences.php',
@@ -1703,6 +1899,8 @@ function defaultFooterColumns(): array
                 ['label' => 'Campus Facilities',         'url' => 'facilities.php'],
                 ['label' => 'Tenders & Purchase Notices', 'url' => 'tenders.php'],
                 ['label' => 'Newspaper Cutouts & Media',  'url' => 'press-coverage.php'],
+                ['label' => 'News Articles & Chronicles', 'url' => 'news-articles.php'],
+                ['label' => 'Eureka (Innovative Practices)', 'url' => 'eureka.php'],
                 ['label' => 'Sports & Gymkhana',         'url' => 'sports.php'],
                 ['label' => 'Downloadable Repository',   'url' => 'quick-links.php'],
                 ['label' => 'Conferences & Events',      'url' => 'conferences.php'],
@@ -3875,6 +4073,197 @@ function ensureCmsSchemaUpgraded(PDO $pdo): void
         } catch (Throwable $ignoredPressCutouts) {
         }
 
+        // Schema v17: News Articles & Eureka Department Innovative Practices Portals
+        try {
+            $pdo->exec(
+                "CREATE TABLE IF NOT EXISTS news_articles (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    slug VARCHAR(160) NOT NULL UNIQUE,
+                    title VARCHAR(320) NOT NULL,
+                    subtitle VARCHAR(420) DEFAULT '',
+                    category VARCHAR(140) NOT NULL DEFAULT 'Campus Chronicle',
+                    department_id INT NULL,
+                    department_name VARCHAR(180) DEFAULT '',
+                    author_name VARCHAR(160) NOT NULL DEFAULT 'Editorial Desk',
+                    author_role VARCHAR(180) DEFAULT '',
+                    published_date VARCHAR(40) NOT NULL,
+                    read_time_minutes INT NOT NULL DEFAULT 3,
+                    cover_image_url VARCHAR(500) DEFAULT '',
+                    cover_caption VARCHAR(320) DEFAULT '',
+                    summary TEXT NOT NULL,
+                    content_html LONGTEXT NOT NULL,
+                    attachment_url VARCHAR(500) DEFAULT '',
+                    attachment_label VARCHAR(240) DEFAULT '',
+                    tags_json MEDIUMTEXT NULL,
+                    custom_fields_json MEDIUMTEXT NULL,
+                    is_breaking TINYINT(1) DEFAULT 0,
+                    is_featured TINYINT(1) DEFAULT 0,
+                    is_pinned TINYINT(1) DEFAULT 0,
+                    is_published TINYINT(1) DEFAULT 1,
+                    is_shareable TINYINT(1) NOT NULL DEFAULT 1,
+                    view_count INT NOT NULL DEFAULT 0,
+                    moderation_status ENUM('published','pending_approval','rejected','draft') NOT NULL DEFAULT 'published',
+                    submitted_by VARCHAR(160) DEFAULT '',
+                    sort_order INT DEFAULT 1
+                ) ENGINE=InnoDB"
+            );
+            $pdo->exec(
+                "CREATE TABLE IF NOT EXISTS eureka_posts (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    slug VARCHAR(160) NOT NULL UNIQUE,
+                    title VARCHAR(320) NOT NULL,
+                    department_id INT NOT NULL,
+                    department_code VARCHAR(32) NOT NULL,
+                    department_name VARCHAR(180) NOT NULL DEFAULT '',
+                    practice_category VARCHAR(140) NOT NULL DEFAULT 'Pedagogy & Flipped Learning',
+                    author_name VARCHAR(160) NOT NULL,
+                    author_designation VARCHAR(180) DEFAULT '',
+                    academic_year VARCHAR(32) NOT NULL DEFAULT '2025-26',
+                    published_date VARCHAR(40) NOT NULL,
+                    cover_image_url VARCHAR(500) DEFAULT '',
+                    summary TEXT NOT NULL,
+                    problem_statement TEXT NULL,
+                    body_html LONGTEXT NOT NULL,
+                    outcomes_and_impact TEXT NULL,
+                    attachment_url VARCHAR(500) DEFAULT '',
+                    attachment_label VARCHAR(240) DEFAULT '',
+                    tags_json MEDIUMTEXT NULL,
+                    allow_comments TINYINT(1) NOT NULL DEFAULT 1,
+                    is_featured TINYINT(1) DEFAULT 0,
+                    is_published TINYINT(1) DEFAULT 1,
+                    is_shareable TINYINT(1) NOT NULL DEFAULT 1,
+                    moderation_status ENUM('published','pending_approval','rejected','draft') NOT NULL DEFAULT 'published',
+                    submitted_by VARCHAR(160) DEFAULT '',
+                    sort_order INT DEFAULT 1
+                ) ENGINE=InnoDB"
+            );
+            $pdo->exec(
+                "CREATE TABLE IF NOT EXISTS eureka_comments (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    post_id INT NOT NULL,
+                    post_title VARCHAR(320) DEFAULT '',
+                    department_id INT NULL,
+                    department_code VARCHAR(32) DEFAULT '',
+                    author_name VARCHAR(120) NOT NULL,
+                    author_email VARCHAR(180) DEFAULT '',
+                    author_affiliation VARCHAR(140) DEFAULT 'Campus Reader',
+                    comment_body TEXT NOT NULL,
+                    status ENUM('pending_approval','approved','spam','rejected') NOT NULL DEFAULT 'pending_approval',
+                    moderator_note VARCHAR(320) DEFAULT '',
+                    moderated_by VARCHAR(160) DEFAULT '',
+                    moderated_at VARCHAR(40) NULL,
+                    submitted_ip VARCHAR(64) DEFAULT '',
+                    submitted_at VARCHAR(40) NOT NULL,
+                    INDEX idx_eureka_c_post (post_id),
+                    INDEX idx_eureka_c_status (status)
+                ) ENGINE=InnoDB"
+            );
+
+            $naChk = $pdo->prepare("SELECT val_json FROM cms_kv_store WHERE key_name = 'news_articles_seeded_v1' LIMIT 1");
+            $naChk->execute();
+            if (!$naChk->fetchColumn()) {
+                if ((int)$pdo->query('SELECT COUNT(*) FROM news_articles')->fetchColumn() === 0) {
+                    $insNa = $pdo->prepare(
+                        'INSERT INTO news_articles (slug, title, subtitle, category, department_id, department_name, author_name, author_role, published_date, read_time_minutes, cover_image_url, cover_caption, summary, content_html, attachment_url, attachment_label, tags_json, custom_fields_json, is_breaking, is_featured, is_pinned, is_published, is_shareable, view_count, moderation_status, submitted_by, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+                    );
+                    $insNa->execute([
+                        '26th-annual-convocation-940-graduates',
+                        '26th Annual Convocation Confers Degrees Upon 940 Graduating Engineers & Innovators',
+                        'Autonomous NEP-2020 Honours & Minor specializations awarded alongside 18 institutional gold medals in Pandharpur.',
+                        'Academic & Convocation', null, '', 'Dr. R. K. Joshi', 'Chief Editor & Dean Academic Affairs', '2026-11-24', 4,
+                        'assets/images/news_convocation.jpg', 'Graduating scholars and academic council members during the 26th Annual Convocation Ceremony.',
+                        'More than 940 B.Tech., M.Tech., and MCA graduates received degrees during the 26th Annual Convocation, marking the first cohort completing autonomous honours tracks and six-month industry apprenticeships.',
+                        '<p>The institution celebrated its 26th Annual Convocation Ceremony at the Central Auditorium in the presence of industry leaders, Academic Council members, proud parents, and faculty mentors. A total of 940 graduates across seven engineering disciplines and postgraduate programmes were conferred degrees under the Autonomous Academic Framework.</p><p>Eighteen meritorious students received Chancellor and Founder Gold Medals for academic distinction, sponsored patent filings, and community engineering impact across rural Solapur district.</p>',
+                        'quick-links.php', 'Convocation Souvenir & Gold Medalist Roll',
+                        json_encode(['Convocation', 'Autonomous', 'NEP 2020', 'Gold Medalists'], JSON_UNESCAPED_UNICODE),
+                        json_encode([['label' => 'Event Venue', 'value' => 'Central Auditorium, Gopalpur Campus']], JSON_UNESCAPED_UNICODE),
+                        1, 1, 1, 1, 1, 412, 'published', 'superadmin', 1,
+                    ]);
+                    $insNa->execute([
+                        'dst-aicte-innovation-and-robotics-hub',
+                        'Institute Launches Interdisciplinary Clean-Tech & Embedded AI Innovation Studio with Rs. 1.4 Cr Grant',
+                        'New 24x7 prototyping facility empowers undergraduate researchers across CSE, E&TC, Mechanical, and Electrical streams.',
+                        'Research & Innovation', 1, 'Computer Science & Engineering', 'Prof. S. S. Kulkarni', 'Public Relations Officer & Research Media Desk', '2026-11-08', 5,
+                        'assets/images/news_innovation_hub.jpg', 'Student research fellows testing edge-AI vision nodes inside the newly inaugurated Innovation Studio.',
+                        'Funded jointly through DST-SERB and institutional R&D corpus, the Clean-Tech & Embedded AI Innovation Studio houses Edge-AI compute nodes, PCB prototyping lines, and power-electronics testbeds open round the clock to UG and Ph.D. scholars.',
+                        '<p>The newly inaugurated Innovation Studio bridges Computer Science, Electronics, and Mechanical Systems through dedicated hardware-in-loop test benches, GPU inference workstations, and clean-energy micro-grid emulators.</p>',
+                        'quick-links.php', 'Innovation Studio Equipment & Access Charter',
+                        json_encode(['DST-SERB', 'Edge AI', 'Patents', 'Innovation Hub'], JSON_UNESCAPED_UNICODE),
+                        json_encode([['label' => 'Facility Location', 'value' => 'R&D Wing, Level 2']], JSON_UNESCAPED_UNICODE),
+                        0, 1, 0, 1, 1, 286, 'published', 'superadmin', 2,
+                    ]);
+                }
+                $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('news_articles_seeded_v1', '1') ON DUPLICATE KEY UPDATE val_json = '1'")->execute();
+            }
+
+            $euChk = $pdo->prepare("SELECT val_json FROM cms_kv_store WHERE key_name = 'eureka_seeded_v1' LIMIT 1");
+            $euChk->execute();
+            if (!$euChk->fetchColumn()) {
+                if ((int)$pdo->query('SELECT COUNT(*) FROM eureka_posts')->fetchColumn() === 0) {
+                    $insEu = $pdo->prepare(
+                        'INSERT INTO eureka_posts (slug, title, department_id, department_code, department_name, practice_category, author_name, author_designation, academic_year, published_date, cover_image_url, summary, problem_statement, body_html, outcomes_and_impact, attachment_url, attachment_label, tags_json, allow_comments, is_featured, is_published, is_shareable, moderation_status, submitted_by, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+                    );
+                    $insEu->execute([
+                        'cse-live-code-clinic-flipped-labs',
+                        'Peer Code Clinics & Interactive Concept Mapping for First-Year Algorithms',
+                        1, 'CSE', 'Computer Science & Engineering', 'Pedagogy & Flipped Learning',
+                        'Prof. A. S. Deshpande', 'Department Innovation Coordinator, CSE', '2025-26', '2026-11-18',
+                        'assets/images/eureka_pedagogy.jpg',
+                        'Replaced rote lab manuals with 20-minute pre-lab interactive visualizers and senior-mentored live debugging pods.',
+                        'Incoming first-year students frequently struggled to translate recursive pseudocode into memory-safe implementations during standard 2-hour practical sessions.',
+                        '<p>The Department of Computer Science &amp; Engineering redesigned its Data Structures studio using pre-class micro-videos, collaborative whiteboard dry-runs, and weekly Live Code Clinics led by trained final-year mentors alongside faculty.</p>',
+                        'Course pass rate improved from 81% to 95.4%; 38 first-year teams qualified for regional Smart India Hackathon rounds.',
+                        'quick-links.php', 'CSE Code Clinic Playbook & Rubric PDF',
+                        json_encode(['Flipped Learning', 'Algorithms', 'Peer Mentoring'], JSON_UNESCAPED_UNICODE),
+                        1, 1, 1, 1, 'published', 'superadmin', 1,
+                    ]);
+                    $insEu->execute([
+                        'mech-solar-drying-rural-capstone',
+                        'Hardware-in-Loop Clean-Energy & Rural Agri-Drying Capstone Studio',
+                        2, 'MECH', 'Mechanical Engineering', 'Community & Rural Innovation',
+                        'Dr. M. B. Patil', 'Associate Professor, Mechanical Engineering', '2025-26', '2026-11-05',
+                        'assets/images/eureka_clean_tech.jpg',
+                        'Students co-design low-cost solar thermal dehydrators tested live with Solapur pomegranate and grape grower cooperatives.',
+                        'Conventional final-year thermal engineering projects remained purely theoretical CAD models with limited field validation or farmer feedback.',
+                        '<p>Under this Eureka initiative, every third- and fourth-year Mechanical team adopts one real rural post-harvest engineering challenge from Solapur district clusters.</p>',
+                        'Cut farmer produce spoilage losses by 28% in pilot cooperatives; generated 2 utility patents and 4 funded student startup prototypes.',
+                        'quick-links.php', 'Solar Dehydrator Design Workbook',
+                        json_encode(['Clean Tech', 'Rural Engineering', 'Patents'], JSON_UNESCAPED_UNICODE),
+                        1, 1, 1, 1, 'published', 'superadmin', 2,
+                    ]);
+                    if ((int)$pdo->query('SELECT COUNT(*) FROM eureka_comments')->fetchColumn() === 0) {
+                        $pdo->prepare('INSERT INTO eureka_comments (post_id, post_title, department_id, department_code, author_name, author_email, author_affiliation, comment_body, status, moderator_note, moderated_by, moderated_at, submitted_ip, submitted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                            ->execute([1, 'Peer Code Clinics & Interactive Concept Mapping for First-Year Algorithms', 1, 'CSE', 'Rohan Kulkarni', '', 'B.Tech. CSE Sem-IV Student', 'The whiteboard dry-run sessions before touching the IDE helped our whole batch debug pointer logic much faster during practicals.', 'approved', 'Verified student feedback', 'superadmin@coe.sveri.ac.in', '2026-11-20 10:15', '127.0.0.1', '2026-11-19 16:40']);
+                    }
+                }
+                $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('eureka_seeded_v1', '1') ON DUPLICATE KEY UPDATE val_json = '1'")->execute();
+            }
+
+            $pmRawEu = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'portal_menu_items' LIMIT 1")->fetchColumn();
+            if (is_string($pmRawEu) && $pmRawEu !== '') {
+                $pmArrEu = json_decode($pmRawEu, true);
+                if (is_array($pmArrEu)) {
+                    $existingIds = [];
+                    foreach ($pmArrEu as $pmRow) {
+                        $existingIds[(string)($pmRow['id'] ?? '')] = true;
+                    }
+                    $pmChanged = false;
+                    if (empty($existingIds['news-articles'])) {
+                        $pmArrEu[] = ['id' => 'news-articles', 'label' => 'News Articles & Chronicles', 'href' => 'news-articles.php', 'menuLocation' => 'more', 'sortOrder' => 8, 'isSystem' => true, 'openInNewTab' => false];
+                        $pmChanged = true;
+                    }
+                    if (empty($existingIds['eureka'])) {
+                        $pmArrEu[] = ['id' => 'eureka', 'label' => 'Eureka', 'href' => 'eureka.php', 'menuLocation' => 'more', 'sortOrder' => 9, 'isSystem' => true, 'openInNewTab' => false];
+                        $pmChanged = true;
+                    }
+                    if ($pmChanged) {
+                        savePortalMenuItems($pdo, $pmArrEu);
+                    }
+                }
+            }
+        } catch (Throwable $ignoredNewsEureka) {
+        }
+
         try {
             $kvSeedPairs = [
                 'header_config'                => json_encode(defaultHeaderConfig(), JSON_UNESCAPED_UNICODE),
@@ -3884,6 +4273,8 @@ function ensureCmsSchemaUpgraded(PDO $pdo): void
                 'credits_page_config'          => json_encode(defaultCreditsPageConfig(), JSON_UNESCAPED_UNICODE),
                 'tender_portal_config'         => json_encode(defaultTenderPortalConfig(), JSON_UNESCAPED_UNICODE),
                 'press_coverage_portal_config' => json_encode(defaultPressCoveragePortalConfig(), JSON_UNESCAPED_UNICODE),
+                'news_articles_portal_config'  => json_encode(defaultNewsArticlesPortalConfig(), JSON_UNESCAPED_UNICODE),
+                'eureka_portal_config'         => json_encode(defaultEurekaPortalConfig(), JSON_UNESCAPED_UNICODE),
             ];
             $kvCheck = $pdo->prepare('SELECT key_name FROM cms_kv_store WHERE key_name = ? LIMIT 1');
             $kvIns   = $pdo->prepare('INSERT IGNORE INTO cms_kv_store (key_name, val_json) VALUES (?, ?)');
@@ -4223,6 +4614,8 @@ function swapSortOrder(PDO $pdo, string $table, int $id, string $dir, ?string $s
         'facilities',
         'tender_notices',
         'press_cutouts',
+        'news_articles',
+        'eureka_posts',
         'social_media_links',
         'research_projects',
         'research_patents',

@@ -14,10 +14,14 @@ import { SportsPortal } from './components/SportsPortal';
 import { FacilitiesPortal } from './components/FacilitiesPortal';
 import { TendersPortal } from './components/TendersPortal';
 import { PressCoveragePortal } from './components/PressCoveragePortal';
+import { NewsArticlesPortal } from './components/NewsArticlesPortal';
+import { EurekaPortal } from './components/EurekaPortal';
 import { FeedbackPortal, type FeedbackSummaryStats } from './components/FeedbackPortal';
 import { CreditsPage } from './components/CreditsPage';
 import { AdminDashboard } from './components/AdminDashboard';
 import {
+  DEFAULT_EUREKA_PORTAL_CONFIG,
+  DEFAULT_NEWS_ARTICLES_PORTAL_CONFIG,
   DEFAULT_PRESS_COVERAGE_PORTAL_CONFIG,
   DEFAULT_TENDER_PORTAL_CONFIG,
 } from './lib/collegeFeaturesLogic';
@@ -30,12 +34,14 @@ import type {
   CmsPage,
   Conference,
   Department,
+  EurekaData,
   FacilitiesData,
   FeedbackSectionConfig,
   GalleryAlbum,
   HeroSlide,
   HitCounterStats,
   LeadershipProfile,
+  NewsArticlesData,
   PlacementsData,
   PressCoverageData,
   ResearchPortfolioData,
@@ -65,6 +71,8 @@ interface PublicBootstrapData {
   facilities?: FacilitiesData;
   tenders?: TendersData;
   pressCoverage?: PressCoverageData;
+  newsArticles?: NewsArticlesData;
+  eureka?: EurekaData;
   researchPortfolio?: ResearchPortfolioData;
   feedbackSections?: FeedbackSectionConfig[];
   feedbackSummary?: FeedbackSummaryStats;
@@ -449,6 +457,45 @@ export default function App() {
           settings={data.settings}
           initialCutoutId={searchParams.get('id') || undefined}
           initialCategory={searchParams.get('cat') || undefined}
+          onNavigate={navigate}
+        />
+      );
+    }
+
+    if (pathname === '/news-articles') {
+      return (
+        <NewsArticlesPortal
+          newsArticles={
+            data.newsArticles || {
+              config: DEFAULT_NEWS_ARTICLES_PORTAL_CONFIG,
+              items: [],
+            }
+          }
+          departments={data.departments}
+          settings={data.settings}
+          initialSlug={searchParams.get('slug') || undefined}
+          initialId={searchParams.get('id') || undefined}
+          initialCategory={searchParams.get('cat') || undefined}
+          onNavigate={navigate}
+        />
+      );
+    }
+
+    if (pathname === '/eureka') {
+      return (
+        <EurekaPortal
+          eureka={
+            data.eureka || {
+              config: DEFAULT_EUREKA_PORTAL_CONFIG,
+              posts: [],
+              comments: [],
+            }
+          }
+          departments={data.departments}
+          settings={data.settings}
+          initialSlug={searchParams.get('slug') || undefined}
+          initialId={searchParams.get('id') || undefined}
+          initialDepartmentCode={searchParams.get('dept') || undefined}
           onNavigate={navigate}
         />
       );
