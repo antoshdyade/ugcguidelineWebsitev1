@@ -58,6 +58,16 @@ export function getVideoSourceLabel(source?: string): string {
       return 'Facebook Video';
     case 'ted':
       return 'TED Talk';
+    case 'wistia':
+      return 'Wistia';
+    case 'archive':
+      return 'Archive.org';
+    case 'twitch':
+      return 'Twitch';
+    case 'instagram':
+      return 'Instagram';
+    case 'rumble':
+      return 'Rumble';
     case 'upload':
       return 'Uploaded Video';
     case 'external_mp4':
@@ -182,7 +192,7 @@ export function parseGalleryVideoInput(rawInput: string): ParsedVideoEmbedResult
     };
   }
 
-  // 1. YouTube (watch, youtu.be, shorts, live, embed, youtube-nocookie)
+  // 1. YouTube (watch, youtu.be, shorts, live, embed, /v/, /e/, youtube-nocookie)
   if (
     host === 'youtube.com' ||
     host === 'm.youtube.com' ||
@@ -193,18 +203,26 @@ export function parseGalleryVideoInput(rawInput: string): ParsedVideoEmbedResult
     let vid = '';
     if (host === 'youtu.be') {
       vid = parsed.pathname.split('/').filter(Boolean)[0] || '';
-    } else if (parsed.pathname.startsWith('/shorts/')) {
-      vid = parsed.pathname.split('/')[2] || '';
-    } else if (parsed.pathname.startsWith('/live/')) {
-      vid = parsed.pathname.split('/')[2] || '';
-    } else if (parsed.pathname.startsWith('/embed/')) {
+    } else if (
+      parsed.pathname.startsWith('/shorts/') ||
+      parsed.pathname.startsWith('/live/') ||
+      parsed.pathname.startsWith('/embed/') ||
+      parsed.pathname.startsWith('/v/') ||
+      parsed.pathname.startsWith('/e/')
+    ) {
       vid = parsed.pathname.split('/')[2] || '';
     } else {
       vid = parsed.searchParams.get('v') || '';
     }
     const cleanVid = vid.replace(/[^A-Za-z0-9_-]/g, '');
     if (cleanVid.length >= 6) {
-      const startSec = parseStartSeconds(parsed.searchParams.get('t') || parsed.searchParams.get('start'));
+      const hashTimeMatch = parsed.hash.match(/t=([^&]+)/i);
+      const startSec = parseStartSeconds(
+        parsed.searchParams.get('t') ||
+          parsed.searchParams.get('start') ||
+          hashTimeMatch?.[1] ||
+          null,
+      );
       const qs = startSec > 0 ? `?start=${startSec}&rel=0` : '?rel=0';
       return {
         valid: true,
@@ -232,19 +250,28 @@ export function parseGalleryVideoInput(rawInput: string): ParsedVideoEmbedResult
     }
   }
 
-  // 2. Vimeo
+  // 2. Vimeo (including private/unlisted hash e.g. vimeo.com/123456789/abcdef1234)
   if (host === 'vimeo.com' || host === 'player.vimeo.com') {
     const segs = parsed.pathname.split('/').filter(Boolean);
-    const numericId = [...segs].reverse().find((s) => /^\d+$/.test(s)) || '';
+    const numIdx = segs.findIndex((s) => /^\d+$/.test(s));
+    const numericId = numIdx >= 0 ? segs[numIdx] : '';
+    const nextSeg = numIdx >= 0 ? segs[numIdx + 1] : '';
+    const unlistedHash =
+      nextSeg && /^[a-f0-9]{6,}$/i.test(nextSeg)
+        ? nextSeg
+        : (parsed.searchParams.get('h') || '').replace(/[^A-Za-z0-9]/g, '');
     if (numericId) {
+      const hashQs = unlistedHash ? `?h=${encodeURIComponent(unlistedHash)}` : '';
       return {
         valid: true,
         renderMode: 'iframe',
         source: 'vimeo',
         providerLabel: 'Vimeo',
         videoId: numericId,
-        embedUrl: `https://player.vimeo.com/video/${numericId}`,
-        watchUrl: `https://vimeo.com/${numericId}`,
+        embedUrl: `https://player.vimeo.com/video/${numericId}${hashQs}`,
+        watchUrl: unlistedHash
+          ? `https://vimeo.com/${numericId}/${unlistedHash}`
+          : `https://vimeo.com/${numericId}`,
       };
     }
   }
@@ -269,6 +296,7 @@ export function parseGalleryVideoInput(rawInput: string): ParsedVideoEmbedResult
         videoId: cleanDm,
         embedUrl: `https://www.dailymotion.com/embed/video/${encodeURIComponent(cleanDm)}`,
         watchUrl: `https://www.dailymotion.com/video/${encodeURIComponent(cleanDm)}`,
+        autoThumbnailUrl: `https://www.dailymotion.com/thumbnail/video/${encodeURIComponent(cleanDm)}`,
       };
     }
   }
@@ -356,7 +384,91 @@ export function parseGalleryVideoInput(rawInput: string): ParsedVideoEmbedResult
     }
   }
 
-  // 9. Any other HTTPS embed / iframe URL (Microsoft Stream, Wistia, Archive.org, institutional server, etc.)
+  // 9. Wistia
+  if (host.endsWith('wistia.com') || host === 'fast.wistia.net') {
+    const match =
+      parsed.pathname.match(/\/(?:medias|embed\/iframe|embed\/medias)\/([A-Za-z0-9]+)/i) ||
+      parsed.searchParams.get('wvideo')?.match(/^([A-Za-z0-9]+)$/);
+    const wistiaId = match?.[1];
+    if (wistiaId) {
+      return {
+        valid: true,
+        renderMode: 'iframe',
+        source: 'wistia',
+        providerLabel: 'Wistia',
+        videoId: wistiaId,
+        embedUrl: `https://fast.wistia.net/embed/iframe/${encodeURIComponent(wistiaId)}`,
+        watchUrl: parsed.href,
+      };
+    }
+  }
+
+  // 10. Internet Archive (archive.org)
+  if (host === 'archive.org') {
+    const segs = parsed.pathname.split('/').filter(Boolean);
+    if ((segs[0] === 'details' || segs[0] === 'embed') && segs[1]) {
+      const archId = segs[1].replace(/[^A-Za-z0-9._-]/g, '');
+      if (archId) {
+        return {
+          valid: true,
+          renderMode: 'iframe',
+          source: 'archive',
+          providerLabel: 'Archive.org',
+          videoId: archId,
+          embedUrl: `https://archive.org/embed/${encodeURIComponent(archId)}`,
+          watchUrl: `https://archive.org/details/${encodeURIComponent(archId)}`,
+        };
+      }
+    }
+  }
+
+  // 11. Instagram Reels / Video Posts
+  if (host === 'instagram.com' || host === 'instagr.am') {
+    const igMatch = parsed.pathname.match(/^\/(reel|reels|tv|p)\/([A-Za-z0-9_-]+)/);
+    if (igMatch?.[2]) {
+      const kind = igMatch[1] === 'reels' ? 'reel' : igMatch[1];
+      return {
+        valid: true,
+        renderMode: 'iframe',
+        source: 'instagram',
+        providerLabel: 'Instagram',
+        videoId: igMatch[2],
+        embedUrl: `https://www.instagram.com/${kind}/${encodeURIComponent(igMatch[2])}/embed`,
+        watchUrl: `https://www.instagram.com/${kind}/${encodeURIComponent(igMatch[2])}/`,
+      };
+    }
+  }
+
+  // 12. Twitch VODs
+  if (host === 'twitch.tv' || host === 'player.twitch.tv') {
+    const vidMatch = parsed.pathname.match(/\/videos\/(\d+)/);
+    const vodId = vidMatch?.[1] || parsed.searchParams.get('video')?.replace(/\D/g, '') || '';
+    if (vodId) {
+      return {
+        valid: true,
+        renderMode: 'iframe',
+        source: 'twitch',
+        providerLabel: 'Twitch',
+        videoId: vodId,
+        embedUrl: `https://player.twitch.tv/?video=${encodeURIComponent(vodId)}&autoplay=false`,
+        watchUrl: `https://www.twitch.tv/videos/${encodeURIComponent(vodId)}`,
+      };
+    }
+  }
+
+  // 13. Rumble Embed
+  if (host === 'rumble.com' && parsed.pathname.startsWith('/embed/')) {
+    return {
+      valid: true,
+      renderMode: 'iframe',
+      source: 'rumble',
+      providerLabel: 'Rumble',
+      embedUrl: parsed.href,
+      watchUrl: parsed.href,
+    };
+  }
+
+  // 14. Any other HTTPS embed / iframe URL (Microsoft Stream, OneDrive, SharePoint, Panopto, institutional server, etc.)
   return {
     valid: true,
     renderMode: 'iframe',

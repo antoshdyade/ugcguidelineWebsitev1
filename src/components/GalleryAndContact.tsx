@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
   Film,
   Image as ImageIcon,
+  Link2,
   Mail,
   MapPin,
   Phone,
@@ -14,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { SocialIconLinks, SocialShareBar } from './SocialMediaWidgets';
+import { sortByOrder } from '../lib/cmsLogic';
 import { getVideoSourceLabel, parseGalleryVideoInput } from '../lib/videoEmbed';
 import type { GalleryAlbum, GalleryMediaItem, SiteSettings, TelephoneEntry } from '../types/cms';
 
@@ -35,11 +38,13 @@ export function GalleryView({
   settings,
   initialAlbumId,
   initialMediaType,
+  initialItemId,
 }: {
   albums: GalleryAlbum[];
   settings?: SiteSettings;
   initialAlbumId?: string | number;
   initialMediaType?: string;
+  initialItemId?: string | number;
 }) {
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [mediaFilter, setMediaFilter] = useState<'all' | 'photos' | 'videos'>(
@@ -47,6 +52,8 @@ export function GalleryView({
   );
   const [query, setQuery] = useState('');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [lightboxMediaTab, setLightboxMediaTab] = useState<'all' | 'photos' | 'videos'>('all');
   const [lightbox, setLightbox] = useState<{
     album: GalleryAlbum;
     items: GalleryMediaItem[];
@@ -66,18 +73,26 @@ export function GalleryView({
   useEffect(() => {
     if (!initialAlbumId || albums.length === 0) return;
     const targetId = Number(initialAlbumId);
+    const targetItemNum = initialItemId ? Number(initialItemId) : null;
     const found = albums.find((a) => a.id === targetId);
     if (found && found.photos.length > 0) {
-      const items =
-        mediaFilter === 'all'
-          ? found.photos
-          : found.photos.filter((p) =>
+      const sortedPhotos = sortByOrder(found.photos);
+      const hasTargetItem =
+        targetItemNum !== null && sortedPhotos.some((p) => p.id === targetItemNum);
+      const baseList =
+        hasTargetItem || mediaFilter === 'all'
+          ? sortedPhotos
+          : sortedPhotos.filter((p) =>
               mediaFilter === 'videos' ? resolveMediaType(p) === 'video' : resolveMediaType(p) === 'photo',
             );
-      const list = items.length > 0 ? items : found.photos;
-      setLightbox({ album: found, items: list, index: 0 });
+      const list = baseList.length > 0 ? baseList : sortedPhotos;
+      const startIndex = hasTargetItem
+        ? Math.max(0, list.findIndex((p) => p.id === targetItemNum))
+        : 0;
+      setLightboxMediaTab(hasTargetItem ? 'all' : mediaFilter);
+      setLightbox({ album: found, items: list, index: startIndex });
     }
-  }, [initialAlbumId, albums]);
+  }, [initialAlbumId, initialItemId, albums]);
 
   useEffect(() => {
     if (!lightbox) return;
@@ -137,7 +152,8 @@ export function GalleryView({
     const out: Array<{ album: GalleryAlbum; item: GalleryMediaItem; indexInVideos: number }> = [];
     for (const album of albums) {
       if (activeCategory !== 'All' && album.category !== activeCategory) continue;
-      const albumVideos = (album.photos || []).filter((p) => resolveMediaType(p) === 'video');
+      const sortedPhotos = sortByOrder(album.photos || []);
+      const albumVideos = sortedPhotos.filter((p) => resolveMediaType(p) === 'video');
       albumVideos.forEach((item, idx) => {
         if (
           q &&
@@ -147,24 +163,31 @@ export function GalleryView({
         ) {
           return;
         }
-        out.push({ album, item, indexInVideos: idx });
+        out.push({ album: { ...album, photos: sortedPhotos }, item, indexInVideos: idx });
       });
     }
     return out;
   }, [albums, activeCategory, query]);
 
-  const openAlbumLightbox = (album: GalleryAlbum, preferredIndex = 0) => {
-    const allItems = album.photos || [];
+  const openAlbumLightbox = (
+    album: GalleryAlbum,
+    preferredIndex = 0,
+    forcedType?: 'all' | 'photos' | 'videos',
+  ) => {
+    const allItems = sortByOrder(album.photos || []);
     if (allItems.length === 0) return;
+    const filterMode = forcedType ?? mediaFilter;
     const filteredItems =
-      mediaFilter === 'all'
+      filterMode === 'all'
         ? allItems
         : allItems.filter((p) =>
-            mediaFilter === 'videos' ? resolveMediaType(p) === 'video' : resolveMediaType(p) === 'photo',
+            filterMode === 'videos' ? resolveMediaType(p) === 'video' : resolveMediaType(p) === 'photo',
           );
     const items = filteredItems.length > 0 ? filteredItems : allItems;
+    setLightboxMediaTab(filteredItems.length > 0 ? filterMode : 'all');
+    setCopiedLink(false);
     setLightbox({
-      album,
+      album: { ...album, photos: allItems },
       items,
       index: Math.max(0, Math.min(preferredIndex, items.length - 1)),
     });
@@ -362,12 +385,12 @@ export function GalleryView({
                 return (
                   <article
                     key={album.id}
-                    className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden"
+                    className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden flex flex-col"
                   >
                     <button
                       type="button"
                       onClick={() => openAlbumLightbox(album, 0)}
-                      className="w-full text-left group"
+                      className="w-full text-left group block"
                     >
                       <div className="relative h-52 overflow-hidden bg-stone-200 dark:bg-slate-800">
                         {album.coverUrl && !failedImages[coverKey] ? (
@@ -393,7 +416,13 @@ export function GalleryView({
                           </span>
                         )}
                       </div>
-                      <div className="p-4 space-y-1.5">
+                    </button>
+                    <div className="p-4 space-y-2.5 flex-1 flex flex-col justify-between">
+                      <button
+                        type="button"
+                        onClick={() => openAlbumLightbox(album, 0)}
+                        className="w-full text-left group space-y-1.5"
+                      >
                         <p className="text-xs text-stone-500 dark:text-slate-400 tabular-nums">
                           {album.category} · {album.eventDate} · {photoCount} Photos
                           {videoCount > 0 ? ` · ${videoCount} Videos` : ''}
@@ -406,8 +435,28 @@ export function GalleryView({
                             {album.description}
                           </p>
                         )}
+                      </button>
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => openAlbumLightbox(album, 0)}
+                          className="flex-1 py-1.5 px-3 rounded-lg border border-stone-200 dark:border-slate-700 text-xs font-semibold text-stone-700 dark:text-slate-200 hover:border-stone-400 whitespace-nowrap"
+                        >
+                          Browse Album
+                        </button>
+                        {videoCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => openAlbumLightbox(album, 0, 'videos')}
+                            className="inline-flex items-center gap-1 py-1.5 px-3 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                            style={{ backgroundColor: 'var(--primary-color)' }}
+                          >
+                            <Play className="w-3 h-3 fill-current" />
+                            <span>Videos ({videoCount})</span>
+                          </button>
+                        )}
                       </div>
-                    </button>
+                    </div>
                   </article>
                 );
               })}
@@ -428,7 +477,7 @@ export function GalleryView({
           className="fixed inset-0 z-50 bg-slate-950/92 flex items-center justify-center p-3 sm:p-5"
         >
           <div className="max-w-5xl w-full bg-slate-900 rounded-xl border border-slate-700 overflow-hidden text-white shadow-2xl">
-            <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-3">
+            <div className="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="text-sm font-bold truncate">{lightbox.album.title}</h3>
                 <p className="text-xs text-slate-400 tabular-nums">
@@ -437,7 +486,56 @@ export function GalleryView({
                   {activeItem.durationLabel ? ` · ${activeItem.durationLabel}` : ''}
                 </p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {(() => {
+                  const albAll = lightbox.album.photos || [];
+                  const albPhotos = albAll.filter((p) => resolveMediaType(p) === 'photo');
+                  const albVideos = albAll.filter((p) => resolveMediaType(p) === 'video');
+                  if (albPhotos.length > 0 && albVideos.length > 0) {
+                    return (
+                      <div className="inline-flex items-center rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[11px]">
+                        {(
+                          [
+                            ['all', `All (${albAll.length})`, albAll],
+                            ['photos', `Photos (${albPhotos.length})`, albPhotos],
+                            ['videos', `Videos (${albVideos.length})`, albVideos],
+                          ] as const
+                        ).map(([tKey, tLabel, subset]) => (
+                          <button
+                            key={tKey}
+                            type="button"
+                            onClick={() => {
+                              setLightboxMediaTab(tKey);
+                              setLightbox((prev) => (prev ? { ...prev, items: subset, index: 0 } : null));
+                            }}
+                            className={`px-2 py-1 rounded font-semibold whitespace-nowrap ${
+                              lightboxMediaTab === tKey
+                                ? 'bg-amber-500 text-slate-950'
+                                : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {tLabel}
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = `${window.location.origin}/gallery?album=${lightbox.album.id}&item=${activeItem.id}`;
+                    navigator.clipboard?.writeText(url).then(() => {
+                      setCopiedLink(true);
+                      window.setTimeout(() => setCopiedLink(false), 2000);
+                    }).catch(() => undefined);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-800 text-xs font-medium text-slate-200 whitespace-nowrap"
+                >
+                  {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Link2 className="w-3.5 h-3.5" />}
+                  <span>{copiedLink ? 'Copied' : 'Copy Link'}</span>
+                </button>
                 {settings && (
                   <SocialShareBar
                     title={`${lightbox.album.title} - ${activeItem.caption}`}

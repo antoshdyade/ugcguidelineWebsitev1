@@ -4800,6 +4800,16 @@ function cmsVideoSourceLabel(?string $source): string
             return 'Facebook Video';
         case 'ted':
             return 'TED Talk';
+        case 'wistia':
+            return 'Wistia';
+        case 'archive':
+            return 'Archive.org';
+        case 'twitch':
+            return 'Twitch';
+        case 'instagram':
+            return 'Instagram';
+        case 'rumble':
+            return 'Rumble';
         case 'upload':
             return 'Uploaded Video';
         case 'external_mp4':
@@ -4889,19 +4899,32 @@ function parseCmsVideoEmbed(?string $rawInput): array
         if ($host === 'youtu.be') {
             $segs = array_values(array_filter(explode('/', $pathStr)));
             $vid = $segs[0] ?? '';
-        } elseif (preg_match('#^/(?:shorts|live|embed)/([A-Za-z0-9_-]+)#', $pathStr, $ym)) {
+        } elseif (preg_match('#^/(?:shorts|live|embed|v|e)/([A-Za-z0-9_-]+)#', $pathStr, $ym)) {
             $vid = $ym[1];
         } else {
             $vid = (string)($qs['v'] ?? '');
         }
         $cleanVid = preg_replace('/[^A-Za-z0-9_-]/', '', $vid);
         if (strlen($cleanVid) >= 6) {
+            $rawT = (string)($qs['t'] ?? ($qs['start'] ?? ''));
+            if ($rawT === '' && !empty($parts['fragment']) && preg_match('/t=([^&]+)/i', (string)$parts['fragment'], $fm)) {
+                $rawT = $fm[1];
+            }
+            $startSec = 0;
+            if (preg_match('/^\d+$/', trim($rawT))) {
+                $startSec = (int)$rawT;
+            } elseif ($rawT !== '') {
+                if (preg_match('/(\d+)h/i', $rawT, $hm)) $startSec += ((int)$hm[1]) * 3600;
+                if (preg_match('/(\d+)m/i', $rawT, $mm)) $startSec += ((int)$mm[1]) * 60;
+                if (preg_match('/(\d+)s/i', $rawT, $sm)) $startSec += (int)$sm[1];
+            }
+            $embedQs = $startSec > 0 ? ('?start=' . $startSec . '&rel=0') : '?rel=0';
             return [
                 'valid' => true,
                 'render_mode' => 'iframe',
                 'source' => 'youtube',
                 'provider_label' => 'YouTube',
-                'embed_url' => 'https://www.youtube.com/embed/' . rawurlencode($cleanVid) . '?rel=0',
+                'embed_url' => 'https://www.youtube.com/embed/' . rawurlencode($cleanVid) . $embedQs,
                 'watch_url' => 'https://www.youtube.com/watch?v=' . rawurlencode($cleanVid),
                 'auto_thumbnail' => 'https://img.youtube.com/vi/' . rawurlencode($cleanVid) . '/hqdefault.jpg',
             ];
@@ -4921,19 +4944,30 @@ function parseCmsVideoEmbed(?string $rawInput): array
     }
 
     if ($host === 'vimeo.com' || $host === 'player.vimeo.com') {
-        $segs = array_reverse(array_values(array_filter(explode('/', $pathStr))));
-        foreach ($segs as $seg) {
+        $segs = array_values(array_filter(explode('/', $pathStr)));
+        $numIdx = null;
+        foreach ($segs as $i => $seg) {
             if (preg_match('/^\d+$/', $seg)) {
-                return [
-                    'valid' => true,
-                    'render_mode' => 'iframe',
-                    'source' => 'vimeo',
-                    'provider_label' => 'Vimeo',
-                    'embed_url' => 'https://player.vimeo.com/video/' . $seg,
-                    'watch_url' => 'https://vimeo.com/' . $seg,
-                    'auto_thumbnail' => '',
-                ];
+                $numIdx = $i;
+                break;
             }
+        }
+        if ($numIdx !== null) {
+            $vidNum = $segs[$numIdx];
+            $nextSeg = $segs[$numIdx + 1] ?? '';
+            $unlistedHash = preg_match('/^[a-f0-9]{6,}$/i', $nextSeg)
+                ? $nextSeg
+                : preg_replace('/[^A-Za-z0-9]/', '', (string)($qs['h'] ?? ''));
+            $hashQs = $unlistedHash !== '' ? ('?h=' . rawurlencode($unlistedHash)) : '';
+            return [
+                'valid' => true,
+                'render_mode' => 'iframe',
+                'source' => 'vimeo',
+                'provider_label' => 'Vimeo',
+                'embed_url' => 'https://player.vimeo.com/video/' . $vidNum . $hashQs,
+                'watch_url' => $unlistedHash !== '' ? ('https://vimeo.com/' . $vidNum . '/' . $unlistedHash) : ('https://vimeo.com/' . $vidNum),
+                'auto_thumbnail' => '',
+            ];
         }
     }
 
@@ -4955,7 +4989,7 @@ function parseCmsVideoEmbed(?string $rawInput): array
                 'provider_label' => 'Dailymotion',
                 'embed_url' => 'https://www.dailymotion.com/embed/video/' . rawurlencode($dmId),
                 'watch_url' => 'https://www.dailymotion.com/video/' . rawurlencode($dmId),
-                'auto_thumbnail' => '',
+                'auto_thumbnail' => 'https://www.dailymotion.com/thumbnail/video/' . rawurlencode($dmId),
             ];
         }
     }
@@ -5033,6 +5067,83 @@ function parseCmsVideoEmbed(?string $rawInput): array
             'provider_label' => 'TED Talk',
             'embed_url' => 'https://embed.ted.com/' . $cleanPath,
             'watch_url' => 'https://www.ted.com/' . $cleanPath,
+            'auto_thumbnail' => '',
+        ];
+    }
+
+    if (str_ends_with($host, 'wistia.com') || $host === 'fast.wistia.net') {
+        $wistiaId = '';
+        if (preg_match('#/(?:medias|embed/iframe|embed/medias)/([A-Za-z0-9]+)#i', $pathStr, $wm)) {
+            $wistiaId = $wm[1];
+        } elseif (!empty($qs['wvideo']) && preg_match('/^[A-Za-z0-9]+$/', (string)$qs['wvideo'])) {
+            $wistiaId = (string)$qs['wvideo'];
+        }
+        if ($wistiaId !== '') {
+            return [
+                'valid' => true,
+                'render_mode' => 'iframe',
+                'source' => 'wistia',
+                'provider_label' => 'Wistia',
+                'embed_url' => 'https://fast.wistia.net/embed/iframe/' . rawurlencode($wistiaId),
+                'watch_url' => $raw,
+                'auto_thumbnail' => '',
+            ];
+        }
+    }
+
+    if ($host === 'archive.org' && preg_match('#^/(?:details|embed)/([A-Za-z0-9._-]+)#', $pathStr, $am)) {
+        return [
+            'valid' => true,
+            'render_mode' => 'iframe',
+            'source' => 'archive',
+            'provider_label' => 'Archive.org',
+            'embed_url' => 'https://archive.org/embed/' . rawurlencode($am[1]),
+            'watch_url' => 'https://archive.org/details/' . rawurlencode($am[1]),
+            'auto_thumbnail' => '',
+        ];
+    }
+
+    if (($host === 'instagram.com' || $host === 'instagr.am') && preg_match('#^/(reel|reels|tv|p)/([A-Za-z0-9_-]+)#', $pathStr, $im)) {
+        $kind = $im[1] === 'reels' ? 'reel' : $im[1];
+        return [
+            'valid' => true,
+            'render_mode' => 'iframe',
+            'source' => 'instagram',
+            'provider_label' => 'Instagram',
+            'embed_url' => 'https://www.instagram.com/' . $kind . '/' . rawurlencode($im[2]) . '/embed',
+            'watch_url' => 'https://www.instagram.com/' . $kind . '/' . rawurlencode($im[2]) . '/',
+            'auto_thumbnail' => '',
+        ];
+    }
+
+    if ($host === 'twitch.tv' || $host === 'player.twitch.tv') {
+        $vodId = '';
+        if (preg_match('#/videos/(\d+)#', $pathStr, $tm)) {
+            $vodId = $tm[1];
+        } elseif (!empty($qs['video'])) {
+            $vodId = preg_replace('/\D/', '', (string)$qs['video']);
+        }
+        if ($vodId !== '') {
+            return [
+                'valid' => true,
+                'render_mode' => 'iframe',
+                'source' => 'twitch',
+                'provider_label' => 'Twitch',
+                'embed_url' => 'https://player.twitch.tv/?video=' . rawurlencode($vodId) . '&autoplay=false',
+                'watch_url' => 'https://www.twitch.tv/videos/' . rawurlencode($vodId),
+                'auto_thumbnail' => '',
+            ];
+        }
+    }
+
+    if ($host === 'rumble.com' && str_starts_with($pathStr, '/embed/')) {
+        return [
+            'valid' => true,
+            'render_mode' => 'iframe',
+            'source' => 'rumble',
+            'provider_label' => 'Rumble',
+            'embed_url' => $raw,
+            'watch_url' => $raw,
             'auto_thumbnail' => '',
         ];
     }

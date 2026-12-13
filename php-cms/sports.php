@@ -52,13 +52,6 @@ $filteredAchievs = $levelFilter === 'All'
     ? $achievs
     : array_values(array_filter($achievs, static fn(array $a): bool => (string)($a['level'] ?? '') === $levelFilter));
 
-$extractYoutubeId = static function (string $url): ?string {
-    if (preg_match('~(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/embed/)([A-Za-z0-9_-]{6,})~', $url, $m)) {
-        return $m[1];
-    }
-    return null;
-};
-
 $pageTitle = 'Sports, Athletics & Gymkhana — Student Life';
 $pageDesc  = (string)$config['heroSubtitle'];
 require_once __DIR__ . '/includes/header.php';
@@ -245,13 +238,20 @@ require_once __DIR__ . '/includes/header.php';
       <div class="grid-3">
         <?php foreach ($gallery as $g):
             $isVideo = ($g['media_type'] ?? 'Photo') === 'Video';
-            $ytId = $isVideo ? $extractYoutubeId((string)$g['media_url']) : null;
+            $parsedVid = $isVideo ? parseCmsVideoEmbed((string)$g['media_url']) : null;
         ?>
           <article class="card" style="padding:0;overflow:hidden;">
-            <?php if ($isVideo && $ytId): ?>
-              <div style="aspect-ratio:16/9;background:#0F172A;">
-                <iframe src="https://www.youtube.com/embed/<?= e($ytId) ?>" title="<?= e($g['title']) ?>" allowfullscreen style="width:100%;height:100%;border:0;"></iframe>
-              </div>
+            <?php if ($isVideo && !empty($parsedVid['valid'])): ?>
+              <?php if (($parsedVid['render_mode'] ?? 'iframe') === 'native_video'):
+                $rawVid = (string)$parsedVid['embed_url'];
+                $srcVid = str_starts_with($rawVid, 'http') ? $rawVid : mediaUrl($rawVid);
+              ?>
+                <video src="<?= e($srcVid) ?>" poster="<?= e(!empty($g['thumbnail_url']) ? mediaUrl((string)$g['thumbnail_url']) : '') ?>" controls playsinline preload="metadata" style="width:100%;aspect-ratio:16/9;background:#000;display:block;border-bottom:1px solid var(--border-color);"></video>
+              <?php else: ?>
+                <div style="aspect-ratio:16/9;background:#0F172A;">
+                  <iframe src="<?= e((string)$parsedVid['embed_url']) ?>" title="<?= e($g['title']) ?>" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="width:100%;height:100%;border:0;"></iframe>
+                </div>
+              <?php endif; ?>
             <?php elseif ($isVideo): ?>
               <div style="padding:1.25rem;background:#0F172A;color:#fff;text-align:center;">
                 <p style="margin:0 0 0.5rem;font-size:0.82rem;">Video Highlight</p>
@@ -261,7 +261,7 @@ require_once __DIR__ . '/includes/header.php';
               <img src="<?= e(mediaUrl((string)$g['media_url'], 'assets/images/sports_complex.jpg')) ?>" alt="<?= e($g['title']) ?>" style="width:100%;height:185px;object-fit:cover;display:block;border-bottom:1px solid var(--border-color);">
             <?php endif; ?>
             <div style="padding:0.85rem 1rem;">
-              <div style="font-size:0.72rem;font-weight:700;color:var(--secondary-color);"><?= e($g['media_type']) ?> · <?= e((string)$g['category']) ?></div>
+              <div style="font-size:0.72rem;font-weight:700;color:var(--secondary-color);"><?= e($g['media_type']) ?><?= !empty($parsedVid['valid']) ? ' · ' . e((string)$parsedVid['provider_label']) : '' ?> · <?= e((string)$g['category']) ?></div>
               <h3 style="margin:0.15rem 0 0.25rem;font-size:0.96rem;"><?= e($g['title']) ?></h3>
               <?php if (!empty($g['caption'])): ?><p style="margin:0;font-size:0.8rem;color:var(--text-muted);"><?= e($g['caption']) ?></p><?php endif; ?>
             </div>

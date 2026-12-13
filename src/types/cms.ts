@@ -288,6 +288,11 @@ export type GalleryVideoSource =
   | 'loom'
   | 'facebook'
   | 'ted'
+  | 'wistia'
+  | 'archive'
+  | 'twitch'
+  | 'instagram'
+  | 'rumble'
   | 'upload'
   | 'external_mp4'
   | 'embed_url';

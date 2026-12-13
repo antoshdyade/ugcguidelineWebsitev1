@@ -4579,6 +4579,37 @@ async function startServer() {
     res.json(existing);
   });
 
+  app.put('/api/admin/gallery/albums/:id/photos/reorder', requireAdmin('gallery'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const album = db.gallery.find((g) => g.id === Number(req.params.id));
+    if (!album) {
+      res.status(404).json({ error: 'Album not found.' });
+      return;
+    }
+    const { orderedIds } = req.body as { orderedIds?: number[] };
+    if (!Array.isArray(orderedIds)) {
+      res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
+    }
+    if (!canPublishDirectly(actor.role)) {
+      res.status(202).json(
+        queueCollectionReorder(actor, {
+          targetKey: 'gallery_photos',
+          deptId: album.id,
+          entityTitle: `${album.title} Media Order`,
+          orderedIds: orderedIds.map(Number),
+          currentIds: sortByOrder(album.photos).map((p) => p.id),
+          auditCategory: 'Gallery',
+        }),
+      );
+      return;
+    }
+    album.photos = applyReorderIds(album.photos, orderedIds);
+    addAudit(actor, 'REORDER_GALLERY_MEDIA', 'Gallery', `${album.title} media order`);
+    saveDatabase();
+    res.json(album.photos);
+  });
+
   app.delete('/api/admin/gallery/albums/:id/photos/:photoId', requireAdmin('gallery'), (req, res) => {
     const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
     const album = db.gallery.find((g) => g.id === Number(req.params.id));
@@ -9476,15 +9507,35 @@ async function startServer() {
       res.status(400).json({ error: 'Gallery item title and media URL are required.' });
       return;
     }
+    const isVideo = b.mediaType === 'Video';
+    let cleanMediaUrl = b.mediaUrl.trim();
+    let autoThumb = '';
+    if (isVideo) {
+      const parsedVid = parseGalleryVideoInput(cleanMediaUrl);
+      if (!parsedVid.valid) {
+        res.status(400).json({ error: parsedVid.reason || 'Invalid sports video file or embed URL.' });
+        return;
+      }
+      cleanMediaUrl = parsedVid.embedUrl;
+      autoThumb = parsedVid.autoThumbnailUrl || '';
+    } else if (!isSafeMediaAssetUrl(cleanMediaUrl)) {
+      res.status(400).json({ error: 'Gallery photo URL is invalid or unsafe.' });
+      return;
+    }
+    const cleanThumb = String(b.thumbnailUrl || autoThumb || '/src/assets/images/sports_complex_1794991330591.jpg').trim();
+    if (cleanThumb && !isSafeMediaAssetUrl(cleanThumb)) {
+      res.status(400).json({ error: 'Thumbnail URL is invalid or unsafe.' });
+      return;
+    }
     const direct = canPublishDirectly(actor.role);
     const nextId = Math.max(0, ...sp.gallery.map((x) => x.id)) + 1;
     const item: SportsGalleryItem = {
       id: nextId,
       title: b.title.trim(),
-      mediaType: b.mediaType === 'Video' ? 'Video' : 'Photo',
+      mediaType: isVideo ? 'Video' : 'Photo',
       category: String(b.category || 'Sports Gallery').trim(),
-      mediaUrl: b.mediaUrl.trim(),
-      thumbnailUrl: String(b.thumbnailUrl || '/src/assets/images/sports_complex_1794991330591.jpg').trim(),
+      mediaUrl: cleanMediaUrl,
+      thumbnailUrl: cleanThumb,
       eventDate: String(b.eventDate || new Date().toISOString().slice(0, 10)).trim(),
       caption: String(b.caption || '').trim(),
       isPublished: direct ? b.isPublished !== false : false,
@@ -9521,6 +9572,23 @@ async function startServer() {
       return;
     }
     const { id: _id, ...rest } = req.body as Partial<SportsGalleryItem>;
+    const targetType = rest.mediaType ?? item.mediaType;
+    if (rest.mediaUrl !== undefined) {
+      if (targetType === 'Video') {
+        const parsedVid = parseGalleryVideoInput(String(rest.mediaUrl));
+        if (!parsedVid.valid) {
+          res.status(400).json({ error: parsedVid.reason || 'Invalid sports video file or embed URL.' });
+          return;
+        }
+        rest.mediaUrl = parsedVid.embedUrl;
+        if (!rest.thumbnailUrl && parsedVid.autoThumbnailUrl) {
+          rest.thumbnailUrl = parsedVid.autoThumbnailUrl;
+        }
+      } else if (!isSafeMediaAssetUrl(String(rest.mediaUrl))) {
+        res.status(400).json({ error: 'Gallery photo URL is invalid or unsafe.' });
+        return;
+      }
+    }
     if (!canPublishDirectly(actor.role)) {
       const snap = structuredClone(item) as unknown as Record<string, unknown>;
       const revision = recordModerationQueue(actor, {
@@ -11554,6 +11622,11 @@ async function startServer() {
       case 'gallery_albums':
         db.gallery = applyReorderIds(db.gallery, orderedIds);
         break;
+      case 'gallery_photos': {
+        const album = db.gallery.find((g) => g.id === Number(deptId));
+        if (album) album.photos = applyReorderIds(album.photos, orderedIds);
+        break;
+      }
       case 'telephone_directory':
         db.telephoneDirectory = applyReorderIds(db.telephoneDirectory, orderedIds);
         break;

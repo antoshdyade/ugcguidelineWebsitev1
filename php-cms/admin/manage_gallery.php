@@ -207,6 +207,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $msg = 'Media deletion submitted for Super Admin approval.';
             }
         }
+    } elseif ($action === 'move_media' && !empty($_POST['photo_id']) && !empty($_POST['album_id'])) {
+        $phId = (int)$_POST['photo_id'];
+        $albId = (int)$_POST['album_id'];
+        $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
+        if (cmsIsSuperAdmin($user)) {
+            if (swapSortOrder($pdo, 'gallery_photos', $phId, $dir, 'album_id = ?', [$albId], 'id ASC')) {
+                $msg = 'Media item order inside album updated.';
+            }
+        } else {
+            cmsQueueCollectionSwapRevision($pdo, $user, 'gallery_photos', $phId, $dir, 'Reorder Album Media #' . $phId, 'album_id = ?', [$albId], 'id ASC');
+            $msg = 'Album media reorder submitted for Super Admin approval.';
+        }
+    } elseif ($action === 'set_album_cover' && !empty($_POST['album_id']) && !empty($_POST['cover_url'])) {
+        $albId = (int)$_POST['album_id'];
+        $newCover = trim((string)$_POST['cover_url']);
+        $currStmt = $pdo->prepare('SELECT * FROM gallery_albums WHERE id = ? LIMIT 1');
+        $currStmt->execute([$albId]);
+        $curr = $currStmt->fetch();
+        if ($curr && (str_starts_with($newCover, 'http') || isCmsSafeMediaAssetUrl($newCover))) {
+            if (cmsIsSuperAdmin($user)) {
+                $pdo->prepare('UPDATE gallery_albums SET cover_url = ? WHERE id = ?')->execute([$newCover, $albId]);
+                logAudit($pdo, $user, 'UPDATE_ALBUM_COVER', 'Gallery', (string)$curr['title']);
+                $msg = 'Album cover image updated.';
+            } else {
+                $payload = [
+                    'title'       => (string)$curr['title'],
+                    'category'    => (string)$curr['category'],
+                    'event_date'  => (string)$curr['event_date'],
+                    'cover_url'   => $newCover,
+                    'description' => (string)($curr['description'] ?? ''),
+                ];
+                cmsQueuePendingUpdate($pdo, $user, 'gallery_albums', $albId, (string)$curr['title'], $curr, $payload);
+                $msg = 'Album cover change submitted for Super Admin approval.';
+            }
+        }
     } elseif ($action === 'move_album' && !empty($_POST['id'])) {
         $albId = (int)$_POST['id'];
         $dir = ($_POST['dir'] ?? 'up') === 'down' ? 'down' : 'up';
@@ -362,13 +397,17 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
                 <?php if ($isVid): ?>
                   <span style="position:absolute;top:2px;left:2px;background:rgba(15,23,42,0.85);color:#fff;font-size:0.62rem;padding:1px 4px;border-radius:3px;">&#9654; <?= e(cmsVideoSourceLabel($ph['video_source'] ?? '')) ?></span>
                 <?php endif; ?>
-                <div style="display:flex;gap:2px;padding:2px;">
-                  <a href="?edit_media=<?= (int)$ph['id'] ?>" class="btn-secondary" style="flex:1;padding:2px;font-size:0.66rem;text-align:center;text-decoration:none;">Edit</a>
-                  <form method="post" style="flex:1;margin:0;" onsubmit="return confirm('Delete this item?');">
+                <div style="display:flex;gap:2px;padding:2px;flex-wrap:wrap;">
+                  <form method="post" style="margin:0;"><input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="move_media"><input type="hidden" name="album_id" value="<?= (int)$al['id'] ?>"><input type="hidden" name="photo_id" value="<?= (int)$ph['id'] ?>"><button type="submit" name="dir" value="up" class="btn-secondary" style="padding:2px 4px;font-size:0.62rem;" title="Move Earlier">&larr;</button><button type="submit" name="dir" value="down" class="btn-secondary" style="padding:2px 4px;font-size:0.62rem;" title="Move Later">&rarr;</button></form>
+                  <a href="?edit_media=<?= (int)$ph['id'] ?>" class="btn-secondary" style="flex:1;padding:2px;font-size:0.64rem;text-align:center;text-decoration:none;">Edit</a>
+                  <?php if ($thumbSrc !== ''): ?>
+                    <form method="post" style="margin:0;"><input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>"><input type="hidden" name="action" value="set_album_cover"><input type="hidden" name="album_id" value="<?= (int)$al['id'] ?>"><input type="hidden" name="cover_url" value="<?= e((string)$thumbSrc) ?>"><button type="submit" class="btn-secondary" style="padding:2px 4px;font-size:0.62rem;" title="Set as Album Cover">Cover</button></form>
+                  <?php endif; ?>
+                  <form method="post" style="margin:0;" onsubmit="return confirm('Delete this item?');">
                     <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
                     <input type="hidden" name="action" value="delete_photo">
                     <input type="hidden" name="photo_id" value="<?= (int)$ph['id'] ?>">
-                    <button type="submit" class="btn-secondary" style="width:100%;padding:2px;font-size:0.66rem;">&times;</button>
+                    <button type="submit" class="btn-secondary" style="padding:2px 5px;font-size:0.66rem;">&times;</button>
                   </form>
                 </div>
               </div>

@@ -518,6 +518,7 @@ export default function App() {
           settings={data.settings}
           initialAlbumId={searchParams.get('album') || undefined}
           initialMediaType={searchParams.get('type') || undefined}
+          initialItemId={searchParams.get('item') || undefined}
         />
       );
     }

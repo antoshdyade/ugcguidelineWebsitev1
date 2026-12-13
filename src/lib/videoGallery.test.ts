@@ -31,18 +31,27 @@ describe('Picture & Video Gallery — video embed parser & security', () => {
     const ytList = parseGalleryVideoInput('https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf');
     assert.equal(ytList.valid, true);
     assert.match(ytList.embedUrl, /videoseries\?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf/);
+
+    const ytHash = parseGalleryVideoInput('https://www.youtube.com/watch?v=M7lc1UVf-VE#t=2m10s');
+    assert.equal(ytHash.valid, true);
+    assert.equal(ytHash.embedUrl, 'https://www.youtube.com/embed/M7lc1UVf-VE?start=130&rel=0');
   });
 
-  it('parses Vimeo, Dailymotion, Google Drive, Streamable, Loom, Facebook, TED, and iframe embeds', () => {
+  it('parses Vimeo, Dailymotion, Google Drive, Streamable, Loom, Facebook, TED, Wistia, Archive.org, Instagram, Twitch, Rumble, and iframe embeds', () => {
     const vimeo = parseGalleryVideoInput('https://vimeo.com/76979871');
     assert.equal(vimeo.valid, true);
     assert.equal(vimeo.source, 'vimeo');
     assert.equal(vimeo.embedUrl, 'https://player.vimeo.com/video/76979871');
 
+    const vimeoUnlisted = parseGalleryVideoInput('https://vimeo.com/76979871/abcdef1234');
+    assert.equal(vimeoUnlisted.valid, true);
+    assert.equal(vimeoUnlisted.embedUrl, 'https://player.vimeo.com/video/76979871?h=abcdef1234');
+
     const dm = parseGalleryVideoInput('https://www.dailymotion.com/video/x84sh87');
     assert.equal(dm.valid, true);
     assert.equal(dm.source, 'dailymotion');
     assert.equal(dm.embedUrl, 'https://www.dailymotion.com/embed/video/x84sh87');
+    assert.equal(dm.autoThumbnailUrl, 'https://www.dailymotion.com/thumbnail/video/x84sh87');
 
     const gdrive = parseGalleryVideoInput('https://drive.google.com/file/d/1A2B3C4D5E6F_gH/view?usp=sharing');
     assert.equal(gdrive.valid, true);
@@ -68,6 +77,30 @@ describe('Picture & Video Gallery — video embed parser & security', () => {
     assert.equal(ted.valid, true);
     assert.equal(ted.source, 'ted');
     assert.equal(ted.embedUrl, 'https://embed.ted.com/talks/sir_ken_robinson_do_schools_kill_creativity');
+
+    const wistia = parseGalleryVideoInput('https://svcoer.wistia.com/medias/e4a27b971d');
+    assert.equal(wistia.valid, true);
+    assert.equal(wistia.source, 'wistia');
+    assert.equal(wistia.embedUrl, 'https://fast.wistia.net/embed/iframe/e4a27b971d');
+
+    const arch = parseGalleryVideoInput('https://archive.org/details/engineering_convocation_2026');
+    assert.equal(arch.valid, true);
+    assert.equal(arch.source, 'archive');
+    assert.equal(arch.embedUrl, 'https://archive.org/embed/engineering_convocation_2026');
+
+    const ig = parseGalleryVideoInput('https://www.instagram.com/reel/CxYZ123AbC/');
+    assert.equal(ig.valid, true);
+    assert.equal(ig.source, 'instagram');
+    assert.equal(ig.embedUrl, 'https://www.instagram.com/reel/CxYZ123AbC/embed');
+
+    const twitch = parseGalleryVideoInput('https://www.twitch.tv/videos/2049581723');
+    assert.equal(twitch.valid, true);
+    assert.equal(twitch.source, 'twitch');
+    assert.equal(twitch.embedUrl, 'https://player.twitch.tv/?video=2049581723&autoplay=false');
+
+    const rumble = parseGalleryVideoInput('https://rumble.com/embed/v3abcd1/');
+    assert.equal(rumble.valid, true);
+    assert.equal(rumble.source, 'rumble');
 
     const iframeSnippet = parseGalleryVideoInput(
       '<iframe width="560" height="315" src="https://media.university.edu/embed/convocation-2026" allowfullscreen></iframe>',

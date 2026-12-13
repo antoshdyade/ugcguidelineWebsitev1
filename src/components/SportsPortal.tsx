@@ -16,6 +16,7 @@ import {
 import type { SiteSettings, SportsData } from '../types/cms';
 import { sortByOrder } from '../lib/cmsLogic';
 import { isEntityShareable, isRecordPublished } from '../lib/collegeFeaturesLogic';
+import { parseGalleryVideoInput } from '../lib/videoEmbed';
 import { SocialShareBar } from './SocialMediaWidgets';
 
 interface SportsPortalProps {
@@ -26,25 +27,6 @@ interface SportsPortalProps {
 }
 
 type SportsTab = 'facilities' | 'events' | 'achievements' | 'gallery' | 'notices';
-
-function toYoutubeEmbedUrl(rawUrl: string): string | null {
-  try {
-    const parsed = new URL(rawUrl);
-    const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
-    if (host === 'youtube.com' || host === 'm.youtube.com') {
-      const vid = parsed.searchParams.get('v');
-      if (vid) return `https://www.youtube.com/embed/${encodeURIComponent(vid)}`;
-      if (parsed.pathname.startsWith('/embed/')) return rawUrl;
-    }
-    if (host === 'youtu.be') {
-      const vid = parsed.pathname.replace(/^\//, '').split('/')[0];
-      if (vid) return `https://www.youtube.com/embed/${encodeURIComponent(vid)}`;
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
 
 export function SportsPortal({ sports, settings, initialTab, onNavigate }: SportsPortalProps) {
   const normalizeTab = (t?: string): SportsTab => {
@@ -489,26 +471,41 @@ export function SportsPortal({ sports, settings, initialTab, onNavigate }: Sport
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {visibleGallery.map((g) => {
-              const ytEmbed = g.mediaType === 'Video' ? toYoutubeEmbedUrl(g.mediaUrl) : null;
+              const parsedVid = g.mediaType === 'Video' ? parseGalleryVideoInput(g.mediaUrl) : null;
               return (
                 <article
                   key={g.id}
                   className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm"
                 >
                   {g.mediaType === 'Video' ? (
-                    ytEmbed ? (
-                      <iframe
-                        src={ytEmbed}
-                        title={g.title}
-                        className="w-full h-64 border-b border-stone-200 dark:border-slate-800"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
-                      />
+                    parsedVid && parsedVid.valid ? (
+                      parsedVid.renderMode === 'native_video' ? (
+                        <video
+                          src={parsedVid.embedUrl}
+                          poster={g.thumbnailUrl || undefined}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          className="w-full h-64 bg-black border-b border-stone-200 dark:border-slate-800"
+                        >
+                          Your browser does not support HTML5 video playback.
+                        </video>
+                      ) : (
+                        <iframe
+                          src={parsedVid.embedUrl}
+                          title={g.title}
+                          className="w-full h-64 border-b border-stone-200 dark:border-slate-800"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                          allowFullScreen
+                          referrerPolicy="strict-origin-when-cross-origin"
+                        />
+                      )
                     ) : (
                       <div className="relative h-56 bg-slate-950 flex items-center justify-center">
                         <img
                           src={g.thumbnailUrl || '/src/assets/images/sports_complex_1794991330591.jpg'}
                           alt={g.title}
+                          referrerPolicy="no-referrer"
                           className="w-full h-full object-cover opacity-60"
                         />
                         <a
@@ -525,13 +522,15 @@ export function SportsPortal({ sports, settings, initialTab, onNavigate }: Sport
                     <img
                       src={g.mediaUrl}
                       alt={g.title}
+                      referrerPolicy="no-referrer"
                       className="w-full h-60 object-cover border-b border-stone-200 dark:border-slate-800"
                     />
                   )}
                   <div className="p-4 space-y-1 text-xs">
                     <div className="flex items-center justify-between text-[11px] text-stone-500">
                       <span className="font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                        {g.mediaType} · {g.category}
+                        {g.mediaType}
+                        {parsedVid?.valid ? ` · ${parsedVid.providerLabel}` : ''} · {g.category}
                       </span>
                       <span className="tabular-nums">{g.eventDate}</span>
                     </div>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Trash2, Trophy, Upload } from 'lucide-react';
+import { Film, Plus, Trash2, Trophy, Upload } from 'lucide-react';
+import { parseGalleryVideoInput } from '../lib/videoEmbed';
 import type {
   SiteSettings,
   SportsAchievement,
@@ -50,6 +51,7 @@ export function SportsAdminPanel({
   >('config');
 
   const maxPhotoMb = getUploadSizeLimitMb(settings, 'photo');
+  const maxVideoMb = getUploadSizeLimitMb(settings, 'video');
   const autoCrop = settings.autoCropImages !== false;
 
   // Config draft
@@ -108,6 +110,7 @@ export function SportsAdminPanel({
   const [gThumbUrl, setGThumbUrl] = useState('/src/assets/images/sports_complex_1794991330591.jpg');
   const [gDate, setGDate] = useState(new Date().toISOString().slice(0, 10));
   const [gCap, setGCap] = useState('');
+  const [gVideoUploading, setGVideoUploading] = useState(false);
 
   // Notice form
   const [nTitle, setNTitle] = useState('');
@@ -1014,11 +1017,17 @@ export function SportsAdminPanel({
             <div className="grid grid-cols-2 gap-2">
               <select
                 value={gType}
-                onChange={(e) => setGType(e.target.value as 'Photo' | 'Video')}
+                onChange={(e) => {
+                  const next = e.target.value as 'Photo' | 'Video';
+                  setGType(next);
+                  if (next === 'Video' && gMediaUrl.startsWith('/src/assets/')) {
+                    setGMediaUrl('');
+                  }
+                }}
                 className="px-3 py-2 rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
               >
                 <option value="Photo">Photo</option>
-                <option value="Video">Video (YouTube / Link)</option>
+                <option value="Video">Video (Upload / YouTube / Embed)</option>
               </select>
               <input
                 type="date"
@@ -1045,25 +1054,84 @@ export function SportsAdminPanel({
                 autoCropEnabled={autoCrop}
               />
             ) : (
-              <>
-                <input
-                  type="url"
-                  required
-                  value={gMediaUrl}
-                  onChange={(e) => setGMediaUrl(e.target.value)}
-                  placeholder="YouTube Video URL (https://www.youtube.com/watch?v=...)"
-                  className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
-                />
-                <ImageUploader
-                  label="Fallback Video Thumbnail"
-                  value={gThumbUrl}
-                  onChange={setGThumbUrl}
-                  uploadBinary={uploadBinary}
-                  aspectRatio="16:9"
-                  maxPhotoMb={maxPhotoMb}
-                  autoCropEnabled={autoCrop}
-                />
-              </>
+              (() => {
+                const parsedGVideo = gMediaUrl.trim() ? parseGalleryVideoInput(gMediaUrl) : null;
+                return (
+                  <div className="space-y-2.5">
+                    <div className="p-2.5 rounded-lg border border-dashed border-stone-300 dark:border-slate-700 bg-stone-50 dark:bg-slate-800/50 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-stone-700 dark:text-slate-200 font-semibold">
+                        <Film className="w-3.5 h-3.5" />
+                        <span>Upload Video (MP4/WebM/MOV · Max {maxVideoMb} MB)</span>
+                      </div>
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-semibold cursor-pointer">
+                        <Upload className="w-3 h-3" />
+                        <span>{gVideoUploading ? 'Uploading...' : 'Choose Video'}</span>
+                        <input
+                          type="file"
+                          accept="video/mp4,video/webm,video/quicktime,video/x-m4v,.mp4,.webm,.mov,.m4v"
+                          disabled={gVideoUploading}
+                          onChange={async (ev) => {
+                            const file = ev.target.files?.[0];
+                            ev.target.value = '';
+                            if (!file) return;
+                            setGVideoUploading(true);
+                            try {
+                              const upUrl = await uploadBinary(file);
+                              setGMediaUrl(upUrl);
+                              if (!gTitle.trim()) {
+                                setGTitle(file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '));
+                              }
+                              notify('ok', `Uploaded "${file.name}" for Sports Gallery.`);
+                            } catch (err) {
+                              notify('err', (err as Error).message);
+                            } finally {
+                              setGVideoUploading(false);
+                            }
+                          }}
+                          className="sr-only"
+                        />
+                      </label>
+                    </div>
+                    <textarea
+                      rows={2}
+                      required
+                      value={gMediaUrl}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setGMediaUrl(val);
+                        const p = parseGalleryVideoInput(val);
+                        if (p.valid && p.autoThumbnailUrl && gThumbUrl.startsWith('/src/assets/')) {
+                          setGThumbUrl(p.autoThumbnailUrl);
+                        }
+                      }}
+                      placeholder="Paste YouTube, Vimeo, Dailymotion, Google Drive, Streamable, Loom, Facebook, MP4 link, or <iframe> embed code..."
+                      className="w-full px-3 py-2 font-mono rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    />
+                    {parsedGVideo && (
+                      <div
+                        className={`p-2 rounded-lg border ${
+                          parsedGVideo.valid
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200'
+                            : 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/30 dark:text-rose-200'
+                        }`}
+                      >
+                        {parsedGVideo.valid
+                          ? `Detected: ${parsedGVideo.providerLabel} (${parsedGVideo.renderMode === 'native_video' ? 'HTML5 Player' : 'Iframe Embed'})`
+                          : parsedGVideo.reason}
+                      </div>
+                    )}
+                    <ImageUploader
+                      label="Custom Video Poster / Thumbnail (Optional)"
+                      value={gThumbUrl}
+                      onChange={setGThumbUrl}
+                      uploadBinary={uploadBinary}
+                      aspectRatio="16:9"
+                      maxPhotoMb={maxPhotoMb}
+                      autoCropEnabled={autoCrop}
+                    />
+                  </div>
+                );
+              })()
             )}
             <textarea
               rows={2}
@@ -1074,7 +1142,8 @@ export function SportsAdminPanel({
             />
             <button
               type="submit"
-              className="w-full py-2 rounded-lg text-white font-bold inline-flex items-center justify-center gap-1"
+              disabled={gVideoUploading}
+              className="w-full py-2 rounded-lg text-white font-bold inline-flex items-center justify-center gap-1 disabled:opacity-50"
               style={{ backgroundColor: 'var(--primary-color)' }}
             >
               <Plus className="w-3.5 h-3.5" /> Add Gallery Media

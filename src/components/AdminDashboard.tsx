@@ -4,6 +4,7 @@ import {
   Archive,
   ArrowDown,
   ArrowLeft,
+  ArrowRight,
   ArrowUp,
   BookOpen,
   Building2,
@@ -600,6 +601,7 @@ export function AdminDashboard({
   const [videoInput, setVideoInput] = useState('');
   const [videoDuration, setVideoDuration] = useState('');
   const [videoUploading, setVideoUploading] = useState(false);
+  const [showVideoPreview, setShowVideoPreview] = useState(true);
 
   // Document Upload, External Link & Section Category Manager state
   const [docTitle, setDocTitle] = useState('');
@@ -6980,8 +6982,11 @@ export function AdminDashboard({
 
                         <div className="space-y-1.5">
                           <label className="block text-xs font-semibold">
-                            Option 2: Paste YouTube, Vimeo, Dailymotion, Google Drive, Streamable, Loom, Facebook, Direct MP4 URL, or &lt;iframe&gt; Embed Code
+                            Option 2: Paste YouTube, Platform URL, or &lt;iframe&gt; Embed Code
                           </label>
+                          <p className="text-[11px] text-stone-500 dark:text-slate-400">
+                            Supports YouTube (Watch, Shorts, Live, Playlists, ?t=), Vimeo, Dailymotion, Google Drive, Streamable, Loom, Facebook, TED, Wistia, Archive.org, Instagram, Twitch, Rumble, MP4/WebM links, or any https:// &lt;iframe&gt;.
+                          </p>
                           <textarea
                             rows={2}
                             value={videoInput}
@@ -6991,20 +6996,56 @@ export function AdminDashboard({
                           />
                           {parsedVideo && (
                             <div
-                              className={`p-2.5 rounded-lg text-xs border ${
+                              className={`p-2.5 rounded-lg text-xs border space-y-2 ${
                                 parsedVideo.valid
                                   ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200'
                                   : 'border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200'
                               }`}
                             >
                               {parsedVideo.valid ? (
-                                <div className="space-y-1">
-                                  <p className="font-semibold">
-                                    Detected Provider: {parsedVideo.providerLabel} (
-                                    {parsedVideo.renderMode === 'native_video' ? 'HTML5 Player' : 'Iframe Embed'})
-                                  </p>
-                                  <p className="text-[11px] opacity-80 truncate">{parsedVideo.embedUrl}</p>
-                                </div>
+                                <>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <p className="font-semibold">
+                                        Detected Provider: {parsedVideo.providerLabel} (
+                                        {parsedVideo.renderMode === 'native_video' ? 'HTML5 Player' : 'Iframe Embed'})
+                                      </p>
+                                      <p className="text-[11px] opacity-80 truncate">{parsedVideo.embedUrl}</p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setShowVideoPreview((v) => !v)}
+                                      className="px-2 py-1 rounded border border-emerald-300 dark:border-emerald-700 bg-white/80 dark:bg-slate-900 text-[11px] font-semibold shrink-0"
+                                    >
+                                      {showVideoPreview ? 'Hide Preview' : 'Show Preview'}
+                                    </button>
+                                  </div>
+                                  {showVideoPreview && (
+                                    <div className="rounded-lg overflow-hidden bg-black aspect-video border border-emerald-200 dark:border-emerald-800">
+                                      {parsedVideo.renderMode === 'native_video' ? (
+                                        <video
+                                          key={parsedVideo.embedUrl}
+                                          src={parsedVideo.embedUrl}
+                                          poster={photoUrl.trim() || parsedVideo.autoThumbnailUrl || undefined}
+                                          controls
+                                          playsInline
+                                          preload="metadata"
+                                          className="w-full h-full bg-black"
+                                        />
+                                      ) : (
+                                        <iframe
+                                          key={parsedVideo.embedUrl}
+                                          src={parsedVideo.embedUrl}
+                                          title="Video Embed Live Preview"
+                                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                                          allowFullScreen
+                                          referrerPolicy="strict-origin-when-cross-origin"
+                                          className="w-full h-full border-0"
+                                        />
+                                      )}
+                                    </div>
+                                  )}
+                                </>
                               ) : (
                                 <p>{parsedVideo.reason}</p>
                               )}
@@ -7165,7 +7206,7 @@ export function AdminDashboard({
                         </div>
 
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                          {alb.photos.map((ph) => {
+                          {sortByOrder(alb.photos).map((ph, pIdx, pArr) => {
                             const isVid = ph.mediaType === 'video' || Boolean(ph.videoUrl);
                             const thumb =
                               ph.imageUrl ||
@@ -7174,7 +7215,7 @@ export function AdminDashboard({
                             return (
                               <div
                                 key={ph.id}
-                                className="relative group rounded-lg overflow-hidden border border-stone-200 dark:border-slate-700 h-24 bg-slate-900"
+                                className="relative group rounded-lg overflow-hidden border border-stone-200 dark:border-slate-700 h-28 bg-slate-900"
                               >
                                 {thumb ? (
                                   <img
@@ -7194,7 +7235,70 @@ export function AdminDashboard({
                                     <span>{getVideoSourceLabel(ph.videoSource)}</span>
                                   </span>
                                 )}
+                                <div className="absolute top-1 left-1 flex items-center gap-0.5">
+                                  <button
+                                    type="button"
+                                    disabled={pIdx === 0}
+                                    onClick={() =>
+                                      reorderCollection(
+                                        alb.photos,
+                                        pIdx,
+                                        -1,
+                                        `/api/admin/gallery/albums/${alb.id}/photos/reorder`,
+                                        'album media',
+                                      )
+                                    }
+                                    aria-label={`Move ${ph.caption} earlier`}
+                                    title="Move Earlier"
+                                    className="p-0.5 rounded bg-slate-900/90 text-white disabled:opacity-30"
+                                  >
+                                    <ArrowLeft className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={pIdx === pArr.length - 1}
+                                    onClick={() =>
+                                      reorderCollection(
+                                        alb.photos,
+                                        pIdx,
+                                        1,
+                                        `/api/admin/gallery/albums/${alb.id}/photos/reorder`,
+                                        'album media',
+                                      )
+                                    }
+                                    aria-label={`Move ${ph.caption} later`}
+                                    title="Move Later"
+                                    className="p-0.5 rounded bg-slate-900/90 text-white disabled:opacity-30"
+                                  >
+                                    <ArrowRight className="w-3 h-3" />
+                                  </button>
+                                </div>
                                 <div className="absolute top-1 right-1 flex items-center gap-1">
+                                  {thumb && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        adminFetch<AdminMutateResult>(
+                                          `/api/admin/gallery/albums/${alb.id}`,
+                                          'PUT',
+                                          { coverUrl: thumb },
+                                        )
+                                          .then((res) =>
+                                            notify(
+                                              'ok',
+                                              res?.queuedForApproval && res?.message
+                                                ? res.message
+                                                : `Updated album cover for "${alb.title}".`,
+                                            ),
+                                          )
+                                          .catch((err) => notify('err', (err as Error).message))
+                                      }
+                                      title="Set as Album Cover"
+                                      className="px-1 py-0.5 rounded bg-slate-900/90 text-amber-300 text-[10px] font-semibold hover:text-white"
+                                    >
+                                      Cover
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => {

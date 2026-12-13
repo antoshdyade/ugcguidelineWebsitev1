@@ -300,16 +300,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $edate = trim((string)($_POST['event_date'] ?? date('Y-m-d')));
         $cap = trim((string)($_POST['caption'] ?? ''));
         $mediaUrl = trim((string)($_POST['media_url'] ?? ''));
-        if (!empty($_FILES['media_file']['name'])) {
-            $up = handleCmsUpload($pdo, $_FILES['media_file'], __DIR__ . '/../uploads', 'photo');
-            if (!$up['ok']) $err = $up['error'];
-            else $mediaUrl = $up['file_url'];
+        $thumbUrl = trim((string)($_POST['thumbnail_url'] ?? ''));
+        if (!empty($_FILES['video_file']['name'])) {
+            $upVid = handleCmsUpload($pdo, $_FILES['video_file'], __DIR__ . '/../uploads', 'video');
+            if (!$upVid['ok']) {
+                $err = $upVid['error'];
+            } else {
+                $mediaUrl = $upVid['file_url'];
+                $mtype = 'Video';
+            }
         }
-        if ($title === '' || $mediaUrl === '') $err = 'Title and Photo/Video URL or Upload are required.';
+        if ($err === '' && !empty($_FILES['media_file']['name'])) {
+            $up = handleCmsUpload($pdo, $_FILES['media_file'], __DIR__ . '/../uploads', 'photo');
+            if (!$up['ok']) {
+                $err = $up['error'];
+            } else {
+                if ($mtype === 'Video') {
+                    $thumbUrl = $up['file_url'];
+                } else {
+                    $mediaUrl = $up['file_url'];
+                }
+            }
+        }
+        if ($err === '' && $mtype === 'Video') {
+            $parsedVid = parseCmsVideoEmbed($mediaUrl);
+            if (empty($parsedVid['valid'])) {
+                $err = (string)($parsedVid['error'] ?? 'Invalid video file or platform embed URL.');
+            } else {
+                $mediaUrl = (string)$parsedVid['embed_url'];
+                if ($thumbUrl === '' && !empty($parsedVid['auto_thumbnail'])) {
+                    $thumbUrl = (string)$parsedVid['auto_thumbnail'];
+                }
+            }
+        }
+        if ($thumbUrl === '') {
+            $thumbUrl = $mtype === 'Video' ? 'assets/images/sports_complex.jpg' : $mediaUrl;
+        }
+        if ($err === '' && ($title === '' || $mediaUrl === '')) $err = 'Title and Photo/Video URL or Upload are required.';
         if ($err === '') {
             $ord = ((int)$pdo->query('SELECT COALESCE(MAX(sort_order), 0) FROM sports_gallery')->fetchColumn()) + 1;
             $pdo->prepare('INSERT INTO sports_gallery (title, media_type, category, media_url, thumbnail_url, event_date, caption, is_published, sort_order, status) VALUES (?,?,?,?,?,?,?,?,?,?)')
-                ->execute([$title, $mtype, $cat, $mediaUrl, $mediaUrl, $edate, $cap, $isSuper ? 1 : 0, $ord, $isSuper ? 'published' : 'pending_approval']);
+                ->execute([$title, $mtype, $cat, $mediaUrl, $thumbUrl, $edate, $cap, $isSuper ? 1 : 0, $ord, $isSuper ? 'published' : 'pending_approval']);
             $newGid = (int)$pdo->lastInsertId();
             if ($isSuper) {
                 logAudit($pdo, $user, 'ADD_SPORTS_MEDIA', 'Sports Gallery', $title);
@@ -582,15 +613,16 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
 
 <?php elseif ($tab === 'gallery'): ?>
   <form method="post" enctype="multipart/form-data" class="card" style="margin-bottom:1.25rem;">
-    <h2 style="margin-top:0;">Add Photo or Video to Sports Gallery</h2>
+    <h2 style="margin-top:0;">Add Photo, Video File, or YouTube/Platform Embed to Sports Gallery</h2>
     <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
     <input type="hidden" name="action" value="save_gallery">
     <div class="grid-3" style="margin-bottom:0.65rem;">
       <label style="font-size:0.82rem;font-weight:600;">Title *<input type="text" name="title" required style="width:100%;padding:0.45rem;margin-top:3px;"></label>
-      <label style="font-size:0.82rem;font-weight:600;">Media Type<select name="media_type" style="width:100%;padding:0.45rem;margin-top:3px;"><option>Photo</option><option>Video</option></select></label>
+      <label style="font-size:0.82rem;font-weight:600;">Media Type<select name="media_type" style="width:100%;padding:0.45rem;margin-top:3px;"><option value="Photo">Photo</option><option value="Video">Video (Upload / YouTube / Embed)</option></select></label>
       <label style="font-size:0.82rem;font-weight:600;">Category<input type="text" name="category" value="Annual Sports Meet" style="width:100%;padding:0.45rem;margin-top:3px;"></label>
-      <label style="font-size:0.82rem;font-weight:600;">Image/YouTube Video URL<input type="text" name="media_url" placeholder="https://youtube.com/... or assets/images/..." style="width:100%;padding:0.45rem;margin-top:3px;"></label>
-      <label style="font-size:0.82rem;font-weight:600;">Or Upload Photo<input type="file" name="media_file" accept="image/*" style="width:100%;margin-top:3px;"></label>
+      <label style="font-size:0.82rem;font-weight:600;">Image, Platform Video URL, or &lt;iframe&gt; Code<input type="text" name="media_url" placeholder="https://youtube.com/..., https://vimeo.com/..., or <iframe src='...'>" style="width:100%;padding:0.45rem;margin-top:3px;"></label>
+      <label style="font-size:0.82rem;font-weight:600;">Upload Video File (MP4/WebM/MOV)<input type="file" name="video_file" accept="video/mp4,video/webm,video/quicktime,video/x-m4v,.mp4,.webm,.mov,.m4v" style="width:100%;margin-top:3px;"></label>
+      <label style="font-size:0.82rem;font-weight:600;">Upload Photo / Video Poster<input type="file" name="media_file" accept="image/*" style="width:100%;margin-top:3px;"></label>
       <label style="font-size:0.82rem;font-weight:600;">Date<input type="date" name="event_date" value="<?= date('Y-m-d') ?>" style="width:100%;padding:0.45rem;margin-top:3px;"></label>
     </div>
     <label style="display:block;font-size:0.82rem;font-weight:600;margin-bottom:0.65rem;">Caption<input type="text" name="caption" style="width:100%;padding:0.45rem;margin-top:3px;"></label>

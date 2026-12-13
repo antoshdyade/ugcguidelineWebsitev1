@@ -23,6 +23,7 @@ $activeCat   = trim((string)($_GET['cat'] ?? 'All'));
 $activeType  = in_array($_GET['type'] ?? 'all', ['all', 'photos', 'videos'], true) ? (string)$_GET['type'] : 'all';
 $searchQuery = trim((string)($_GET['q'] ?? ''));
 $openAlbumId = (int)($_GET['album'] ?? 0);
+$openItemId  = (int)($_GET['item'] ?? 0);
 
 $categories = ['All'];
 foreach ($albums as $alb) {
@@ -257,6 +258,7 @@ foreach ($albums as $alb) {
         <small id="gallery-lightbox-meta" style="color:#94A3B8;"></small>
       </div>
       <div style="display:flex;gap:0.4rem;align-items:center;">
+        <button type="button" class="btn-secondary" id="gallery-lightbox-copy" onclick="svcoerCopyGalleryLink()">Copy Link</button>
         <button type="button" class="btn-secondary" onclick="svcoerStepLightbox(-1)" aria-label="Previous media">&larr; Prev</button>
         <button type="button" class="btn-secondary" onclick="svcoerStepLightbox(1)" aria-label="Next media">Next &rarr;</button>
         <button type="button" class="btn-secondary" onclick="svcoerCloseAlbumLightbox()" aria-label="Close gallery lightbox">Close &times;</button>
@@ -363,9 +365,25 @@ foreach ($albums as $alb) {
   window.svcoerOpenAlbumLightbox = function (albumId, startIndex) {
     var info = albumsData[albumId];
     if (!info || !info.items || !info.items.length) return;
+    info.albumId = albumId;
     activeAlbum = info;
     activeIdx = Math.max(0, Math.min(startIndex || 0, info.items.length - 1));
     renderLightboxSlide();
+  };
+
+  window.svcoerCopyGalleryLink = function () {
+    if (!activeAlbum || !activeAlbum.items.length) return;
+    var item = activeAlbum.items[activeIdx] || activeAlbum.items[0];
+    var btn = document.getElementById('gallery-lightbox-copy');
+    var url = window.location.origin + window.location.pathname + '?album=' + encodeURIComponent(activeAlbum.albumId || '') + '&item=' + encodeURIComponent(item.id || '');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () {
+        if (btn) {
+          btn.textContent = 'Copied!';
+          setTimeout(function () { btn.textContent = 'Copy Link'; }, 1800);
+        }
+      });
+    }
   };
 
   window.svcoerStepLightbox = function (delta) {
@@ -391,7 +409,17 @@ foreach ($albums as $alb) {
 
   <?php if ($openAlbumId > 0): ?>
   if (albumsData[<?= $openAlbumId ?>]) {
-    window.svcoerOpenAlbumLightbox(<?= $openAlbumId ?>, 0);
+    var targetItemId = <?= $openItemId ?>;
+    var startAt = 0;
+    if (targetItemId > 0 && albumsData[<?= $openAlbumId ?>].items) {
+      for (var k = 0; k < albumsData[<?= $openAlbumId ?>].items.length; k++) {
+        if (Number(albumsData[<?= $openAlbumId ?>].items[k].id) === targetItemId) {
+          startAt = k;
+          break;
+        }
+      }
+    }
+    window.svcoerOpenAlbumLightbox(<?= $openAlbumId ?>, startAt);
   }
   <?php endif; ?>
 })();
