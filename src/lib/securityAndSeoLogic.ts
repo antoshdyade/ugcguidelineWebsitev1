@@ -124,6 +124,14 @@ export const DEFAULT_SEO_SETTINGS: SeoSettings = {
       keywords: 'SVCOER Eureka, Innovative Practices, OBE Pedagogy, Departmental Blog',
       ogImageUrl: '/src/assets/images/eureka_smart_pedagogy_1796983394238.jpg',
     },
+    {
+      id: 'seo-gallery',
+      routePattern: '/gallery',
+      title: 'Picture & Video Gallery | Campus Media Archive — SVCOER Pandharpur',
+      description:
+        'Explore institutional photo albums, convocation highlights, virtual campus tours, laboratory showcases, and uploaded/embedded event videos.',
+      keywords: 'SVCOER Picture and Video Gallery, Campus Videos, Event Photos, YouTube Gallery',
+    },
   ],
 };
 

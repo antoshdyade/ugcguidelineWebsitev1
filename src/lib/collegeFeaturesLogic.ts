@@ -66,7 +66,7 @@ import {
 } from './securityAndSeoLogic';
 import { normalizeLanguages } from './translatorLogic';
 
-export const CURRENT_SCHEMA_VERSION = 17;
+export const CURRENT_SCHEMA_VERSION = 18;
 
 export const CONTRIBUTOR_ROLE_PRESETS = [
   'Creator',
@@ -482,7 +482,7 @@ export const DEFAULT_PORTAL_MENU_ITEMS: HeaderPortalMenuItem[] = [
   { id: 13, label: 'Eureka', url: '/eureka', menuLocation: 'more', sortOrder: 7 },
   { id: 10, label: 'Tenders & Notices', url: '/tenders', menuLocation: 'more', sortOrder: 8 },
   { id: 11, label: 'Newspaper Cutouts & Media', url: '/press-coverage', menuLocation: 'more', sortOrder: 9 },
-  { id: 5, label: 'Gallery', url: '/gallery', menuLocation: 'more', sortOrder: 10 },
+  { id: 5, label: 'Picture & Video Gallery', url: '/gallery', menuLocation: 'more', sortOrder: 10 },
   { id: 6, label: 'Contact Us', url: '/contact', menuLocation: 'more', sortOrder: 11 },
   { id: 7, label: 'Quick Links & Disclosures', url: '/quick-links', menuLocation: 'more', sortOrder: 12 },
   { id: 9, label: 'Complaint & Feedback', url: '/feedback', menuLocation: 'more', sortOrder: 13 },
@@ -1420,7 +1420,17 @@ export function migrateDatabaseInPlace(
       upgraded = true;
     }
   }
-  const mergedPortalMenuItems = basePortalItems;
+  const mergedPortalMenuItems = basePortalItems.map((item) => {
+    if (
+      currentVersion < 18 &&
+      (item.url || '').trim().toLowerCase() === '/gallery' &&
+      (item.label === 'Gallery' || item.label === 'Picture Gallery')
+    ) {
+      upgraded = true;
+      return { ...item, label: 'Picture & Video Gallery' };
+    }
+    return item;
+  });
 
   const mergedGrievancePortal: GrievancePortalConfig = {
     ...DEFAULT_GRIEVANCE_PORTAL_CONFIG,
@@ -1515,26 +1525,27 @@ export function migrateDatabaseInPlace(
     footerConfig: normalizeFooterConfig(existing.settings?.footerConfig || seed.settings.footerConfig),
     creditsPage: normalizeCreditsPageConfig(existing.settings?.creditsPage || seed.settings.creditsPage),
     languages: normalizeLanguages(existing.settings?.languages || seed.settings.languages),
-    documentCategories: (() => {
-      const base = normalizeDocumentCategories(
-        existing.settings?.documentCategories || seed.settings.documentCategories,
-      );
-      if (currentVersion < 15) {
-        const keys = new Set(base.map((c) => `${c.section}::${c.name.toLowerCase()}`));
-        let nextId = Math.max(0, ...base.map((c) => c.id)) + 1;
-        for (const def of DEFAULT_DOCUMENT_CATEGORIES) {
-          if (def.section === 'question_papers' || def.section === 'results') {
-            const k = `${def.section}::${def.name.toLowerCase()}`;
-            if (!keys.has(k)) {
-              base.push({ ...def, id: nextId++, sortOrder: base.length + 1 });
-              keys.add(k);
-              upgraded = true;
+      maxVideoUploadMb: existing.settings?.maxVideoUploadMb ?? seed.settings.maxVideoUploadMb ?? 50,
+      documentCategories: (() => {
+        const base = normalizeDocumentCategories(
+          existing.settings?.documentCategories || seed.settings.documentCategories,
+        );
+        if (currentVersion < 15) {
+          const keys = new Set(base.map((c) => `${c.section}::${c.name.toLowerCase()}`));
+          let nextId = Math.max(0, ...base.map((c) => c.id)) + 1;
+          for (const def of DEFAULT_DOCUMENT_CATEGORIES) {
+            if (def.section === 'question_papers' || def.section === 'results') {
+              const k = `${def.section}::${def.name.toLowerCase()}`;
+              if (!keys.has(k)) {
+                base.push({ ...def, id: nextId++, sortOrder: base.length + 1 });
+                keys.add(k);
+                upgraded = true;
+              }
             }
           }
         }
-      }
-      return base;
-    })(),
+        return base;
+      })(),
   };
   if (
     !existing.settings?.socialMediaLinks ||
@@ -1940,6 +1951,38 @@ export function migrateDatabaseInPlace(
     }
   }
 
+  const rawGallery = Array.isArray(existing.gallery) ? existing.gallery : structuredClone(seed.gallery);
+  let normalizedGallery: CmsDatabase['gallery'] = rawGallery.map((alb) => ({
+    ...alb,
+    isShareable: alb.isShareable ?? true,
+    status: alb.status || 'published',
+    photos: (Array.isArray(alb.photos) ? alb.photos : []).map((ph, idx) => ({
+      ...ph,
+      mediaType: ph.mediaType === 'video' ? ('video' as const) : ('photo' as const),
+      sortOrder: ph.sortOrder ?? idx + 1,
+    })),
+  }));
+  if (currentVersion < 18) {
+    const hasAnyVideo = normalizedGallery.some((alb) =>
+      alb.photos.some((ph) => ph.mediaType === 'video'),
+    );
+    if (!hasAnyVideo) {
+      normalizedGallery = normalizedGallery.map((alb) => {
+        const seedMatch = seed.gallery.find((sg) => sg.id === alb.id);
+        const seedVideos = (seedMatch?.photos || []).filter((sp) => sp.mediaType === 'video');
+        if (seedVideos.length > 0) {
+          upgraded = true;
+          return {
+            ...alb,
+            description: alb.description ?? seedMatch?.description,
+            photos: [...alb.photos, ...structuredClone(seedVideos)],
+          };
+        }
+        return alb;
+      });
+    }
+  }
+
   const mergedDb: CmsDatabase = {
     ...seed,
     ...existing,
@@ -1948,6 +1991,7 @@ export function migrateDatabaseInPlace(
     pages: normalizedPages,
     events: mergedEvents,
     documents: mergedDocuments,
+    gallery: normalizedGallery,
     departments: normalizedDepts,
     conferences: normalizedConferences,
     conferenceSubmissions,

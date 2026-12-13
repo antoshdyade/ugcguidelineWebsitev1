@@ -31,7 +31,7 @@ test('schema v17 migration seeds News Articles & Eureka More Portal menu items s
 
   const { db: migrated, upgraded } = migrateDatabaseInPlace(legacy, seed);
   assert.equal(upgraded, true);
-  assert.equal(migrated.schemaVersion, 17);
+  assert.ok((migrated.schemaVersion ?? 0) >= 17);
   assert.ok(Array.isArray(migrated.newsArticles?.items) && migrated.newsArticles!.items.length >= 2);
   assert.ok(Array.isArray(migrated.eureka?.posts) && migrated.eureka!.posts.length >= 2);
   assert.ok(Array.isArray(migrated.eureka?.comments) && migrated.eureka!.comments.length >= 1);

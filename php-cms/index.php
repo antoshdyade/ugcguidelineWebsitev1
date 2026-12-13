@@ -299,7 +299,7 @@ $recruiterLines = array_filter(array_map('trim', explode("\n", (string)($setting
       <?php endforeach; ?>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:1rem;">
-      <a href="<?= e(baseUrl('gallery.php')) ?>" class="btn-primary">Explore Picture Gallery &rarr;</a>
+      <a href="<?= e(baseUrl('gallery.php')) ?>" class="btn-primary">Explore Picture &amp; Video Gallery &rarr;</a>
       <a href="<?= e(baseUrl('alumni.php')) ?>" class="btn-secondary">Alumni Network &amp; Jobs &rarr;</a>
     </div>
   </div>

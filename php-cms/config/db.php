@@ -306,6 +306,7 @@ function getSiteSettings(PDO $pdo): array
         ],
         'max_photo_mb' => 2.0,
         'max_doc_mb' => 10.0,
+        'max_video_mb' => 50.0,
         'auto_crop_enabled' => 1,
         'design_preset' => 'heritage-navy',
         'font_heading' => "'Playfair Display', Georgia, serif",
@@ -349,12 +350,23 @@ function getSiteSettings(PDO $pdo): array
                 if ($kName === 'upload_policy') {
                     if (isset($decoded['max_photo_mb']) && is_numeric($decoded['max_photo_mb'])) {
                         $merged['max_photo_mb'] = max(0.25, min(25.0, (float)$decoded['max_photo_mb']));
+                    } elseif (isset($decoded['maxPhotoUploadMb']) && is_numeric($decoded['maxPhotoUploadMb'])) {
+                        $merged['max_photo_mb'] = max(0.25, min(25.0, (float)$decoded['maxPhotoUploadMb']));
                     }
                     if (isset($decoded['max_doc_mb']) && is_numeric($decoded['max_doc_mb'])) {
                         $merged['max_doc_mb'] = max(0.5, min(50.0, (float)$decoded['max_doc_mb']));
+                    } elseif (isset($decoded['maxDocumentUploadMb']) && is_numeric($decoded['maxDocumentUploadMb'])) {
+                        $merged['max_doc_mb'] = max(0.5, min(50.0, (float)$decoded['maxDocumentUploadMb']));
+                    }
+                    if (isset($decoded['max_video_mb']) && is_numeric($decoded['max_video_mb'])) {
+                        $merged['max_video_mb'] = max(1.0, min(100.0, (float)$decoded['max_video_mb']));
+                    } elseif (isset($decoded['maxVideoUploadMb']) && is_numeric($decoded['maxVideoUploadMb'])) {
+                        $merged['max_video_mb'] = max(1.0, min(100.0, (float)$decoded['maxVideoUploadMb']));
                     }
                     if (isset($decoded['auto_crop_enabled'])) {
                         $merged['auto_crop_enabled'] = !empty($decoded['auto_crop_enabled']) ? 1 : 0;
+                    } elseif (isset($decoded['autoCropImages'])) {
+                        $merged['auto_crop_enabled'] = !empty($decoded['autoCropImages']) ? 1 : 0;
                     }
                 } elseif ($kName === 'design_settings') {
                     foreach (['design_preset', 'font_heading', 'font_body', 'card_radius', 'header_style', 'custom_css'] as $dk) {
@@ -381,11 +393,14 @@ function getUploadLimits(PDO $pdo): array
     $s = getSiteSettings($pdo);
     $photoMb = max(0.25, min(25.0, (float)($s['max_photo_mb'] ?? 2.0)));
     $docMb   = max(0.5, min(50.0, (float)($s['max_doc_mb'] ?? 10.0)));
+    $videoMb = max(1.0, min(100.0, (float)($s['max_video_mb'] ?? 50.0)));
     return [
         'max_photo_mb'      => $photoMb,
         'max_doc_mb'        => $docMb,
+        'max_video_mb'      => $videoMb,
         'auto_crop_enabled' => !empty($s['auto_crop_enabled']) ? 1 : 0,
         'max_photo_bytes'   => (int)round($photoMb * 1024 * 1024),
         'max_doc_bytes'     => (int)round($docMb * 1024 * 1024),
+        'max_video_bytes'   => (int)round($videoMb * 1024 * 1024),
     ];
 }

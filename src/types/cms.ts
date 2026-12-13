@@ -277,20 +277,44 @@ export interface CmsDocument {
   sortOrder?: number;
 }
 
+export type GalleryMediaType = 'photo' | 'video';
+
+export type GalleryVideoSource =
+  | 'youtube'
+  | 'vimeo'
+  | 'dailymotion'
+  | 'google_drive'
+  | 'streamable'
+  | 'loom'
+  | 'facebook'
+  | 'ted'
+  | 'upload'
+  | 'external_mp4'
+  | 'embed_url';
+
+export interface GalleryMediaItem {
+  id: number;
+  mediaType?: GalleryMediaType;
+  imageUrl: string;
+  caption: string;
+  altText: string;
+  videoUrl?: string;
+  videoSource?: GalleryVideoSource | string;
+  durationLabel?: string;
+  sortOrder?: number;
+}
+
 export interface GalleryAlbum {
   id: number;
   title: string;
   category: string;
   eventDate: string;
   coverUrl: string;
+  description?: string;
+  isShareable?: boolean;
   status?: ContentModerationStatus;
   sortOrder?: number;
-  photos: {
-    id: number;
-    imageUrl: string;
-    caption: string;
-    altText: string;
-  }[];
+  photos: GalleryMediaItem[];
 }
 
 export interface TelephoneEntry {
@@ -501,6 +525,7 @@ export interface SiteSettings {
   mapEmbedQuery: string;
   maxPhotoUploadMb?: number;
   maxDocumentUploadMb?: number;
+  maxVideoUploadMb?: number;
   autoCropImages?: boolean;
   homeSections?: HomeSectionsConfig;
   customHomeComponents?: CustomHomeComponent[];
@@ -1790,7 +1815,7 @@ export interface CmsDatabase {
 
 export interface SearchResultItem {
   id: string;
-  type: 'page' | 'department' | 'faculty' | 'document' | 'notice' | 'alumni' | 'conference' | 'placement' | 'sports' | 'facility' | 'research' | 'tender' | 'press' | 'news' | 'eureka';
+  type: 'page' | 'department' | 'faculty' | 'document' | 'notice' | 'alumni' | 'conference' | 'placement' | 'sports' | 'facility' | 'research' | 'tender' | 'press' | 'news' | 'eureka' | 'gallery';
   title: string;
   subtitle: string;
   url: string;

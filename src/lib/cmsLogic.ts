@@ -124,6 +124,10 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/webp',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'video/x-m4v',
 ]);
 
 export function validateUploadMeta(
@@ -147,7 +151,7 @@ export function validateUploadMeta(
     }
   }
   const ext = parts[parts.length - 1];
-  if (!['pdf', 'jpg', 'jpeg', 'png', 'webp', 'docx', 'xlsx'].includes(ext)) {
+  if (!['pdf', 'jpg', 'jpeg', 'png', 'webp', 'docx', 'xlsx', 'mp4', 'webm', 'mov', 'm4v'].includes(ext)) {
     return { valid: false, reason: `Unsupported file extension ".${ext}".` };
   }
   if (!ALLOWED_MIME_TYPES.has(mimeType)) {
@@ -211,7 +215,7 @@ export const ALL_RBAC_MODULE_OPTIONS: RbacModuleOption[] = [
   { id: 'eureka', label: 'Eureka — Innovative Practices', description: 'Department innovative practice blogs, viewer comments & moderation' },
   { id: 'grievances', label: 'Grievance & Anti-Ragging Helpdesk', description: 'Review tickets & post resolution responses' },
   { id: 'alumni', label: 'Alumni Network, Jobs & Forum', description: 'Profiles, jobs, achievers, discussions & pledges' },
-  { id: 'gallery', label: 'Picture Gallery', description: 'Campus photo albums & event pictures' },
+  { id: 'gallery', label: 'Picture & Video Gallery', description: 'Campus photo albums, video uploads, YouTube & platform embeds' },
   { id: 'documents', label: 'Document Repository & Quick Links', description: 'PDFs, circulars, fees & approvals' },
   { id: 'directory', label: 'Telephone Directory', description: 'Campus extensions & office contacts' },
   { id: 'seo', label: 'SEO, Sitemap & Meta Studio', description: 'Meta titles, OpenGraph, Schema.org JSON-LD & hit counter' },
@@ -539,7 +543,7 @@ export function searchCmsContent(
   db: Pick<
     CmsDatabase,
     'pages' | 'departments' | 'documents' | 'events' | 'conferences' | 'sports' | 'facilities' | 'tenders' | 'pressCoverage' | 'newsArticles' | 'eureka' | 'researchPortfolio'
-  > & { settings?: CmsDatabase['settings'] },
+  > & { settings?: CmsDatabase['settings']; gallery?: CmsDatabase['gallery'] },
 ): SearchResultItem[] {
   const q = query.trim().toLowerCase();
   if (q.length < 2) return [];
@@ -753,6 +757,36 @@ export function searchCmsContent(
         subtitle: ev.summary,
         url: `/page/circulars-notices`,
         meta: `${ev.category} · ${ev.eventDate}`,
+      });
+    }
+  }
+
+  for (const alb of db.gallery || []) {
+    if (!isRecordPublished(alb)) continue;
+    const matchedMedia = (alb.photos || []).find(
+      (ph) =>
+        ph.caption.toLowerCase().includes(q) ||
+        ph.altText.toLowerCase().includes(q) ||
+        (ph.videoSource || '').toLowerCase().includes(q),
+    );
+    if (
+      alb.title.toLowerCase().includes(q) ||
+      alb.category.toLowerCase().includes(q) ||
+      (alb.description || '').toLowerCase().includes(q) ||
+      matchedMedia
+    ) {
+      const videoCount = (alb.photos || []).filter((p) => p.mediaType === 'video').length;
+      const photoCount = Math.max(0, (alb.photos || []).length - videoCount);
+      results.push({
+        id: `gallery-${alb.id}`,
+        type: 'gallery',
+        title: alb.title,
+        subtitle:
+          matchedMedia?.caption ||
+          alb.description ||
+          `${alb.category} · ${photoCount} Photos · ${videoCount} Videos`,
+        url: `/gallery?album=${encodeURIComponent(String(alb.id))}`,
+        meta: `Picture & Video Gallery · ${alb.eventDate}`,
       });
     }
   }

@@ -48,7 +48,9 @@ import {
   clampUploadLimitMb,
   getUploadSizeLimitBytes,
   isImageFileMeta,
+  isVideoFileMeta,
 } from './src/lib/imageCrop';
+import { parseGalleryVideoInput } from './src/lib/videoEmbed';
 import {
   filterAlumniDiscussions,
   stripAlumniCredentials,
@@ -923,7 +925,16 @@ async function startServer() {
       ticker: sortByOrder(db.ticker.filter((t) => t.isActive && isRecordPublished(t))),
       events: sortByOrder(db.events.filter((ev) => isRecordPublished(ev))),
       documents: sortByOrder(db.documents.filter((doc) => isRecordPublished(doc))),
-      gallery: sortByOrder(db.gallery.filter((alb) => isRecordPublished(alb))),
+      gallery: sortByOrder(db.gallery.filter((alb) => isRecordPublished(alb))).map((alb) => ({
+        ...alb,
+        photos: sortByOrder(
+          (alb.photos || []).map((p, idx) => ({
+            ...p,
+            mediaType: p.mediaType === 'video' || Boolean(p.videoUrl) ? 'video' : 'photo',
+            sortOrder: p.sortOrder ?? idx + 1,
+          })),
+        ),
+      })),
       telephoneDirectory: sortByOrder(db.telephoneDirectory.filter((td) => isRecordPublished(td))),
       alumni: {
         settings: alumniState.settings,
@@ -3681,10 +3692,11 @@ async function startServer() {
       return;
     }
     const isImg = isImageFileMeta(String(fileName), String(mimeType || 'image/jpeg'));
-    const maxBytes = getUploadSizeLimitBytes(db.settings, isImg ? 'photo' : 'document');
+    const isVid = isVideoFileMeta(String(fileName), String(mimeType || ''));
+    const maxBytes = getUploadSizeLimitBytes(db.settings, isImg ? 'photo' : isVid ? 'video' : 'document');
     const validation = validateUploadMeta(
       String(fileName),
-      String(mimeType || 'image/jpeg'),
+      String(mimeType || (isVid ? 'video/mp4' : 'image/jpeg')),
       Number(fileSizeBytes || 1024),
       maxBytes,
     );
@@ -3695,8 +3707,13 @@ async function startServer() {
     const cleanBase64 = base64Content.includes(',') ? base64Content.split(',')[1] : base64Content;
     const buf = Buffer.from(cleanBase64, 'base64');
     if (buf.length <= 0 || buf.length > maxBytes) {
+      const limitMb = isImg
+        ? db.settings.maxPhotoUploadMb ?? 2
+        : isVid
+          ? db.settings.maxVideoUploadMb ?? 50
+          : db.settings.maxDocumentUploadMb ?? 10;
       res.status(400).json({
-        error: `Uploaded ${isImg ? 'photo' : 'file'} exceeds configured limit (${isImg ? db.settings.maxPhotoUploadMb ?? 2 : db.settings.maxDocumentUploadMb ?? 10} MB).`,
+        error: `Uploaded ${isImg ? 'photo' : isVid ? 'video' : 'file'} exceeds configured limit (${limitMb} MB).`,
       });
       return;
     }
@@ -3707,7 +3724,7 @@ async function startServer() {
     res.status(201).json({
       fileUrl,
       fileName: validation.safeFilename,
-      mimeType: String(mimeType || 'image/jpeg'),
+      mimeType: String(mimeType || (isVid ? 'video/mp4' : 'image/jpeg')),
       fileSizeBytes: buf.length,
     });
   });
@@ -4203,12 +4220,26 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // Picture Gallery Albums & Photos CRUD
+  // Picture & Video Gallery Albums, Photos & Videos CRUD
+  const isSafeMediaAssetUrl = (raw: string): boolean => {
+    const val = String(raw || '').trim();
+    if (!val) return false;
+    if (/^(?:javascript|vbscript|file):/i.test(val) || val.includes('..')) return false;
+    if (val.startsWith('data:image/')) return true;
+    if (val.startsWith('/uploads/') || val.startsWith('/src/assets/') || val.startsWith('/')) return true;
+    return validateExternalDocumentUrl(val).valid;
+  };
+
   app.post('/api/admin/gallery/albums', requireAdmin('gallery'), (req, res) => {
     const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
-    const { title, category, eventDate, coverUrl } = req.body;
-    if (!title) {
+    const { title, category, eventDate, coverUrl, description, isShareable } = req.body;
+    if (!title || !String(title).trim()) {
       res.status(400).json({ error: 'Album title is required.' });
+      return;
+    }
+    const cover = String(coverUrl || '/src/assets/images/hero_campus_aerial_1794512596442.jpg').trim();
+    if (!isSafeMediaAssetUrl(cover)) {
+      res.status(400).json({ error: 'Album cover image URL is invalid or unsafe.' });
       return;
     }
     const direct = canPublishDirectly(actor.role);
@@ -4216,21 +4247,24 @@ async function startServer() {
     db.gallery.forEach((g, idx) => {
       g.sortOrder = (g.sortOrder ?? idx + 1) + 1;
     });
-    const cover = String(coverUrl || '/src/assets/images/hero_campus_aerial_1794512596442.jpg');
     const album = {
       id: nextId,
-      title: String(title),
-      category: String(category || 'Campus'),
+      title: String(title).trim(),
+      category: String(category || 'Campus').trim(),
       eventDate: String(eventDate || new Date().toISOString().slice(0, 10)),
       coverUrl: cover,
+      description: description ? String(description).trim() : '',
+      isShareable: isShareable !== false,
       status: (direct ? 'published' : 'pending_approval') as ContentModerationStatus,
       sortOrder: 1,
       photos: [
         {
           id: nextId * 100 + 1,
+          mediaType: 'photo' as const,
           imageUrl: cover,
-          caption: String(title),
-          altText: String(title),
+          caption: String(title).trim(),
+          altText: String(title).trim(),
+          sortOrder: 1,
         },
       ],
     };
@@ -4246,7 +4280,13 @@ async function startServer() {
       });
       addAudit(actor, 'QUEUE_CREATE_ALBUM', 'Gallery', album.title);
       saveDatabase();
-      res.status(202).json({ ok: true, queuedForApproval: true, revision, item: album, message: `Gallery album "${album.title}" submitted for Super Admin approval.` });
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: album,
+        message: `Gallery album "${album.title}" submitted for Super Admin approval.`,
+      });
       return;
     }
     addAudit(actor, 'CREATE_ALBUM', 'Gallery', album.title);
@@ -4275,6 +4315,55 @@ async function startServer() {
     addAudit(actor, 'REORDER_GALLERY', 'Gallery', 'Updated album order');
     saveDatabase();
     res.json(db.gallery);
+  });
+
+  app.put('/api/admin/gallery/albums/:id', requireAdmin('gallery'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const album = db.gallery.find((g) => g.id === Number(req.params.id));
+    if (!album) {
+      res.status(404).json({ error: 'Album not found.' });
+      return;
+    }
+    const { title, category, eventDate, coverUrl, description, isShareable } = req.body;
+    const nextCover = coverUrl !== undefined ? String(coverUrl).trim() : album.coverUrl;
+    if (nextCover && !isSafeMediaAssetUrl(nextCover)) {
+      res.status(400).json({ error: 'Album cover image URL is invalid or unsafe.' });
+      return;
+    }
+    const updatedFields = {
+      title: title !== undefined ? String(title).trim() || album.title : album.title,
+      category: category !== undefined ? String(category).trim() || album.category : album.category,
+      eventDate: eventDate !== undefined ? String(eventDate).trim() || album.eventDate : album.eventDate,
+      coverUrl: nextCover || album.coverUrl,
+      description: description !== undefined ? String(description).trim() : (album.description || ''),
+      isShareable: typeof isShareable === 'boolean' ? isShareable : (album.isShareable ?? true),
+    };
+    if (!canPublishDirectly(actor.role)) {
+      const snap = structuredClone(album) as unknown as Record<string, unknown>;
+      const proposed = { ...snap, ...updatedFields, status: 'published' };
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'gallery_albums',
+        entityId: album.id,
+        actionType: 'update',
+        entityTitle: updatedFields.title,
+        currentSnapshot: snap,
+        proposedPayload: proposed,
+      });
+      addAudit(actor, 'QUEUE_UPDATE_ALBUM', 'Gallery', updatedFields.title);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: { ...album, ...updatedFields },
+        message: `Updates to album "${updatedFields.title}" submitted for Super Admin approval.`,
+      });
+      return;
+    }
+    Object.assign(album, updatedFields);
+    addAudit(actor, 'UPDATE_ALBUM', 'Gallery', album.title);
+    saveDatabase();
+    res.json(album);
   });
 
   app.delete('/api/admin/gallery/albums/:id', requireAdmin('gallery'), (req, res) => {
@@ -4313,42 +4402,181 @@ async function startServer() {
       res.status(404).json({ error: 'Album not found.' });
       return;
     }
-    const { imageUrl, caption, altText } = req.body;
-    if (!imageUrl) {
-      res.status(400).json({ error: 'Photo image URL is required.' });
-      return;
-    }
+    const {
+      mediaType: rawMediaType,
+      imageUrl,
+      caption,
+      altText,
+      videoUrl,
+      durationLabel,
+    } = req.body as Record<string, unknown>;
+    const isVideo = rawMediaType === 'video' || Boolean(videoUrl && String(videoUrl).trim());
+    const maxSort = Math.max(0, ...album.photos.map((p) => Number(p.sortOrder || 0)));
     const nextPhotoId = Math.max(100, ...album.photos.map((p) => p.id)) + 1;
-    const photo = {
-      id: nextPhotoId,
-      imageUrl: String(imageUrl),
-      caption: String(caption || album.title),
-      altText: String(altText || caption || album.title),
-    };
+
+    let mediaItem: typeof album.photos[number];
+    if (isVideo) {
+      const parsed = parseGalleryVideoInput(String(videoUrl || ''));
+      if (!parsed.valid) {
+        res.status(400).json({ error: parsed.reason || 'Invalid video file or platform embed URL.' });
+        return;
+      }
+      const poster = String(imageUrl || parsed.autoThumbnailUrl || album.coverUrl || '').trim();
+      if (poster && !isSafeMediaAssetUrl(poster)) {
+        res.status(400).json({ error: 'Custom video thumbnail URL is invalid or unsafe.' });
+        return;
+      }
+      mediaItem = {
+        id: nextPhotoId,
+        mediaType: 'video',
+        imageUrl: poster || album.coverUrl,
+        caption: String(caption || `${album.title} (${parsed.providerLabel})`).trim(),
+        altText: String(altText || caption || album.title).trim(),
+        videoUrl: parsed.embedUrl,
+        videoSource: parsed.source,
+        durationLabel: durationLabel ? String(durationLabel).trim().slice(0, 24) : undefined,
+        sortOrder: maxSort + 1,
+      };
+    } else {
+      if (!imageUrl || !String(imageUrl).trim()) {
+        res.status(400).json({ error: 'Photo image URL is required.' });
+        return;
+      }
+      const cleanImg = String(imageUrl).trim();
+      if (!isSafeMediaAssetUrl(cleanImg)) {
+        res.status(400).json({ error: 'Photo URL is invalid or unsafe.' });
+        return;
+      }
+      mediaItem = {
+        id: nextPhotoId,
+        mediaType: 'photo',
+        imageUrl: cleanImg,
+        caption: String(caption || album.title).trim(),
+        altText: String(altText || caption || album.title).trim(),
+        sortOrder: maxSort + 1,
+      };
+    }
+
     if (!canPublishDirectly(actor.role)) {
       const revision = recordModerationQueue(actor, {
         entityTable: 'gallery_photos',
-        entityId: photo.id,
+        entityId: mediaItem.id,
         actionType: 'create',
-        entityTitle: `${album.title}: ${photo.caption}`,
+        entityTitle: `${album.title}: ${mediaItem.caption}`,
         currentSnapshot: null,
-        proposedPayload: { ...photo, albumId: album.id, albumTitle: album.title },
+        proposedPayload: { ...mediaItem, albumId: album.id, albumTitle: album.title },
       });
-      addAudit(actor, 'QUEUE_ADD_GALLERY_PHOTO', 'Gallery', `${album.title}: ${photo.caption}`);
+      addAudit(actor, 'QUEUE_ADD_GALLERY_PHOTO', 'Gallery', `${album.title}: ${mediaItem.caption}`);
       saveDatabase();
       res.status(202).json({
         ok: true,
         queuedForApproval: true,
         revision,
-        item: photo,
-        message: `Gallery photo "${photo.caption}" submitted for Super Admin approval.`,
+        item: mediaItem,
+        message: `Gallery ${isVideo ? 'video' : 'photo'} "${mediaItem.caption}" submitted for Super Admin approval.`,
       });
       return;
     }
-    album.photos.push(photo);
-    addAudit(actor, 'ADD_GALLERY_PHOTO', 'Gallery', `${album.title}: ${photo.caption}`);
+    album.photos.push(mediaItem);
+    addAudit(actor, isVideo ? 'ADD_GALLERY_VIDEO' : 'ADD_GALLERY_PHOTO', 'Gallery', `${album.title}: ${mediaItem.caption}`);
     saveDatabase();
-    res.status(201).json(photo);
+    res.status(201).json(mediaItem);
+  });
+
+  app.put('/api/admin/gallery/albums/:id/photos/:photoId', requireAdmin('gallery'), (req, res) => {
+    const actor = (req as express.Request & { currentUser: CmsUser }).currentUser;
+    const album = db.gallery.find((g) => g.id === Number(req.params.id));
+    if (!album) {
+      res.status(404).json({ error: 'Album not found.' });
+      return;
+    }
+    const existing = album.photos.find((p) => p.id === Number(req.params.photoId));
+    if (!existing) {
+      res.status(404).json({ error: 'Gallery media item not found.' });
+      return;
+    }
+    const {
+      mediaType: rawMediaType,
+      imageUrl,
+      caption,
+      altText,
+      videoUrl,
+      durationLabel,
+    } = req.body as Record<string, unknown>;
+    const isVideo =
+      rawMediaType === 'video' ||
+      (rawMediaType !== 'photo' && (existing.mediaType === 'video' || Boolean(videoUrl)));
+
+    let updatedItem: typeof album.photos[number];
+    if (isVideo) {
+      const parsed = parseGalleryVideoInput(String(videoUrl ?? existing.videoUrl ?? ''));
+      if (!parsed.valid) {
+        res.status(400).json({ error: parsed.reason || 'Invalid video file or platform embed URL.' });
+        return;
+      }
+      const poster = String(
+        imageUrl !== undefined ? imageUrl : existing.imageUrl || parsed.autoThumbnailUrl || album.coverUrl,
+      ).trim();
+      if (poster && !isSafeMediaAssetUrl(poster)) {
+        res.status(400).json({ error: 'Custom video thumbnail URL is invalid or unsafe.' });
+        return;
+      }
+      updatedItem = {
+        ...existing,
+        mediaType: 'video',
+        imageUrl: poster || parsed.autoThumbnailUrl || album.coverUrl,
+        caption: caption !== undefined ? String(caption).trim() || existing.caption : existing.caption,
+        altText: altText !== undefined ? String(altText).trim() || existing.altText : existing.altText,
+        videoUrl: parsed.embedUrl,
+        videoSource: parsed.source,
+        durationLabel:
+          durationLabel !== undefined
+            ? String(durationLabel).trim().slice(0, 24) || undefined
+            : existing.durationLabel,
+      };
+    } else {
+      const cleanImg = imageUrl !== undefined ? String(imageUrl).trim() : existing.imageUrl;
+      if (!cleanImg || !isSafeMediaAssetUrl(cleanImg)) {
+        res.status(400).json({ error: 'Valid photo image URL is required.' });
+        return;
+      }
+      updatedItem = {
+        ...existing,
+        mediaType: 'photo',
+        imageUrl: cleanImg,
+        caption: caption !== undefined ? String(caption).trim() || existing.caption : existing.caption,
+        altText: altText !== undefined ? String(altText).trim() || existing.altText : existing.altText,
+        videoUrl: undefined,
+        videoSource: undefined,
+        durationLabel: undefined,
+      };
+    }
+
+    if (!canPublishDirectly(actor.role)) {
+      const snap = { ...structuredClone(existing), albumId: album.id, albumTitle: album.title };
+      const revision = recordModerationQueue(actor, {
+        entityTable: 'gallery_photos',
+        entityId: existing.id,
+        actionType: 'update',
+        entityTitle: `${album.title}: ${updatedItem.caption}`,
+        currentSnapshot: snap,
+        proposedPayload: { ...updatedItem, albumId: album.id, albumTitle: album.title },
+      });
+      addAudit(actor, 'QUEUE_UPDATE_GALLERY_MEDIA', 'Gallery', `${album.title}: ${updatedItem.caption}`);
+      saveDatabase();
+      res.status(202).json({
+        ok: true,
+        queuedForApproval: true,
+        revision,
+        item: updatedItem,
+        message: `Changes to gallery ${isVideo ? 'video' : 'photo'} "${updatedItem.caption}" submitted for Super Admin approval.`,
+      });
+      return;
+    }
+    Object.assign(existing, updatedItem);
+    addAudit(actor, 'UPDATE_GALLERY_MEDIA', 'Gallery', `${album.title}: ${existing.caption}`);
+    saveDatabase();
+    res.json(existing);
   });
 
   app.delete('/api/admin/gallery/albums/:id/photos/:photoId', requireAdmin('gallery'), (req, res) => {
@@ -4360,7 +4588,7 @@ async function startServer() {
     }
     const idx = album.photos.findIndex((p) => p.id === Number(req.params.photoId));
     if (idx === -1) {
-      res.status(404).json({ error: 'Photo not found.' });
+      res.status(404).json({ error: 'Media item not found.' });
       return;
     }
     const target = album.photos[idx];
@@ -4379,7 +4607,7 @@ async function startServer() {
         ok: true,
         queuedForApproval: true,
         revision,
-        message: `Deletion of gallery photo "${target.caption}" queued for Super Admin approval.`,
+        message: `Deletion of gallery item "${target.caption}" queued for Super Admin approval.`,
       });
       return;
     }
@@ -5472,6 +5700,12 @@ async function startServer() {
       0.5,
       50,
     );
+    const nextVideoMb = clampUploadLimitMb(
+      incoming.maxVideoUploadMb,
+      db.settings.maxVideoUploadMb ?? 50,
+      1,
+      100,
+    );
     const nextSocialMediaLinks = Array.isArray(incoming.socialMediaLinks)
       ? incoming.socialMediaLinks.map((item: any, idx: number) => ({
           id: Number(item?.id || idx + 1),
@@ -5555,6 +5789,7 @@ async function startServer() {
       socialSharing: nextSocialSharing,
       maxPhotoUploadMb: nextPhotoMb,
       maxDocumentUploadMb: nextDocMb,
+      maxVideoUploadMb: nextVideoMb,
       autoCropImages:
         typeof incoming.autoCropImages === 'boolean'
           ? incoming.autoCropImages
@@ -11540,9 +11775,12 @@ async function startServer() {
         }
       }
     } else if (rev.entityTable === 'gallery_photos') {
+      const found = findModeratedItem('gallery_photos', rev.entityId);
       if (rev.actionType === 'delete') {
-        const found = findModeratedItem('gallery_photos', rev.entityId);
         if (found) found.list.splice(found.index, 1);
+      } else if (rev.actionType === 'update' && found && rev.proposedPayload) {
+        const { albumId: _aId, albumTitle: _aTitle, id: _ignoreId, ...photoFields } = payload;
+        Object.assign(found.item, structuredClone(photoFields));
       } else if (rev.actionType === 'create' && rev.proposedPayload) {
         const album = db.gallery.find((g) => g.id === Number(payload.albumId));
         if (album) {

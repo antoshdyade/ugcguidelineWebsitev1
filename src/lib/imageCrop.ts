@@ -20,6 +20,7 @@ export const ASPECT_RATIO_OPTIONS: AspectRatioOption[] = [
 
 export const DEFAULT_MAX_PHOTO_UPLOAD_MB = 2;
 export const DEFAULT_MAX_DOCUMENT_UPLOAD_MB = 10;
+export const DEFAULT_MAX_VIDEO_UPLOAD_MB = 50;
 
 export function getAspectOption(preset?: AspectRatioPreset): AspectRatioOption {
   return ASPECT_RATIO_OPTIONS.find((opt) => opt.id === preset) || ASPECT_RATIO_OPTIONS[1];
@@ -29,7 +30,7 @@ export function clampUploadLimitMb(
   value: unknown,
   fallback: number,
   minMb = 0.25,
-  maxMb = 50,
+  maxMb = 100,
 ): number {
   const num = Number(value);
   if (!Number.isFinite(num) || num <= 0) return fallback;
@@ -37,18 +38,21 @@ export function clampUploadLimitMb(
 }
 
 export function getUploadSizeLimitMb(
-  settings: Partial<Pick<SiteSettings, 'maxPhotoUploadMb' | 'maxDocumentUploadMb'>> | null | undefined,
-  kind: 'photo' | 'document',
+  settings: Partial<Pick<SiteSettings, 'maxPhotoUploadMb' | 'maxDocumentUploadMb' | 'maxVideoUploadMb'>> | null | undefined,
+  kind: 'photo' | 'document' | 'video',
 ): number {
   if (kind === 'photo') {
     return clampUploadLimitMb(settings?.maxPhotoUploadMb, DEFAULT_MAX_PHOTO_UPLOAD_MB, 0.25, 25);
+  }
+  if (kind === 'video') {
+    return clampUploadLimitMb(settings?.maxVideoUploadMb, DEFAULT_MAX_VIDEO_UPLOAD_MB, 1, 100);
   }
   return clampUploadLimitMb(settings?.maxDocumentUploadMb, DEFAULT_MAX_DOCUMENT_UPLOAD_MB, 0.5, 50);
 }
 
 export function getUploadSizeLimitBytes(
-  settings: Partial<Pick<SiteSettings, 'maxPhotoUploadMb' | 'maxDocumentUploadMb'>> | null | undefined,
-  kind: 'photo' | 'document',
+  settings: Partial<Pick<SiteSettings, 'maxPhotoUploadMb' | 'maxDocumentUploadMb' | 'maxVideoUploadMb'>> | null | undefined,
+  kind: 'photo' | 'document' | 'video',
 ): number {
   return Math.round(getUploadSizeLimitMb(settings, kind) * 1024 * 1024);
 }
@@ -60,6 +64,20 @@ export function isImageFileMeta(filename: string, mimeType?: string): boolean {
   }
   const ext = (filename || '').trim().toLowerCase().split('.').pop() || '';
   return ext === 'jpg' || ext === 'jpeg' || ext === 'png' || ext === 'webp';
+}
+
+export function isVideoFileMeta(filename: string, mimeType?: string): boolean {
+  const mime = (mimeType || '').toLowerCase();
+  if (
+    mime === 'video/mp4' ||
+    mime === 'video/webm' ||
+    mime === 'video/quicktime' ||
+    mime === 'video/x-m4v'
+  ) {
+    return true;
+  }
+  const ext = (filename || '').trim().toLowerCase().split('.').pop() || '';
+  return ext === 'mp4' || ext === 'webm' || ext === 'mov' || ext === 'm4v';
 }
 
 export interface CropRect {

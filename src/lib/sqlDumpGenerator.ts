@@ -510,7 +510,7 @@ export function buildMySqlDumpFromCmsDatabase(
     })),
   );
 
-  // gallery_albums & gallery_photos
+  // gallery_albums & gallery_photos (photos + uploaded/embedded videos)
   const albumRows: Record<string, unknown>[] = [];
   const photoRows: Record<string, unknown>[] = [];
   let nextPhotoId = 1;
@@ -521,17 +521,27 @@ export function buildMySqlDumpFromCmsDatabase(
       category: alb.category || 'Campus',
       event_date: toMysqlDate(alb.eventDate),
       cover_url: normalizeAssetUrlForPhpSql(alb.coverUrl, 'assets/images/hero_campus.jpg'),
+      description: alb.description || '',
+      is_shareable: alb.isShareable !== false ? 1 : 0,
       status: mapEnum(alb.status, ['published', 'pending_approval', 'rejected', 'draft'] as const, 'published'),
       sort_order: alb.sortOrder ?? alb.id,
     });
+    let idx = 1;
     for (const ph of alb.photos || []) {
+      const isVid = ph.mediaType === 'video' || Boolean(ph.videoUrl);
       photoRows.push({
         id: Number(ph.id) > 0 ? ph.id : nextPhotoId++,
         album_id: alb.id,
+        media_type: isVid ? 'video' : 'photo',
         image_url: normalizeAssetUrlForPhpSql(ph.imageUrl, 'assets/images/hero_campus.jpg'),
         caption: ph.caption || '',
         alt_text: ph.altText || ph.caption || alb.title,
+        video_url: isVid ? normalizeAssetUrlForPhpSql(ph.videoUrl, '') : '',
+        video_source: isVid ? (ph.videoSource || 'embed_url') : '',
+        duration_label: ph.durationLabel || '',
+        sort_order: ph.sortOrder ?? idx,
       });
+      idx += 1;
     }
   }
   emitTable('gallery_albums', albumRows);
@@ -1439,6 +1449,7 @@ export function buildMySqlDumpFromCmsDatabase(
     academic_programs_v13_seeded: 1,
     admissions_iqac_v14_seeded: 1,
     exam_qp_results_lang_v15_seeded: 1,
+    gallery_video_v18_seeded: 1,
   };
 
   if (s?.languages) kvEntries.site_languages = s.languages;
@@ -1456,7 +1467,12 @@ export function buildMySqlDumpFromCmsDatabase(
   kvEntries.upload_policy = {
     maxPhotoUploadMb: s?.maxPhotoUploadMb ?? 2,
     maxDocumentUploadMb: s?.maxDocumentUploadMb ?? 10,
+    maxVideoUploadMb: s?.maxVideoUploadMb ?? 50,
     autoCropImages: s?.autoCropImages !== false,
+    max_photo_mb: s?.maxPhotoUploadMb ?? 2,
+    max_doc_mb: s?.maxDocumentUploadMb ?? 10,
+    max_video_mb: s?.maxVideoUploadMb ?? 50,
+    auto_crop_enabled: s?.autoCropImages !== false ? 1 : 0,
   };
   if (alum?.settings) kvEntries.alumni_settings = alum.settings;
   if (pl) {

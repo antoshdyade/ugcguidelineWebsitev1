@@ -233,7 +233,7 @@ export const EDITOR_COMPONENT_BLOCKS: EditorComponentBlock[] = [
   <div class="cms-split-body">
     <h4>Modern Campus &amp; Central Library</h4>
     <p>Upload any campus or event photo to replace the image on the left, and edit this narrative directly in Visual mode.</p>
-    <p><a class="cms-btn cms-btn-navy" href="/gallery">View Photo Gallery</a></p>
+    <p><a class="cms-btn cms-btn-navy" href="/gallery">View Picture &amp; Video Gallery</a></p>
   </div>
 </div><p></p>`,
   },

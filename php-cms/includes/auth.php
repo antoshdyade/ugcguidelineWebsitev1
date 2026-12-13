@@ -287,7 +287,7 @@ function rbacModuleOptions(): array
         'grievances'     => 'Grievance Redressal Desk',
         'seo'            => 'SEO Studio & Hit Counter',
         'analytics'      => 'Log Analyzer & Security Shield',
-        'gallery'        => 'Picture Gallery',
+        'gallery'        => 'Picture & Video Gallery',
         'documents'      => 'Document Repository',
         'directory'      => 'Telephone Directory',
     ];
@@ -803,7 +803,7 @@ function defaultPortalMenuItems(): array
         ['id' => 'news-articles',  'label' => 'News Articles & Chronicles', 'href' => 'news-articles.php', 'matchScripts' => ['news-articles.php'], 'menuLocation' => 'more', 'sortOrder' => 8, 'isSystem' => true, 'openInNewTab' => false],
         ['id' => 'eureka',         'label' => 'Eureka',                     'href' => 'eureka.php',        'matchScripts' => ['eureka.php'],        'menuLocation' => 'more', 'sortOrder' => 9, 'isSystem' => true, 'openInNewTab' => false],
         ['id' => 'alumni',         'label' => 'Alumni',                    'href' => 'alumni.php',         'matchScripts' => ['alumni.php'],         'menuLocation' => 'main', 'sortOrder' => 10, 'isSystem' => true, 'openInNewTab' => false],
-        ['id' => 'gallery',        'label' => 'Gallery',                   'href' => 'gallery.php',        'matchScripts' => ['gallery.php'],        'menuLocation' => 'more', 'sortOrder' => 11, 'isSystem' => true, 'openInNewTab' => false],
+        ['id' => 'gallery',        'label' => 'Picture & Video Gallery',   'href' => 'gallery.php',        'matchScripts' => ['gallery.php'],        'menuLocation' => 'more', 'sortOrder' => 11, 'isSystem' => true, 'openInNewTab' => false],
         ['id' => 'contact',        'label' => 'Contact Us',                'href' => 'contact.php',        'matchScripts' => ['contact.php'],        'menuLocation' => 'more', 'sortOrder' => 12, 'isSystem' => true, 'openInNewTab' => false],
         ['id' => 'quick-links',    'label' => 'Quick Links & Disclosures', 'href' => 'quick-links.php',    'matchScripts' => ['quick-links.php'],    'menuLocation' => 'more', 'sortOrder' => 13, 'isSystem' => true, 'openInNewTab' => false],
     ];
@@ -1907,7 +1907,7 @@ function defaultFooterColumns(): array
                 ['label' => 'Training & Placements',     'url' => 'placements.php'],
                 ['label' => 'Complaint & Feedback Cell', 'url' => 'feedback.php'],
                 ['label' => 'Alumni Network & Jobs',     'url' => 'alumni.php'],
-                ['label' => 'Picture Gallery',           'url' => 'gallery.php'],
+                ['label' => 'Picture & Video Gallery',    'url' => 'gallery.php'],
                 ['label' => 'Telephone Directory',       'url' => 'contact.php'],
                 ['label' => 'Staff CMS Login',           'url' => 'admin/login.php'],
             ],
@@ -4566,6 +4566,41 @@ function ensureCmsSchemaUpgraded(PDO $pdo): void
         } catch (Throwable $ignoredV15) {
         }
 
+        // v18 Schema Upgrade: Picture & Video Gallery columns + sample videos
+        try {
+            $v18Done = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'gallery_video_v18_seeded' LIMIT 1")->fetchColumn();
+            if (!$v18Done) {
+                foreach ([
+                    "ALTER TABLE gallery_albums ADD COLUMN description TEXT NULL AFTER cover_url",
+                    "ALTER TABLE gallery_albums ADD COLUMN is_shareable TINYINT(1) NOT NULL DEFAULT 1 AFTER description",
+                    "ALTER TABLE gallery_photos ADD COLUMN media_type ENUM('photo','video') NOT NULL DEFAULT 'photo' AFTER album_id",
+                    "ALTER TABLE gallery_photos ADD COLUMN video_url VARCHAR(600) DEFAULT '' AFTER alt_text",
+                    "ALTER TABLE gallery_photos ADD COLUMN video_source VARCHAR(48) DEFAULT '' AFTER video_url",
+                    "ALTER TABLE gallery_photos ADD COLUMN duration_label VARCHAR(24) DEFAULT '' AFTER video_source",
+                    "ALTER TABLE gallery_photos ADD COLUMN sort_order INT DEFAULT 1 AFTER duration_label",
+                ] as $v18Alter) {
+                    try {
+                        $pdo->exec($v18Alter);
+                    } catch (Throwable $ignoredCol) {
+                    }
+                }
+                $vidCount = (int)$pdo->query("SELECT COUNT(*) FROM gallery_photos WHERE media_type = 'video'")->fetchColumn();
+                if ($vidCount === 0) {
+                    $insVid = $pdo->prepare("INSERT INTO gallery_photos (album_id, media_type, image_url, caption, alt_text, video_url, video_source, duration_label, sort_order) VALUES (?, 'video', ?, ?, ?, ?, ?, ?, ?)");
+                    $alb1 = $pdo->query("SELECT id FROM gallery_albums WHERE id = 1 LIMIT 1")->fetchColumn();
+                    if ($alb1) {
+                        $insVid->execute([1, 'assets/images/hero_campus.jpg', 'Campus Aerial Walkthrough & Green Energy Tour (Video)', 'Campus walkthrough video', 'https://www.youtube.com/embed/M7lc1UVf-VE?rel=0', 'youtube', '03:45', 2]);
+                    }
+                    $alb2 = $pdo->query("SELECT id FROM gallery_albums WHERE id = 2 LIMIT 1")->fetchColumn();
+                    if ($alb2) {
+                        $insVid->execute([2, 'assets/images/convocation.jpg', 'Convocation 2026 Keynote Highlights (Vimeo)', 'Convocation highlight video', 'https://player.vimeo.com/video/76979871', 'vimeo', '04:12', 2]);
+                    }
+                }
+                $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('gallery_video_v18_seeded', '1') ON DUPLICATE KEY UPDATE val_json = '1'")->execute();
+            }
+        } catch (Throwable $ignoredV18) {
+        }
+
         // Analytics, SEO, Hit Counter & Security WAF tables + firewall execution
         if (function_exists('ensureAnalyticsTables')) {
             ensureAnalyticsTables($pdo);
@@ -4746,6 +4781,273 @@ function logAudit(PDO $pdo, array $user, string $action, string $entityType, str
     $stmt->execute([$user['email'], $user['role'], $action, $entityType, $entityTitle]);
 }
 
+function cmsVideoSourceLabel(?string $source): string
+{
+    switch ((string)$source) {
+        case 'youtube':
+            return 'YouTube';
+        case 'vimeo':
+            return 'Vimeo';
+        case 'dailymotion':
+            return 'Dailymotion';
+        case 'google_drive':
+            return 'Google Drive';
+        case 'streamable':
+            return 'Streamable';
+        case 'loom':
+            return 'Loom';
+        case 'facebook':
+            return 'Facebook Video';
+        case 'ted':
+            return 'TED Talk';
+        case 'upload':
+            return 'Uploaded Video';
+        case 'external_mp4':
+            return 'Direct Video';
+        case 'embed_url':
+            return 'Embedded Video';
+        default:
+            return 'Video';
+    }
+}
+
+function isCmsSafeMediaAssetUrl(string $raw): bool
+{
+    $val = trim($raw);
+    if ($val === '' || preg_match('#^(?:javascript|vbscript|data:text|file):#i', $val) || str_contains($val, '..')) {
+        return false;
+    }
+    if (str_starts_with($val, 'uploads/') || str_starts_with($val, '/uploads/') || str_starts_with($val, 'assets/') || str_starts_with($val, '/assets/')) {
+        return true;
+    }
+    if (preg_match('#^https?://#i', $val)) {
+        $host = strtolower((string)(parse_url($val, PHP_URL_HOST) ?? ''));
+        $host = preg_replace('/^www\./', '', $host);
+        if ($host === '' || in_array($host, ['localhost', '127.0.0.1', '0.0.0.0', '169.254.169.254'], true)) {
+            return false;
+        }
+        return true;
+    }
+    return false;
+}
+
+function parseCmsVideoEmbed(?string $rawInput): array
+{
+    $raw = trim((string)$rawInput);
+    if ($raw === '') {
+        return ['valid' => false, 'error' => 'Please upload a video file or enter a YouTube / platform video URL or <iframe> embed code.'];
+    }
+    if (preg_match('#<iframe\b[^>]*\bsrc\s*=\s*["\']([^"\']+)["\']#i', $raw, $im)) {
+        $raw = trim($im[1]);
+    }
+    if (preg_match('#^(?:javascript|data|vbscript|file):#i', $raw) || str_contains($raw, '..')) {
+        return ['valid' => false, 'error' => 'Blocked unsafe video URL scheme or path.'];
+    }
+
+    if (preg_match('#^/?uploads/.+\.(?:mp4|webm|ogg|ogv|mov|m4v)(?:[?#].*)?$#i', $raw)) {
+        $cleanLocal = ltrim($raw, '/');
+        return [
+            'valid' => true,
+            'render_mode' => 'native_video',
+            'source' => 'upload',
+            'provider_label' => 'Uploaded Video',
+            'embed_url' => $cleanLocal,
+            'watch_url' => $cleanLocal,
+            'auto_thumbnail' => '',
+        ];
+    }
+
+    $parts = parse_url($raw);
+    if (!is_array($parts) || empty($parts['scheme']) || !in_array(strtolower($parts['scheme']), ['http', 'https'], true) || empty($parts['host'])) {
+        return ['valid' => false, 'error' => 'Only http://, https:// platform URLs, embed codes, or uploaded MP4/WebM videos are allowed.'];
+    }
+    $host = strtolower(preg_replace('/^www\./', '', (string)$parts['host']));
+    if (
+        in_array($host, ['localhost', '127.0.0.1', '0.0.0.0', '169.254.169.254'], true) ||
+        preg_match('#^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)#', $host)
+    ) {
+        return ['valid' => false, 'error' => 'Private or loopback hostnames are not permitted in external video URLs.'];
+    }
+
+    $pathStr = (string)($parts['path'] ?? '');
+    parse_str((string)($parts['query'] ?? ''), $qs);
+
+    if (preg_match('#\.(?:mp4|webm|ogg|ogv|mov|m4v)$#i', $pathStr)) {
+        return [
+            'valid' => true,
+            'render_mode' => 'native_video',
+            'source' => 'external_mp4',
+            'provider_label' => 'Direct Video',
+            'embed_url' => $raw,
+            'watch_url' => $raw,
+            'auto_thumbnail' => '',
+        ];
+    }
+
+    if (in_array($host, ['youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'youtube-nocookie.com'], true)) {
+        $vid = '';
+        if ($host === 'youtu.be') {
+            $segs = array_values(array_filter(explode('/', $pathStr)));
+            $vid = $segs[0] ?? '';
+        } elseif (preg_match('#^/(?:shorts|live|embed)/([A-Za-z0-9_-]+)#', $pathStr, $ym)) {
+            $vid = $ym[1];
+        } else {
+            $vid = (string)($qs['v'] ?? '');
+        }
+        $cleanVid = preg_replace('/[^A-Za-z0-9_-]/', '', $vid);
+        if (strlen($cleanVid) >= 6) {
+            return [
+                'valid' => true,
+                'render_mode' => 'iframe',
+                'source' => 'youtube',
+                'provider_label' => 'YouTube',
+                'embed_url' => 'https://www.youtube.com/embed/' . rawurlencode($cleanVid) . '?rel=0',
+                'watch_url' => 'https://www.youtube.com/watch?v=' . rawurlencode($cleanVid),
+                'auto_thumbnail' => 'https://img.youtube.com/vi/' . rawurlencode($cleanVid) . '/hqdefault.jpg',
+            ];
+        }
+        $listId = preg_replace('/[^A-Za-z0-9_-]/', '', (string)($qs['list'] ?? ''));
+        if (strlen($listId) >= 6) {
+            return [
+                'valid' => true,
+                'render_mode' => 'iframe',
+                'source' => 'youtube',
+                'provider_label' => 'YouTube Playlist',
+                'embed_url' => 'https://www.youtube.com/embed/videoseries?list=' . rawurlencode($listId),
+                'watch_url' => $raw,
+                'auto_thumbnail' => '',
+            ];
+        }
+    }
+
+    if ($host === 'vimeo.com' || $host === 'player.vimeo.com') {
+        $segs = array_reverse(array_values(array_filter(explode('/', $pathStr))));
+        foreach ($segs as $seg) {
+            if (preg_match('/^\d+$/', $seg)) {
+                return [
+                    'valid' => true,
+                    'render_mode' => 'iframe',
+                    'source' => 'vimeo',
+                    'provider_label' => 'Vimeo',
+                    'embed_url' => 'https://player.vimeo.com/video/' . $seg,
+                    'watch_url' => 'https://vimeo.com/' . $seg,
+                    'auto_thumbnail' => '',
+                ];
+            }
+        }
+    }
+
+    if ($host === 'dailymotion.com' || $host === 'dai.ly') {
+        $dmId = '';
+        if ($host === 'dai.ly') {
+            $segs = array_values(array_filter(explode('/', $pathStr)));
+            $dmId = $segs[0] ?? '';
+        } elseif (preg_match('#/embed/video/([A-Za-z0-9]+)#', $pathStr, $dm)) {
+            $dmId = $dm[1];
+        } elseif (preg_match('#/video/([A-Za-z0-9]+)#', $pathStr, $dm)) {
+            $dmId = $dm[1];
+        }
+        if ($dmId !== '') {
+            return [
+                'valid' => true,
+                'render_mode' => 'iframe',
+                'source' => 'dailymotion',
+                'provider_label' => 'Dailymotion',
+                'embed_url' => 'https://www.dailymotion.com/embed/video/' . rawurlencode($dmId),
+                'watch_url' => 'https://www.dailymotion.com/video/' . rawurlencode($dmId),
+                'auto_thumbnail' => '',
+            ];
+        }
+    }
+
+    if ($host === 'drive.google.com') {
+        $driveId = '';
+        if (preg_match('#/file/d/([A-Za-z0-9_-]+)#', $pathStr, $gm)) {
+            $driveId = $gm[1];
+        } elseif (!empty($qs['id'])) {
+            $driveId = preg_replace('/[^A-Za-z0-9_-]/', '', (string)$qs['id']);
+        }
+        if ($driveId !== '') {
+            return [
+                'valid' => true,
+                'render_mode' => 'iframe',
+                'source' => 'google_drive',
+                'provider_label' => 'Google Drive',
+                'embed_url' => 'https://drive.google.com/file/d/' . rawurlencode($driveId) . '/preview',
+                'watch_url' => 'https://drive.google.com/file/d/' . rawurlencode($driveId) . '/view',
+                'auto_thumbnail' => '',
+            ];
+        }
+    }
+
+    if ($host === 'streamable.com') {
+        $segs = array_values(array_filter(explode('/', $pathStr)));
+        $sid = ($segs[0] ?? '') === 'e' ? ($segs[1] ?? '') : ($segs[0] ?? '');
+        $sid = preg_replace('/[^A-Za-z0-9]/', '', $sid);
+        if ($sid !== '') {
+            return [
+                'valid' => true,
+                'render_mode' => 'iframe',
+                'source' => 'streamable',
+                'provider_label' => 'Streamable',
+                'embed_url' => 'https://streamable.com/e/' . rawurlencode($sid),
+                'watch_url' => 'https://streamable.com/' . rawurlencode($sid),
+                'auto_thumbnail' => '',
+            ];
+        }
+    }
+
+    if ($host === 'loom.com' && preg_match('#^/(?:share|embed)/([A-Za-z0-9]+)#', $pathStr, $lm)) {
+        return [
+            'valid' => true,
+            'render_mode' => 'iframe',
+            'source' => 'loom',
+            'provider_label' => 'Loom',
+            'embed_url' => 'https://www.loom.com/embed/' . rawurlencode($lm[1]),
+            'watch_url' => 'https://www.loom.com/share/' . rawurlencode($lm[1]),
+            'auto_thumbnail' => '',
+        ];
+    }
+
+    if (in_array($host, ['facebook.com', 'fb.watch', 'm.facebook.com'], true)) {
+        $embedUrl = $pathStr === '/plugins/video.php'
+            ? $raw
+            : 'https://www.facebook.com/plugins/video.php?href=' . rawurlencode($raw) . '&show_text=0';
+        return [
+            'valid' => true,
+            'render_mode' => 'iframe',
+            'source' => 'facebook',
+            'provider_label' => 'Facebook Video',
+            'embed_url' => $embedUrl,
+            'watch_url' => $raw,
+            'auto_thumbnail' => '',
+        ];
+    }
+
+    if (($host === 'ted.com' || $host === 'embed.ted.com') && str_starts_with(ltrim($pathStr, '/'), 'talks/')) {
+        $cleanPath = ltrim($pathStr, '/');
+        return [
+            'valid' => true,
+            'render_mode' => 'iframe',
+            'source' => 'ted',
+            'provider_label' => 'TED Talk',
+            'embed_url' => 'https://embed.ted.com/' . $cleanPath,
+            'watch_url' => 'https://www.ted.com/' . $cleanPath,
+            'auto_thumbnail' => '',
+        ];
+    }
+
+    return [
+        'valid' => true,
+        'render_mode' => 'iframe',
+        'source' => 'embed_url',
+        'provider_label' => $host,
+        'embed_url' => $raw,
+        'watch_url' => $raw,
+        'auto_thumbnail' => '',
+    ];
+}
+
 /**
  * Strict Upload Security Validator:
  * - Blocks executable extensions (.php, .phtml, .exe, .sh, .js, .html) including double extensions
@@ -4771,7 +5073,7 @@ function handleSecureUpload(array $file, string $uploadDir, int $maxBytes = 1048
     }
 
     $ext = end($parts);
-    $allowedExts = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'docx', 'xlsx'];
+    $allowedExts = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'docx', 'xlsx', 'mp4', 'webm', 'mov', 'm4v'];
     if (!in_array($ext, $allowedExts, true)) {
         return ['ok' => false, 'error' => 'Unsupported file extension.'];
     }
@@ -4787,6 +5089,10 @@ function handleSecureUpload(array $file, string $uploadDir, int $maxBytes = 1048
         'image/webp',
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'video/mp4',
+        'video/webm',
+        'video/quicktime',
+        'video/x-m4v',
     ];
     if (!in_array($detectedMime, $allowedMimes, true)) {
         return ['ok' => false, 'error' => "Disallowed MIME type: $detectedMime"];
@@ -4811,27 +5117,38 @@ function handleSecureUpload(array $file, string $uploadDir, int $maxBytes = 1048
 }
 
 /**
- * Policy-aware upload wrapper reading configured Max Photo (MB) & Max Document (MB) limits.
- * $kind: 'photo' | 'document' | 'auto'
+ * Policy-aware upload wrapper reading configured Max Photo (MB), Max Document (MB) & Max Video (MB) limits.
+ * $kind: 'photo' | 'video' | 'document' | 'auto'
  */
 function handleCmsUpload(PDO $pdo, array $file, string $uploadDir, string $kind = 'auto'): array
 {
     $limits = function_exists('getUploadLimits')
         ? getUploadLimits($pdo)
-        : ['max_photo_bytes' => 2097152, 'max_doc_bytes' => 10485760];
+        : ['max_photo_bytes' => 2097152, 'max_doc_bytes' => 10485760, 'max_video_bytes' => 52428800];
 
     $ext = strtolower(pathinfo((string)($file['name'] ?? ''), PATHINFO_EXTENSION));
     $resolvedKind = $kind;
     if ($resolvedKind === 'auto') {
-        $resolvedKind = in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true) ? 'photo' : 'document';
+        if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+            $resolvedKind = 'photo';
+        } elseif (in_array($ext, ['mp4', 'webm', 'mov', 'm4v'], true)) {
+            $resolvedKind = 'video';
+        } else {
+            $resolvedKind = 'document';
+        }
     }
     if ($resolvedKind === 'photo' && !in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
         return ['ok' => false, 'error' => 'Only JPG, PNG, or WEBP image files are permitted for photo uploads.'];
     }
+    if ($resolvedKind === 'video' && !in_array($ext, ['mp4', 'webm', 'mov', 'm4v'], true)) {
+        return ['ok' => false, 'error' => 'Only MP4, WebM, MOV, or M4V video files are permitted for video uploads.'];
+    }
 
     $maxBytes = ($resolvedKind === 'photo')
         ? (int)($limits['max_photo_bytes'] ?? 2097152)
-        : (int)($limits['max_doc_bytes'] ?? 10485760);
+        : ($resolvedKind === 'video'
+            ? (int)($limits['max_video_bytes'] ?? 52428800)
+            : (int)($limits['max_doc_bytes'] ?? 10485760));
 
     return handleSecureUpload($file, $uploadDir, $maxBytes);
 }

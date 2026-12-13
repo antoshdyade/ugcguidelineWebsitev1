@@ -135,7 +135,7 @@ require_once __DIR__ . '/includes/header.php';
         Print Press Dossier
       </button>
       <a href="<?= e(baseUrl('gallery.php')) ?>" class="btn-outline btn-sm" style="background:#FBBF24;color:#0F172A;border-color:#FBBF24;font-weight:700;text-decoration:none;white-space:nowrap;">
-        Campus Photo Gallery
+        Picture &amp; Video Gallery
       </a>
     </div>
   </div>

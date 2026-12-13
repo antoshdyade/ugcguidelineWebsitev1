@@ -237,13 +237,15 @@ CREATE TABLE IF NOT EXISTS documents (
   FULLTEXT KEY ft_docs (title, category, file_name)
 ) ENGINE=InnoDB;
 
--- 12. Picture Gallery
+-- 12. Picture & Video Gallery
 CREATE TABLE IF NOT EXISTS gallery_albums (
   id INT AUTO_INCREMENT PRIMARY KEY,
   title VARCHAR(180) NOT NULL,
   category VARCHAR(80) NOT NULL,
   event_date DATE NOT NULL,
   cover_url VARCHAR(255) NOT NULL,
+  description TEXT NULL,
+  is_shareable TINYINT(1) NOT NULL DEFAULT 1,
   status ENUM('published','pending_approval','rejected','draft') NOT NULL DEFAULT 'published',
   sort_order INT DEFAULT 1
 ) ENGINE=InnoDB;
@@ -251,9 +253,14 @@ CREATE TABLE IF NOT EXISTS gallery_albums (
 CREATE TABLE IF NOT EXISTS gallery_photos (
   id INT AUTO_INCREMENT PRIMARY KEY,
   album_id INT NOT NULL,
+  media_type ENUM('photo','video') NOT NULL DEFAULT 'photo',
   image_url VARCHAR(255) NOT NULL,
   caption VARCHAR(255) NOT NULL,
   alt_text VARCHAR(255) NOT NULL,
+  video_url VARCHAR(600) DEFAULT '',
+  video_source VARCHAR(48) DEFAULT '',
+  duration_label VARCHAR(24) DEFAULT '',
+  sort_order INT DEFAULT 1,
   CONSTRAINT fk_photo_album FOREIGN KEY (album_id) REFERENCES gallery_albums(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
@@ -670,17 +677,19 @@ INSERT INTO campus_events (title, event_date, category, summary, content_html, i
 ('CAP Admissions 2026-27: First Year B.Tech, DSE & M.Tech Counselling Live (DTE 06220)', '2026-11-14', 'Admission Notice', 'Document e-Scrutiny, TFWS merit guidance & hostel allotment active at SVERI FC-06220.', '<p>Visit SVERI Admission Cell (9:00 AM–6:00 PM) with original marksheets.</p>', 1),
 ('IQAC Notification: AQAR 2024-25 Dossier & NAAC Criteria I-VII Archive Published', '2026-11-10', 'IQAC / NAAC', 'Complete metric-wise Criteria I-VII supporting files, IQAC minutes/ATRs & AAA audit updated.', '<p>Reviewed in IQAC Q3 statutory meeting chaired by the Principal.</p>', 1);
 
-INSERT INTO gallery_albums (id, title, category, event_date, cover_url) VALUES
-(1, 'Campus Infrastructure & Central Library', 'Campus', '2026-08-15', 'assets/images/hero_campus.jpg'),
-(2, 'Annual Convocation Ceremony 2026', 'Convocation', '2026-06-22', 'assets/images/convocation.jpg'),
-(3, 'Industry 4.0 Robotics & AI Laboratories', 'Laboratories', '2026-09-10', 'assets/images/hero_lab.jpg'),
-(4, 'Central Reading Atrium & Digital Knowledge Center', 'Library', '2026-07-18', 'assets/images/hero_library.jpg');
+INSERT INTO gallery_albums (id, title, category, event_date, cover_url, description) VALUES
+(1, 'Campus Infrastructure & Central Library', 'Campus', '2026-08-15', 'assets/images/hero_campus.jpg', 'Green residential engineering campus featuring smart lecture theatres, central computing blocks, and walkthrough films.'),
+(2, 'Annual Convocation Ceremony 2026', 'Convocation', '2026-06-22', 'assets/images/convocation.jpg', 'Autonomous degree conferral ceremony, gold medalists felicitation, and recorded convocation address highlights.'),
+(3, 'Industry 4.0 Robotics & AI Laboratories', 'Laboratories', '2026-09-10', 'assets/images/hero_lab.jpg', 'Tata CIII industrial automation rigs, VLSI CAD workstations, and student robotics prototyping highlights.'),
+(4, 'Central Reading Atrium & Digital Knowledge Center', 'Library', '2026-07-18', 'assets/images/hero_library.jpg', '24x7 Wi-Fi enabled central library atrium housing 68,450+ volumes and IEEE/ASCE digital repositories.');
 
-INSERT INTO gallery_photos (album_id, image_url, caption, alt_text) VALUES
-(1, 'assets/images/hero_campus.jpg', 'Aerial view of SVERI Autonomous Academic Complex', 'Aerial campus complex'),
-(2, 'assets/images/convocation.jpg', 'Graduating B.Tech batch receiving autonomous degrees', 'Convocation ceremony'),
-(3, 'assets/images/hero_lab.jpg', 'Students experimenting in Tata CIII Robotics & AI Lab', 'Robotics laboratory'),
-(4, 'assets/images/hero_library.jpg', 'Central Library reading atrium with 68,450+ volumes', 'Central library atrium');
+INSERT INTO gallery_photos (album_id, media_type, image_url, caption, alt_text, video_url, video_source, duration_label, sort_order) VALUES
+(1, 'photo', 'assets/images/hero_campus.jpg', 'Aerial view of SVERI Autonomous Academic Complex', 'Aerial campus complex', '', '', '', 1),
+(1, 'video', 'assets/images/hero_campus.jpg', 'Campus Aerial Walkthrough & Green Energy Tour (Video)', 'Campus walkthrough video', 'https://www.youtube.com/embed/M7lc1UVf-VE?rel=0', 'youtube', '03:45', 2),
+(2, 'photo', 'assets/images/convocation.jpg', 'Graduating B.Tech batch receiving autonomous degrees', 'Convocation ceremony', '', '', '', 1),
+(2, 'video', 'assets/images/convocation.jpg', 'Convocation 2026 Keynote Highlights (Vimeo)', 'Convocation highlight video', 'https://player.vimeo.com/video/76979871', 'vimeo', '04:12', 2),
+(3, 'photo', 'assets/images/hero_lab.jpg', 'Students experimenting in Tata CIII Robotics & AI Lab', 'Robotics laboratory', '', '', '', 1),
+(4, 'photo', 'assets/images/hero_library.jpg', 'Central Library reading atrium with 68,450+ volumes', 'Central library atrium', '', '', '', 1);
 
 INSERT INTO telephone_directory (section, officer_name, designation, extension, direct_phone, email) VALUES
 ('Principal Office', 'Dr. B. P. Ronge', 'Principal & Director', '101', '+91-02186-216063', 'principal@coe.sveri.ac.in'),
@@ -1176,9 +1185,10 @@ INSERT INTO cms_kv_store (key_name, val_json) VALUES
 ('news_articles_seeded_v1', '1'),
 ('eureka_seeded_v1', '1'),
 ('shareable_synced_v1', '1'),
+('gallery_video_v18_seeded', '1'),
 ('header_config', '{"showTopUtilityBar":true,"utilityTagline":"Autonomous Engineering Campus","showRegulatoryCodes":true,"showAdminButton":true,"showInstituteCodeBadge":true,"showSearchBar":true,"showStatutoryBar":true,"statutoryBarLabel":"Statutory & Quick Access:"}'),
 ('top_bar_links', '[{"label":"Quick Links","url":"quick-links.php"},{"label":"Tenders & Notices","url":"tenders.php"},{"label":"Conferences & Workshops","url":"conferences.php"},{"label":"Examination Cell","url":"page.php?cat=examination"},{"label":"Alumni Network","url":"alumni.php"},{"label":"Placements","url":"placements.php"},{"label":"Grievance Helpdesk","url":"grievance.php"},{"label":"FRA Fee Structure","url":"page.php?slug=prospectus-fee-structure"},{"label":"RTI Disclosure","url":"page.php?slug=rti-disclosure"}]'),
-('footer_columns', '[{"title":"Mandatory Self-Disclosure","links":[{"label":"About HEI & Statutes","url":"page.php?slug=about-overview"},{"label":"FRA Fee Structure","url":"page.php?slug=prospectus-fee-structure"},{"label":"RTI Disclosure","url":"page.php?slug=rti-disclosure"},{"label":"Statutory Officers","url":"page.php?slug=statutory-officers"}]},{"title":"Academics & Departments","links":[{"label":"Examination Cell & CoE","url":"page.php?cat=examination"},{"label":"Computer Science & Engg.","url":"department.php?dept=computer-science"},{"label":"Mechanical Engineering","url":"department.php?dept=mechanical"},{"label":"Civil & E&TC Engg.","url":"department.php?dept=civil"}]},{"title":"Repositories & Contact","links":[{"label":"Campus Facilities","url":"facilities.php"},{"label":"Tenders & Purchase Notices","url":"tenders.php"},{"label":"Newspaper Cutouts & Media","url":"press-coverage.php"},{"label":"News Articles & Chronicles","url":"news-articles.php"},{"label":"Eureka (Innovative Practices)","url":"eureka.php"},{"label":"Sports & Gymkhana","url":"sports.php"},{"label":"Downloadable Repository","url":"quick-links.php"},{"label":"Conferences & Events","url":"conferences.php"},{"label":"Training & Placements","url":"placements.php"},{"label":"Complaint & Feedback Cell","url":"feedback.php"},{"label":"Alumni Network & Jobs","url":"alumni.php"},{"label":"Picture Gallery","url":"gallery.php"},{"label":"Telephone Directory","url":"contact.php"},{"label":"Staff CMS Login","url":"admin/login.php"}]}]'),
+('footer_columns', '[{"title":"Mandatory Self-Disclosure","links":[{"label":"About HEI & Statutes","url":"page.php?slug=about-overview"},{"label":"FRA Fee Structure","url":"page.php?slug=prospectus-fee-structure"},{"label":"RTI Disclosure","url":"page.php?slug=rti-disclosure"},{"label":"Statutory Officers","url":"page.php?slug=statutory-officers"}]},{"title":"Academics & Departments","links":[{"label":"Examination Cell & CoE","url":"page.php?cat=examination"},{"label":"Computer Science & Engg.","url":"department.php?dept=computer-science"},{"label":"Mechanical Engineering","url":"department.php?dept=mechanical"},{"label":"Civil & E&TC Engg.","url":"department.php?dept=civil"}]},{"title":"Repositories & Contact","links":[{"label":"Campus Facilities","url":"facilities.php"},{"label":"Tenders & Purchase Notices","url":"tenders.php"},{"label":"Newspaper Cutouts & Media","url":"press-coverage.php"},{"label":"News Articles & Chronicles","url":"news-articles.php"},{"label":"Eureka (Innovative Practices)","url":"eureka.php"},{"label":"Sports & Gymkhana","url":"sports.php"},{"label":"Downloadable Repository","url":"quick-links.php"},{"label":"Conferences & Events","url":"conferences.php"},{"label":"Training & Placements","url":"placements.php"},{"label":"Complaint & Feedback Cell","url":"feedback.php"},{"label":"Alumni Network & Jobs","url":"alumni.php"},{"label":"Picture & Video Gallery","url":"gallery.php"},{"label":"Telephone Directory","url":"contact.php"},{"label":"Staff CMS Login","url":"admin/login.php"}]}]'),
 ('tender_portal_config', '{"heroBadge":"Central Purchase & Procurement Cell · Store & Finance Division","heroTitle":"Tenders, Quotations & Purchase Notices","heroSubtitle":"Official invitations to bid (NITs), Bill of Quantities (BOQ), corrigenda, vendor eligibility criteria, pre-bid schedules, and contract award disclosures for laboratory, IT, civil, and campus services.","officerName":"Prof. A. B. Deshpande","officerTitle":"Purchase Officer & Convenor, Central Purchase Committee","officerEmail":"purchase@coe.sveri.ac.in","officerPhone":"+91-02186-216063","officeAddress":"Central Store & Purchase Office, Administrative Block, Gopalpur, Pandharpur - 413304","eProcurementPortalUrl":"https://gem.gov.in/","eProcurementPortalLabel":"GeM / e-Tendering Portal","generalTermsHtml":"<ul><li>All sealed quotations / technical &amp; financial bids must quote the exact <strong>NIT Reference Number</strong> on the envelope and reach the Central Purchase Office before the notified deadline.</li><li>GST registration, PAN copy, OEM authorization, and Earnest Money Deposit (EMD) DD drawn in favour of the Principal are mandatory unless exempted under MSME/NSIC norms.</li><li>The Central Purchase Committee reserves the right to accept, split, or reject any tender without assigning reasons.</li></ul>","customFieldPresets":["Technical Specifications","Delivery Period","Warranty / DLP","Bid Validity","Payment Terms"]}'),
 ('press_coverage_portal_config', '{"heroBadge":"Media & Public Relations Cell · Newspaper Clippings Archive","heroTitle":"Press Releases & Newspaper Cutouts","heroSubtitle":"Verified regional and national print media coverage featuring academic milestones, campus placement drives, funded research patents, student awards, and institutional recognitions.","coordinatorName":"Prof. S. S. Kulkarni","coordinatorTitle":"Public Relations Officer (PRO) & Media Coordinator","coordinatorEmail":"pro@coe.sveri.ac.in","coordinatorPhone":"+91-02186-216063","officeAddress":"Public Relations & Media Documentation Desk, Administrative Wing, Pandharpur - 413304","submissionGuidelines":"Assigned media coordinators may upload scanned newspaper cutouts (JPG/PNG/PDF) with a clear preview thumbnail or attach a verified Google Drive / download link. Submissions by non-Super Admin users remain queued until approved by the Super Admin.","customFieldPresets":["Circulation Edition","Headline Language","Event Tie-in","Archive Box / Ref"]}'),
 ('news_articles_portal_config', '{"heroBadge":"Official Institutional Newsroom & Chronicles","heroTitle":"Campus News Articles & Dispatches","heroSubtitle":"In-depth institutional journalism, academic convocations, research breakthroughs, MoUs, and alumni spotlights curated with editorial verification and Super Admin approval.","editorName":"Dr. R. K. Joshi","editorTitle":"Chief Editor, Institutional Newsroom & Publications Cell","editorEmail":"newsroom@coe.sveri.ac.in","editorialGuidelines":"Articles authored by PROs, IQAC officers, or department coordinators pass through editorial review and Super Admin approval prior to public release.","allowViewerSubmissions":false,"customFieldPresets":["Event Venue","Guest / Dignitary","Press Release Ref","Department Liaison"]}'),

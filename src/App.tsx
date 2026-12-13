@@ -512,7 +512,14 @@ export default function App() {
     }
 
     if (pathname === '/gallery') {
-      return <GalleryView albums={data.gallery} />;
+      return (
+        <GalleryView
+          albums={data.gallery}
+          settings={data.settings}
+          initialAlbumId={searchParams.get('album') || undefined}
+          initialMediaType={searchParams.get('type') || undefined}
+        />
+      );
     }
 
     if (pathname === '/contact') {

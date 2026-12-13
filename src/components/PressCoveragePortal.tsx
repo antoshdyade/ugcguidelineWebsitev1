@@ -186,7 +186,7 @@ export function PressCoveragePortal({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold transition-colors whitespace-nowrap shrink-0"
               >
                 <Newspaper className="w-3.5 h-3.5" />
-                <span>Campus Photo Gallery</span>
+                <span>Campus Picture &amp; Video Gallery</span>
               </button>
             </div>
           </div>

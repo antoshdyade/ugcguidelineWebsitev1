@@ -904,7 +904,7 @@ export function HomePage({
             className="w-full py-2.5 px-4 rounded-lg text-xs font-semibold text-white text-center transition-colors"
             style={{ backgroundColor: 'var(--primary-color)' }}
           >
-            Explore Campus Picture Gallery &rarr;
+            Explore Campus Picture &amp; Video Gallery &rarr;
           </button>
         </aside>
       </section>

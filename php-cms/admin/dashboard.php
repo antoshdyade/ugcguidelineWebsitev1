@@ -215,8 +215,8 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
   <?php endif; ?>
   <?php if (canAccessResource($user, 'gallery')): ?>
     <a href="<?= e(baseUrl('admin/manage_gallery.php')) ?>" class="admin-stat-card">
-      <h3 style="margin:0 0 0.3rem;">Picture Gallery</h3>
-      <p style="font-size:0.82rem;color:#57534E;margin:0;">Create event albums &amp; upload photos (<?= $galCount ?> albums).</p>
+      <h3 style="margin:0 0 0.3rem;">Picture &amp; Video Gallery</h3>
+      <p style="font-size:0.82rem;color:#57534E;margin:0;">Create event albums, upload photos/videos, and embed YouTube links (<?= $galCount ?> albums).</p>
     </a>
   <?php endif; ?>
   <?php if (canAccessResource($user, 'documents')): ?>

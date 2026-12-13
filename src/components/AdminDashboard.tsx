@@ -15,6 +15,7 @@ import {
   EyeOff,
   FilePlus2,
   FileText,
+  Film,
   FolderOpen,
   Globe2,
   GraduationCap,
@@ -26,6 +27,7 @@ import {
   LogOut,
   Newspaper,
   Phone,
+  Play,
   Plus,
   Search,
   Settings,
@@ -89,7 +91,9 @@ import {
   getUploadSizeLimitBytes,
   getUploadSizeLimitMb,
   isImageFileMeta,
+  isVideoFileMeta,
 } from '../lib/imageCrop';
+import { getVideoSourceLabel, parseGalleryVideoInput } from '../lib/videoEmbed';
 import { AlumniAdminPanel } from './AlumniAdminPanel';
 import { BackupRestorePanel } from './BackupRestorePanel';
 import { CaptchaWidget } from './CaptchaWidget';
@@ -304,7 +308,7 @@ function LinkTargetPicker({
     { label: 'Online Grievance & Anti-Ragging Helpdesk (/grievance)', url: '/grievance' },
     { label: 'Alumni Network, Jobs & Registration (/alumni)', url: '/alumni' },
     { label: 'Quick Links & Document Repository (/quick-links)', url: '/quick-links' },
-    { label: 'Picture Gallery (/gallery)', url: '/gallery' },
+    { label: 'Picture & Video Gallery (/gallery)', url: '/gallery' },
     { label: 'Contact & Telephone Directory (/contact)', url: '/contact' },
   ];
   const allUrls = new Set([
@@ -580,14 +584,22 @@ export function AdminDashboard({
   const [leadGroup, setLeadGroup] = useState<string>('Statutory Officer');
   const [leadSortOrder, setLeadSortOrder] = useState(1);
 
-  // Gallery state
+  // Picture & Video Gallery state
+  const [editingAlbumId, setEditingAlbumId] = useState<number | null>(null);
   const [albumTitle, setAlbumTitle] = useState('');
   const [albumCat, setAlbumCat] = useState('Campus');
   const [albumDate, setAlbumDate] = useState('2026-11-12');
   const [albumCover, setAlbumCover] = useState('/src/assets/images/hero_campus_aerial_1794512596442.jpg');
+  const [albumDesc, setAlbumDesc] = useState('');
   const [selectedAlbumId, setSelectedAlbumId] = useState<number>(1);
+  const [mediaMode, setMediaMode] = useState<'photo' | 'video'>('photo');
+  const [editingMediaId, setEditingMediaId] = useState<number | null>(null);
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoCaption, setPhotoCaption] = useState('');
+  const [photoAltText, setPhotoAltText] = useState('');
+  const [videoInput, setVideoInput] = useState('');
+  const [videoDuration, setVideoDuration] = useState('');
+  const [videoUploading, setVideoUploading] = useState(false);
 
   // Document Upload, External Link & Section Category Manager state
   const [docTitle, setDocTitle] = useState('');
@@ -898,8 +910,20 @@ export function AdminDashboard({
 
   const uploadBinaryFile = async (file: File): Promise<string> => {
     const isImg = isImageFileMeta(file.name, file.type);
-    const maxBytes = getUploadSizeLimitBytes(activeSettings, isImg ? 'photo' : 'document');
-    const check = validateUploadMeta(file.name, file.type || 'application/octet-stream', file.size, maxBytes);
+    const isVid = isVideoFileMeta(file.name, file.type);
+    const maxBytes = getUploadSizeLimitBytes(activeSettings, isImg ? 'photo' : isVid ? 'video' : 'document');
+    const inferredMime =
+      file.type ||
+      (isVid
+        ? file.name.toLowerCase().endsWith('.webm')
+          ? 'video/webm'
+          : file.name.toLowerCase().endsWith('.mov')
+            ? 'video/quicktime'
+            : 'video/mp4'
+        : isImg
+          ? 'image/jpeg'
+          : 'application/octet-stream');
+    const check = validateUploadMeta(file.name, inferredMime, file.size, maxBytes);
     if (!check.valid) {
       throw new Error(check.reason || 'File blocked by security policy.');
     }
@@ -921,7 +945,7 @@ export function AdminDashboard({
       headers,
       body: JSON.stringify({
         fileName: file.name,
-        mimeType: file.type || 'image/jpeg',
+        mimeType: inferredMime,
         fileSizeBytes: file.size,
         base64Content,
       }),
@@ -1101,7 +1125,7 @@ export function AdminDashboard({
     { id: 'eureka', label: 'Eureka (Innovative Practices)', icon: <Lightbulb className="w-4 h-4" />, allowed: canEureka },
     { id: 'grievances', label: 'Grievance, Feedback & Mail', icon: <ShieldAlert className="w-4 h-4" />, allowed: canGrievances },
     { id: 'alumni', label: 'Alumni Network & Jobs', icon: <GraduationCap className="w-4 h-4" />, allowed: canAlumni },
-    { id: 'gallery', label: 'Picture Gallery', icon: <ImageIcon className="w-4 h-4" />, allowed: canGallery },
+    { id: 'gallery', label: 'Picture & Video Gallery', icon: <Film className="w-4 h-4" />, allowed: canGallery },
     {
       id: 'documents',
       label: isExamRestrictedDocUser(user) ? 'Exam Papers & Results' : 'Docs, Exam Papers & Results',
@@ -6629,227 +6653,601 @@ export function AdminDashboard({
           </div>
         )}
 
-        {/* 6. PICTURE GALLERY ALBUMS & PHOTO UPLOAD */}
-        {activeTab === 'gallery' && canGallery && state && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5 space-y-6">
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  try {
-                    const res = await adminFetch<AdminMutateResult<GalleryAlbum>>('/api/admin/gallery/albums', 'POST', {
-                      title: albumTitle,
-                      category: albumCat,
-                      eventDate: albumDate,
-                      coverUrl: albumCover,
-                    });
-                    const created = (res?.item ?? res) as GalleryAlbum;
-                    setAlbumTitle('');
-                    if (created?.id) setSelectedAlbumId(created.id);
-                    notify(
-                      'ok',
-                      res?.queuedForApproval && res?.message
-                        ? res.message
-                        : `Created photo album "${created?.title || albumTitle}".`,
-                    );
-                  } catch (err) {
-                    notify('err', (err as Error).message);
-                  }
-                }}
-                className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3"
-              >
-                <h2 className="text-base font-bold">Create Photo Gallery Album</h2>
-                <input
-                  type="text"
-                  required
-                  value={albumTitle}
-                  onChange={(e) => setAlbumTitle(e.target.value)}
-                  placeholder="Album Title (e.g. Annual TechFest 2026)"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    value={albumCat}
-                    onChange={(e) => setAlbumCat(e.target.value)}
-                    placeholder="Category (Events, Campus)"
-                    className="px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  />
-                  <input
-                    type="date"
-                    value={albumDate}
-                    onChange={(e) => setAlbumDate(e.target.value)}
-                    className="px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  />
-                </div>
-                <ImageUploader
-                  label="Album Cover Image"
-                  value={albumCover}
-                  onChange={setAlbumCover}
-                  uploadBinary={uploadBinaryFile}
-                  aspectRatio="4:3"
-                  maxPhotoMb={maxPhotoMb}
-                  autoCropEnabled={autoCropEnabled}
-                />
-                <button
-                  type="submit"
-                  className="w-full py-2 rounded-lg text-sm font-semibold text-white"
-                  style={{ backgroundColor: 'var(--primary-color)' }}
-                >
-                  Create Album
-                </button>
-              </form>
-
-              {currentAlbum && (
+        {/* 6. PICTURE & VIDEO GALLERY ALBUMS, PHOTO & VIDEO UPLOAD/EMBED */}
+        {activeTab === 'gallery' && canGallery && state && (() => {
+          const parsedVideo = videoInput.trim() ? parseGalleryVideoInput(videoInput) : null;
+          const maxVideoMb = getUploadSizeLimitMb(activeSettings, 'video');
+          const resetAlbumForm = () => {
+            setEditingAlbumId(null);
+            setAlbumTitle('');
+            setAlbumCat('Campus');
+            setAlbumDate('2026-11-12');
+            setAlbumCover('/src/assets/images/hero_campus_aerial_1794512596442.jpg');
+            setAlbumDesc('');
+          };
+          const resetMediaForm = () => {
+            setEditingMediaId(null);
+            setPhotoUrl('');
+            setPhotoCaption('');
+            setPhotoAltText('');
+            setVideoInput('');
+            setVideoDuration('');
+          };
+          return (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-5 space-y-6">
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    if (!photoUrl) {
-                      notify('err', 'Please upload or enter a photo first.');
-                      return;
-                    }
                     try {
-                      const res = await adminFetch<AdminMutateResult>(
-                        `/api/admin/gallery/albums/${currentAlbum.id}/photos`,
-                        'POST',
-                        {
-                          imageUrl: photoUrl,
-                          caption: photoCaption || currentAlbum.title,
-                        },
-                      );
-                      setPhotoUrl('');
-                      setPhotoCaption('');
-                      notify(
-                        'ok',
-                        res?.queuedForApproval && res?.message
-                          ? res.message
-                          : `Added photo to "${currentAlbum.title}".`,
-                      );
+                      if (editingAlbumId !== null) {
+                        const res = await adminFetch<AdminMutateResult<GalleryAlbum>>(
+                          `/api/admin/gallery/albums/${editingAlbumId}`,
+                          'PUT',
+                          {
+                            title: albumTitle,
+                            category: albumCat,
+                            eventDate: albumDate,
+                            coverUrl: albumCover,
+                            description: albumDesc,
+                          },
+                        );
+                        resetAlbumForm();
+                        notify(
+                          'ok',
+                          res?.queuedForApproval && res?.message
+                            ? res.message
+                            : `Updated album "${albumTitle}".`,
+                        );
+                      } else {
+                        const res = await adminFetch<AdminMutateResult<GalleryAlbum>>(
+                          '/api/admin/gallery/albums',
+                          'POST',
+                          {
+                            title: albumTitle,
+                            category: albumCat,
+                            eventDate: albumDate,
+                            coverUrl: albumCover,
+                            description: albumDesc,
+                          },
+                        );
+                        const created = (res?.item ?? res) as GalleryAlbum;
+                        resetAlbumForm();
+                        if (created?.id) setSelectedAlbumId(created.id);
+                        notify(
+                          'ok',
+                          res?.queuedForApproval && res?.message
+                            ? res.message
+                            : `Created gallery album "${created?.title || albumTitle}".`,
+                        );
+                      }
                     } catch (err) {
                       notify('err', (err as Error).message);
                     }
                   }}
                   className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3"
                 >
-                  <h3 className="text-sm font-bold">Add Photo to: {currentAlbum.title}</h3>
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-base font-bold">
+                      {editingAlbumId !== null ? 'Edit Gallery Album' : 'Create Picture & Video Album'}
+                    </h2>
+                    {editingAlbumId !== null && (
+                      <button
+                        type="button"
+                        onClick={resetAlbumForm}
+                        className="text-xs font-semibold text-stone-500 hover:underline"
+                      >
+                        Cancel Edit
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={albumTitle}
+                    onChange={(e) => setAlbumTitle(e.target.value)}
+                    placeholder="Album Title (e.g. Annual TechFest 2026)"
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={albumCat}
+                      onChange={(e) => setAlbumCat(e.target.value)}
+                      placeholder="Category (Events, Campus)"
+                      className="px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    />
+                    <input
+                      type="date"
+                      value={albumDate}
+                      onChange={(e) => setAlbumDate(e.target.value)}
+                      className="px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    />
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={albumDesc}
+                    onChange={(e) => setAlbumDesc(e.target.value)}
+                    placeholder="Album description or event highlights (optional)..."
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                  />
                   <ImageUploader
-                    label="Select Photo to Upload"
-                    value={photoUrl}
-                    onChange={setPhotoUrl}
+                    label="Album Cover Image"
+                    value={albumCover}
+                    onChange={setAlbumCover}
                     uploadBinary={uploadBinaryFile}
                     aspectRatio="4:3"
                     maxPhotoMb={maxPhotoMb}
                     autoCropEnabled={autoCropEnabled}
                   />
-                  <input
-                    type="text"
-                    value={photoCaption}
-                    onChange={(e) => setPhotoCaption(e.target.value)}
-                    placeholder="Photo Caption"
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  />
                   <button
                     type="submit"
-                    className="w-full py-2 rounded-lg text-xs font-semibold text-white"
-                    style={{ backgroundColor: 'var(--secondary-color)' }}
+                    className="w-full py-2 rounded-lg text-sm font-semibold text-white"
+                    style={{ backgroundColor: 'var(--primary-color)' }}
                   >
-                    Add Photo to Album
+                    {editingAlbumId !== null ? 'Save Album Changes' : 'Create Album'}
                   </button>
                 </form>
-              )}
-            </div>
 
-            <div className="lg:col-span-7 rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-              <h3 className="text-sm font-bold">Albums &amp; Uploaded Photos ({state.gallery.length})</h3>
-              <div className="space-y-4">
-                {sortByOrder(state.gallery).map((alb, idx, arr) => (
-                  <div key={alb.id} className="p-3.5 rounded-xl border border-stone-200 dark:border-slate-800 space-y-3">
-                    <div className="flex items-center justify-between gap-3">
+                {currentAlbum && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      try {
+                        if (mediaMode === 'photo') {
+                          if (!photoUrl) {
+                            notify('err', 'Please upload or enter a photo first.');
+                            return;
+                          }
+                          const endpoint =
+                            editingMediaId !== null
+                              ? `/api/admin/gallery/albums/${currentAlbum.id}/photos/${editingMediaId}`
+                              : `/api/admin/gallery/albums/${currentAlbum.id}/photos`;
+                          const method = editingMediaId !== null ? 'PUT' : 'POST';
+                          const res = await adminFetch<AdminMutateResult>(endpoint, method, {
+                            mediaType: 'photo',
+                            imageUrl: photoUrl,
+                            caption: photoCaption || currentAlbum.title,
+                            altText: photoAltText || photoCaption || currentAlbum.title,
+                          });
+                          resetMediaForm();
+                          notify(
+                            'ok',
+                            res?.queuedForApproval && res?.message
+                              ? res.message
+                              : editingMediaId !== null
+                                ? `Updated photo in "${currentAlbum.title}".`
+                                : `Added photo to "${currentAlbum.title}".`,
+                          );
+                        } else {
+                          if (!parsedVideo || !parsedVideo.valid) {
+                            notify(
+                              'err',
+                              parsedVideo?.reason ||
+                                'Please upload a video file (MP4/WebM/MOV) or paste a valid YouTube / platform video link or <iframe> embed code.',
+                            );
+                            return;
+                          }
+                          const posterUrl =
+                            photoUrl.trim() ||
+                            parsedVideo.autoThumbnailUrl ||
+                            currentAlbum.coverUrl;
+                          const endpoint =
+                            editingMediaId !== null
+                              ? `/api/admin/gallery/albums/${currentAlbum.id}/photos/${editingMediaId}`
+                              : `/api/admin/gallery/albums/${currentAlbum.id}/photos`;
+                          const method = editingMediaId !== null ? 'PUT' : 'POST';
+                          const res = await adminFetch<AdminMutateResult>(endpoint, method, {
+                            mediaType: 'video',
+                            videoUrl: parsedVideo.embedUrl,
+                            videoSource: parsedVideo.source,
+                            imageUrl: posterUrl,
+                            caption: photoCaption || `${currentAlbum.title} (${parsedVideo.providerLabel})`,
+                            altText: photoAltText || photoCaption || currentAlbum.title,
+                            durationLabel: videoDuration.trim() || undefined,
+                          });
+                          resetMediaForm();
+                          notify(
+                            'ok',
+                            res?.queuedForApproval && res?.message
+                              ? res.message
+                              : editingMediaId !== null
+                                ? `Updated video in "${currentAlbum.title}".`
+                                : `Added video to "${currentAlbum.title}".`,
+                          );
+                        }
+                      } catch (err) {
+                        notify('err', (err as Error).message);
+                      }
+                    }}
+                    className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-bold">
+                        {editingMediaId !== null ? 'Edit Media in: ' : 'Add Photo or Video to: '}
+                        {currentAlbum.title}
+                      </h3>
+                      {editingMediaId !== null && (
+                        <button
+                          type="button"
+                          onClick={resetMediaForm}
+                          className="text-xs font-semibold text-stone-500 hover:underline"
+                        >
+                          Cancel Edit
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Choose media type">
                       <button
                         type="button"
-                        onClick={() => setSelectedAlbumId(alb.id)}
-                        className="text-left"
+                        role="tab"
+                        aria-selected={mediaMode === 'photo'}
+                        onClick={() => setMediaMode('photo')}
+                        className={`py-2 px-3 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition-colors ${
+                          mediaMode === 'photo'
+                            ? 'text-white border-transparent'
+                            : 'bg-stone-50 dark:bg-slate-800 border-stone-300 dark:border-slate-700 text-stone-700 dark:text-slate-300'
+                        }`}
+                        style={mediaMode === 'photo' ? { backgroundColor: 'var(--primary-color)' } : undefined}
                       >
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="font-bold text-sm">#{alb.sortOrder ?? idx + 1} · {alb.title}</p>
-                          {renderModerationBadge(alb.status)}
-                        </div>
-                        <p className="text-xs text-stone-500">{alb.category} · {alb.eventDate} · {alb.photos.length} Photos</p>
+                        <ImageIcon className="w-3.5 h-3.5" />
+                        <span>Add Photo</span>
                       </button>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() => reorderCollection(state.gallery, idx, -1, '/api/admin/gallery/albums/reorder', 'gallery albums')}
-                          aria-label={`Move album ${alb.title} up`}
-                          title="Move Up"
-                          className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
-                        >
-                          <ArrowUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === arr.length - 1}
-                          onClick={() => reorderCollection(state.gallery, idx, 1, '/api/admin/gallery/albums/reorder', 'gallery albums')}
-                          aria-label={`Move album ${alb.title} down`}
-                          title="Move Down"
-                          className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
-                        >
-                          <ArrowDown className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedAlbumId(alb.id)}
-                          className="px-2.5 py-1 rounded border border-stone-300 dark:border-slate-700 text-xs"
-                        >
-                          Manage Photos
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            adminFetch<AdminMutateResult>(`/api/admin/gallery/albums/${alb.id}`, 'DELETE').then((res) =>
-                              notify('ok', res?.queuedForApproval && res?.message ? res.message : 'Album deleted'),
-                            )
-                          }
-                          className="p-1.5 text-rose-600 hover:bg-rose-50 rounded"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={mediaMode === 'video'}
+                        onClick={() => setMediaMode('video')}
+                        className={`py-2 px-3 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition-colors ${
+                          mediaMode === 'video'
+                            ? 'text-white border-transparent'
+                            : 'bg-stone-50 dark:bg-slate-800 border-stone-300 dark:border-slate-700 text-stone-700 dark:text-slate-300'
+                        }`}
+                        style={mediaMode === 'video' ? { backgroundColor: 'var(--secondary-color)' } : undefined}
+                      >
+                        <Film className="w-3.5 h-3.5" />
+                        <span>Upload / Embed Video</span>
+                      </button>
                     </div>
-                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                      {alb.photos.map((ph) => (
-                        <div key={ph.id} className="relative group rounded-lg overflow-hidden border border-stone-200 h-20">
-                          <img src={ph.imageUrl} alt={ph.altText} className="w-full h-full object-cover" />
+
+                    {mediaMode === 'photo' ? (
+                      <>
+                        <ImageUploader
+                          label="Select Photo to Upload"
+                          value={photoUrl}
+                          onChange={setPhotoUrl}
+                          uploadBinary={uploadBinaryFile}
+                          aspectRatio="4:3"
+                          maxPhotoMb={maxPhotoMb}
+                          autoCropEnabled={autoCropEnabled}
+                        />
+                        <input
+                          type="text"
+                          value={photoCaption}
+                          onChange={(e) => setPhotoCaption(e.target.value)}
+                          placeholder="Photo Caption"
+                          className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                        />
+                        <input
+                          type="text"
+                          value={photoAltText}
+                          onChange={(e) => setPhotoAltText(e.target.value)}
+                          placeholder="Accessible Alt Text (optional)"
+                          className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                        />
+                      </>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="p-3 rounded-lg border border-dashed border-stone-300 dark:border-slate-700 bg-stone-50 dark:bg-slate-800/50 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-stone-700 dark:text-slate-200">
+                              Option 1: Upload Video File (MP4, WebM, MOV, M4V)
+                            </span>
+                            <span className="text-[11px] text-stone-500 dark:text-slate-400 tabular-nums">
+                              Max {maxVideoMb} MB
+                            </span>
+                          </div>
+                          <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-semibold cursor-pointer hover:border-amber-500">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>{videoUploading ? 'Uploading Video...' : 'Choose Video File'}</span>
+                            <input
+                              type="file"
+                              accept="video/mp4,video/webm,video/quicktime,video/x-m4v,.mp4,.webm,.mov,.m4v"
+                              disabled={videoUploading}
+                              onChange={async (ev) => {
+                                const file = ev.target.files?.[0];
+                                ev.target.value = '';
+                                if (!file) return;
+                                setVideoUploading(true);
+                                try {
+                                  const uploadedUrl = await uploadBinaryFile(file);
+                                  setVideoInput(uploadedUrl);
+                                  if (!photoCaption.trim()) {
+                                    setPhotoCaption(file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '));
+                                  }
+                                  notify('ok', `Uploaded video "${file.name}". Click Save Video to attach to album.`);
+                                } catch (err) {
+                                  notify('err', (err as Error).message);
+                                } finally {
+                                  setVideoUploading(false);
+                                }
+                              }}
+                              className="sr-only"
+                            />
+                          </label>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-semibold">
+                            Option 2: Paste YouTube, Vimeo, Dailymotion, Google Drive, Streamable, Loom, Facebook, Direct MP4 URL, or &lt;iframe&gt; Embed Code
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={videoInput}
+                            onChange={(e) => setVideoInput(e.target.value)}
+                            placeholder="https://www.youtube.com/watch?v=... or https://vimeo.com/... or <iframe src='https://...'></iframe>"
+                            className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                          />
+                          {parsedVideo && (
+                            <div
+                              className={`p-2.5 rounded-lg text-xs border ${
+                                parsedVideo.valid
+                                  ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200'
+                                  : 'border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200'
+                              }`}
+                            >
+                              {parsedVideo.valid ? (
+                                <div className="space-y-1">
+                                  <p className="font-semibold">
+                                    Detected Provider: {parsedVideo.providerLabel} (
+                                    {parsedVideo.renderMode === 'native_video' ? 'HTML5 Player' : 'Iframe Embed'})
+                                  </p>
+                                  <p className="text-[11px] opacity-80 truncate">{parsedVideo.embedUrl}</p>
+                                </div>
+                              ) : (
+                                <p>{parsedVideo.reason}</p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <div className="sm:col-span-2">
+                            <input
+                              type="text"
+                              value={photoCaption}
+                              onChange={(e) => setPhotoCaption(e.target.value)}
+                              placeholder="Video Title / Caption"
+                              className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                            />
+                          </div>
+                          <div>
+                            <input
+                              type="text"
+                              value={videoDuration}
+                              onChange={(e) => setVideoDuration(e.target.value)}
+                              placeholder="Duration (04:15)"
+                              className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                            />
+                          </div>
+                        </div>
+
+                        <ImageUploader
+                          label="Custom Video Poster / Thumbnail (Optional — auto-uses YouTube thumbnail or Album Cover)"
+                          value={photoUrl}
+                          onChange={setPhotoUrl}
+                          uploadBinary={uploadBinaryFile}
+                          aspectRatio="4:3"
+                          maxPhotoMb={maxPhotoMb}
+                          autoCropEnabled={autoCropEnabled}
+                        />
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={videoUploading}
+                      className="w-full py-2 rounded-lg text-xs font-semibold text-white disabled:opacity-50"
+                      style={{
+                        backgroundColor:
+                          mediaMode === 'video' ? 'var(--secondary-color)' : 'var(--primary-color)',
+                      }}
+                    >
+                      {editingMediaId !== null
+                        ? mediaMode === 'video'
+                          ? 'Save Video Changes'
+                          : 'Save Photo Changes'
+                        : mediaMode === 'video'
+                          ? 'Add Video to Album'
+                          : 'Add Photo to Album'}
+                    </button>
+                  </form>
+                )}
+              </div>
+
+              <div className="lg:col-span-7 rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+                <h3 className="text-sm font-bold">
+                  Albums, Photos &amp; Videos ({state.gallery.length})
+                </h3>
+                <div className="space-y-4">
+                  {sortByOrder(state.gallery).map((alb, idx, arr) => {
+                    const photoCount = alb.photos.filter(
+                      (p) => p.mediaType !== 'video' && !p.videoUrl,
+                    ).length;
+                    const videoCount = alb.photos.filter(
+                      (p) => p.mediaType === 'video' || Boolean(p.videoUrl),
+                    ).length;
+                    return (
+                      <div key={alb.id} className="p-3.5 rounded-xl border border-stone-200 dark:border-slate-800 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
                           <button
                             type="button"
-                            onClick={() =>
-                              adminFetch<AdminMutateResult>(
-                                `/api/admin/gallery/albums/${alb.id}/photos/${ph.id}`,
-                                'DELETE',
-                              )
-                                .then((res) =>
-                                  notify(
-                                    'ok',
-                                    res?.queuedForApproval && res?.message ? res.message : 'Deleted gallery photo.',
-                                  ),
-                                )
-                                .catch((err) => notify('err', (err as Error).message))
-                            }
-                            aria-label="Delete photo"
-                            className="absolute top-1 right-1 p-1 rounded bg-rose-600 text-white opacity-90 hover:opacity-100"
+                            onClick={() => {
+                              setSelectedAlbumId(alb.id);
+                              resetMediaForm();
+                            }}
+                            className="text-left min-w-0 flex-1"
                           >
-                            <Trash2 className="w-3 h-3" />
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="font-bold text-sm">#{alb.sortOrder ?? idx + 1} · {alb.title}</p>
+                              {renderModerationBadge(alb.status)}
+                            </div>
+                            <p className="text-xs text-stone-500 dark:text-slate-400 tabular-nums">
+                              {alb.category} · {alb.eventDate} · {photoCount} Photos · {videoCount} Videos
+                            </p>
+                            {alb.description && (
+                              <p className="text-xs text-stone-600 dark:text-slate-300 mt-0.5 line-clamp-1">
+                                {alb.description}
+                              </p>
+                            )}
                           </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => reorderCollection(state.gallery, idx, -1, '/api/admin/gallery/albums/reorder', 'gallery albums')}
+                              aria-label={`Move album ${alb.title} up`}
+                              title="Move Up"
+                              className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === arr.length - 1}
+                              onClick={() => reorderCollection(state.gallery, idx, 1, '/api/admin/gallery/albums/reorder', 'gallery albums')}
+                              aria-label={`Move album ${alb.title} down`}
+                              title="Move Down"
+                              className="p-1 rounded border border-stone-200 dark:border-slate-700 disabled:opacity-30"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingAlbumId(alb.id);
+                                setAlbumTitle(alb.title);
+                                setAlbumCat(alb.category);
+                                setAlbumDate(alb.eventDate);
+                                setAlbumCover(alb.coverUrl);
+                                setAlbumDesc(alb.description || '');
+                              }}
+                              aria-label={`Edit album ${alb.title}`}
+                              title="Edit Album"
+                              className="p-1.5 rounded border border-stone-300 dark:border-slate-700 text-stone-700 dark:text-slate-200 hover:bg-stone-100 dark:hover:bg-slate-800"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedAlbumId(alb.id);
+                                resetMediaForm();
+                              }}
+                              className="px-2.5 py-1 rounded border border-stone-300 dark:border-slate-700 text-xs whitespace-nowrap"
+                            >
+                              Manage Media
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                adminFetch<AdminMutateResult>(`/api/admin/gallery/albums/${alb.id}`, 'DELETE').then((res) =>
+                                  notify('ok', res?.queuedForApproval && res?.message ? res.message : 'Album deleted'),
+                                )
+                              }
+                              aria-label={`Delete album ${alb.title}`}
+                              className="p-1.5 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
+
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {alb.photos.map((ph) => {
+                            const isVid = ph.mediaType === 'video' || Boolean(ph.videoUrl);
+                            const thumb =
+                              ph.imageUrl ||
+                              (ph.videoUrl ? parseGalleryVideoInput(ph.videoUrl).autoThumbnailUrl : '') ||
+                              alb.coverUrl;
+                            return (
+                              <div
+                                key={ph.id}
+                                className="relative group rounded-lg overflow-hidden border border-stone-200 dark:border-slate-700 h-24 bg-slate-900"
+                              >
+                                {thumb ? (
+                                  <img
+                                    src={thumb}
+                                    alt={ph.altText}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-slate-400">
+                                    <Film className="w-5 h-5" />
+                                  </div>
+                                )}
+                                {isVid && (
+                                  <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-slate-950/85 text-white text-[10px] font-semibold inline-flex items-center gap-1">
+                                    <Play className="w-2.5 h-2.5 fill-current" />
+                                    <span>{getVideoSourceLabel(ph.videoSource)}</span>
+                                  </span>
+                                )}
+                                <div className="absolute top-1 right-1 flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedAlbumId(alb.id);
+                                      setEditingMediaId(ph.id);
+                                      setMediaMode(isVid ? 'video' : 'photo');
+                                      setPhotoUrl(ph.imageUrl || '');
+                                      setPhotoCaption(ph.caption || '');
+                                      setPhotoAltText(ph.altText || '');
+                                      setVideoInput(ph.videoUrl || '');
+                                      setVideoDuration(ph.durationLabel || '');
+                                    }}
+                                    aria-label={`Edit ${ph.caption}`}
+                                    title="Edit media item"
+                                    className="p-1 rounded bg-slate-900/90 text-white opacity-90 hover:opacity-100"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      adminFetch<AdminMutateResult>(
+                                        `/api/admin/gallery/albums/${alb.id}/photos/${ph.id}`,
+                                        'DELETE',
+                                      )
+                                        .then((res) =>
+                                          notify(
+                                            'ok',
+                                            res?.queuedForApproval && res?.message
+                                              ? res.message
+                                              : 'Deleted gallery item.',
+                                          ),
+                                        )
+                                        .catch((err) => notify('err', (err as Error).message))
+                                    }
+                                    aria-label={`Delete ${ph.caption}`}
+                                    className="p-1 rounded bg-rose-600 text-white opacity-90 hover:opacity-100"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* 7. DOCUMENTS, EXAM QUESTION PAPERS, RESULTS & REPOSITORY CATEGORIES */}
         {activeTab === 'documents' && canDocs && state && (() => {
@@ -7797,7 +8195,7 @@ export function AdminDashboard({
                         </p>
                       </div>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
                         <label htmlFor="settings-max-photo-mb" className="block text-xs font-semibold mb-1">
                           Max Photo Upload Size (MB)
@@ -7833,6 +8231,26 @@ export function AdminDashboard({
                             setSettingsDraft({
                               ...settingsDraft,
                               maxDocumentUploadMb: Number(e.target.value) || 10,
+                            })
+                          }
+                          className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="settings-max-video-mb" className="block text-xs font-semibold mb-1">
+                          Max Video Upload Size (MB)
+                        </label>
+                        <input
+                          id="settings-max-video-mb"
+                          type="number"
+                          step="1"
+                          min={1}
+                          max={100}
+                          value={settingsDraft.maxVideoUploadMb ?? 50}
+                          onChange={(e) =>
+                            setSettingsDraft({
+                              ...settingsDraft,
+                              maxVideoUploadMb: Number(e.target.value) || 50,
                             })
                           }
                           className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800"

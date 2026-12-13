@@ -108,6 +108,12 @@ if (mb_strlen($q) >= 2) {
             $results[] = ['type' => 'Eureka Practice · ' . $r['department_code'] . ' (' . $r['practice_category'] . ')', 'title' => $r['title'], 'url' => 'eureka.php?slug=' . urlencode((string)$r['slug'])];
         }
 
+        $galStmt = $pdo->prepare("SELECT DISTINCT a.id, a.title, a.category, a.event_date FROM gallery_albums a LEFT JOIN gallery_photos p ON p.album_id = a.id WHERE a.status = 'published' AND (a.title LIKE ? OR a.category LIKE ? OR a.description LIKE ? OR p.caption LIKE ?) ORDER BY a.sort_order ASC, a.event_date DESC LIMIT 6");
+        $galStmt->execute([$like, $like, $like, $like]);
+        foreach ($galStmt->fetchAll() as $r) {
+            $results[] = ['type' => 'Gallery · ' . $r['category'] . ' (' . $r['event_date'] . ')', 'title' => $r['title'], 'url' => 'gallery.php?album=' . (int)$r['id']];
+        }
+
         if (function_exists('getCreditsPageConfig')) {
             $cpCfg = getCreditsPageConfig($pdo);
             $ql = strtolower($q);
