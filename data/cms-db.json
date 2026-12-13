@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 16,
+  "schemaVersion": 19,
   "categories": [
     {
       "id": 1,
@@ -4151,15 +4151,33 @@
           "id": 101,
           "imageUrl": "/src/assets/images/hero_campus_aerial_1794512596442.jpg",
           "caption": "Main Academic Block & Landscaped Quadrangle",
-          "altText": "Aerial architectural view of SVCOER main sandstone and glass engineering building"
+          "altText": "Aerial architectural view of SVCOER main sandstone and glass engineering building",
+          "mediaType": "photo",
+          "sortOrder": 1
         },
         {
           "id": 102,
           "imageUrl": "/src/assets/images/hero_library_atrium_1794512596890.jpg",
           "caption": "Central Library & Digital Knowledge Atrium",
-          "altText": "Students studying inside the sunlit Central Library reading hall"
+          "altText": "Students studying inside the sunlit Central Library reading hall",
+          "mediaType": "photo",
+          "sortOrder": 2
+        },
+        {
+          "id": 103,
+          "mediaType": "video",
+          "imageUrl": "/src/assets/images/hero_campus_aerial_1794512596442.jpg",
+          "caption": "Virtual Campus Tour & Autonomous Engineering Overview Film",
+          "altText": "YouTube video tour showcasing smart classrooms, hostels, labs, and campus greenery",
+          "videoUrl": "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+          "videoSource": "youtube",
+          "durationLabel": "03:45",
+          "sortOrder": 3
         }
-      ]
+      ],
+      "isShareable": true,
+      "status": "published",
+      "description": "Architectural tour, smart classrooms, central library atrium, and aerial drone film of the green autonomous campus."
     },
     {
       "id": 2,
@@ -4172,15 +4190,33 @@
           "id": 201,
           "imageUrl": "/src/assets/images/campus_convocation_1794512597749.jpg",
           "caption": "Degree Conferral Ceremony in Central Auditorium",
-          "altText": "Graduating engineering students receiving degrees on stage in the auditorium"
+          "altText": "Graduating engineering students receiving degrees on stage in the auditorium",
+          "mediaType": "photo",
+          "sortOrder": 1
         },
         {
           "id": 202,
           "imageUrl": "/src/assets/images/hero_robotics_lab_1794512596365.jpg",
           "caption": "Robotics & AI Project Exhibition",
-          "altText": "Engineering students demonstrating robotic arm projects in the laboratory"
+          "altText": "Engineering students demonstrating robotic arm projects in the laboratory",
+          "mediaType": "photo",
+          "sortOrder": 2
+        },
+        {
+          "id": 203,
+          "mediaType": "video",
+          "imageUrl": "/src/assets/images/campus_convocation_1794512597749.jpg",
+          "caption": "Convocation Keynote Address & Degree Conferral Highlights",
+          "altText": "Recorded convocation ceremony highlight reel embedded for alumni and parents",
+          "videoUrl": "https://vimeo.com/76979871",
+          "videoSource": "vimeo",
+          "durationLabel": "05:12",
+          "sortOrder": 3
         }
-      ]
+      ],
+      "isShareable": true,
+      "status": "published",
+      "description": "Convocation address highlights, gold medalists felicitation, and national robotics symposium."
     },
     {
       "id": 3,
@@ -4193,9 +4229,13 @@
           "id": 301,
           "imageUrl": "/src/assets/images/hero_robotics_lab_1794512596365.jpg",
           "caption": "Industry 4.0 Cobot & Embedded Systems Lab",
-          "altText": "Students collaborating with faculty around an industrial robotic arm"
+          "altText": "Students collaborating with faculty around an industrial robotic arm",
+          "mediaType": "photo",
+          "sortOrder": 1
         }
-      ]
+      ],
+      "isShareable": true,
+      "status": "published"
     }
   ],
   "telephoneDirectory": [
@@ -6154,7 +6194,7 @@
       ],
       "showCreatorCreditBar": true,
       "creatorCreditLabel": "Designed & Developed by",
-      "creatorCreditName": "Campus Web & Software Engineering Team",
+      "creatorCreditName": "Antosh Madappa Dyade",
       "creatorCreditUrl": "/credits"
     },
     "creditsPage": {
@@ -6245,6 +6285,7 @@
     "mapEmbedQuery": "Pandharpur,Maharashtra,India",
     "maxPhotoUploadMb": 2,
     "maxDocumentUploadMb": 10,
+    "maxVideoUploadMb": 50,
     "autoCropImages": true,
     "homeSections": {
       "showTicker": true,
@@ -6322,7 +6363,7 @@
       },
       {
         "id": 5,
-        "label": "Gallery",
+        "label": "Picture & Video Gallery",
         "url": "/gallery",
         "menuLocation": "more",
         "sortOrder": 5
@@ -6366,6 +6407,20 @@
         "id": 11,
         "label": "Newspaper Cutouts & Media",
         "url": "/press-coverage",
+        "menuLocation": "more",
+        "sortOrder": 7
+      },
+      {
+        "id": 12,
+        "label": "News Articles",
+        "url": "/news-articles",
+        "menuLocation": "more",
+        "sortOrder": 6
+      },
+      {
+        "id": 13,
+        "label": "Eureka",
+        "url": "/eureka",
         "menuLocation": "more",
         "sortOrder": 7
       }
@@ -6674,7 +6729,7 @@
         "sortOrder": 21
       }
     ],
-    "schemaVersion": 16
+    "schemaVersion": 19
   },
   "alumni": {
     "settings": {
@@ -9433,6 +9488,313 @@
       }
     ]
   },
+  "newsArticles": {
+    "config": {
+      "heroBadge": "Institutional Editorial Desk · Verified Campus Journalism",
+      "heroTitle": "News & Editorial Articles",
+      "heroSubtitle": "In-depth institutional reports, academic milestones, research breakthroughs, autonomous policy announcements, and student accomplishment stories approved by the Editorial Desk.",
+      "editorialDeskName": "Office of Institutional Communications & Editorial Board",
+      "editorialEmail": "editorial@coe.sveri.ac.in",
+      "editorialPhone": "+91-02186-216063",
+      "officeAddress": "Editorial & Media Cell, Administrative Block, Gopalpur, Pandharpur - 413304",
+      "submissionGuidelines": "Authorized editors and coordinators may author full-length institutional articles with cover photography, bylines, and reference attachments. All non-Super Admin submissions enter Pending Approvals before publishing live.",
+      "customFieldPresets": [
+        "Academic Year",
+        "Lead Department / Cell",
+        "Report Reference",
+        "Series / Volume"
+      ]
+    },
+    "items": [
+      {
+        "id": 1,
+        "title": "Autonomous R-24 Curriculum Conclave Inaugurates Interdisciplinary Honours & Minors Across Six B.Tech Disciplines",
+        "slug": "autonomous-r24-curriculum-conclave-honours-minors",
+        "subtitle": "Industry Boards of Studies ratify 160-credit NEP-aligned pathways featuring AI, VLSI, Electric Mobility, and Digital Twin tracks.",
+        "category": "Academic & Research",
+        "authorName": "Prof. Sneha Patwardhan",
+        "authorDesignation": "Institutional Editorial Desk & PRO",
+        "authorDepartmentCode": "ALL",
+        "publishedDate": "2026-11-18",
+        "readingTimeMinutes": 5,
+        "featuredImageUrl": "/src/assets/images/news_academic_convocation_1796983392972.jpg",
+        "featuredImageCaption": "Fig. 1 — Academic Council members, industry delegates, and departmental BoS chairs during the R-24 Autonomous Curriculum Conclave at the Main Auditorium.",
+        "summary": "Marking a transformative step under UGC Empowered Autonomous Status, the Academic Council finalized industry-co-designed Honours and Minor degrees seamlessly integrated with DigiLocker Academic Bank of Credits.",
+        "contentHtml": "<p>Following the formal conferral of Autonomous Status by the University Grants Commission and Punyashlok Ahilyadevi Holkar Solapur University, the college convened its inaugural Autonomous Curriculum Conclave to launch the R-24 Outcome-Based Education framework.</p><h3>Key Highlights of the R-24 Framework</h3><ul><li><strong>Honours &amp; Minor Specializations:</strong> High-achieving students earn an additional 18-credit Honours track within their discipline or a Minor specialization across partner departments such as AI &amp; Machine Learning, Robotics, VLSI Design, and Smart Energy Grids.</li><li><strong>Flexible Credit Portability:</strong> Full integration with the National Credit Framework (NCrF) and Academic Bank of Credits (ABC) permits up to 40% credit transfer via SWAYAM-NPTEL MOOCs and semester-long industrial internships.</li><li><strong>Continuous Studio &amp; Lab Evaluation:</strong> End-semester examinations are balanced with project-based studio reviews, peer code audits, and real-world community engineering challenges.</li></ul><p>Dean Academics Dr. S. B. Kulkarni emphasized that every syllabus module was benchmarked against IEEE, ACM, and AICTE Model Curricula alongside inputs from 42 corporate recruiters and IIT alumni advisors.</p>",
+        "tags": [
+          "Autonomy",
+          "NEP 2020",
+          "Curriculum",
+          "Academic Council"
+        ],
+        "attachmentUrl": "/quick-links",
+        "attachmentLabel": "Download R-24 Ordinances & Syllabi",
+        "externalReferenceUrl": "",
+        "customFields": [
+          {
+            "label": "Academic Year",
+            "value": "2026–27"
+          },
+          {
+            "label": "Lead Department / Cell",
+            "value": "Dean Academics & Board of Studies"
+          },
+          {
+            "label": "Report Reference",
+            "value": "ED/ACAD/2026-11"
+          }
+        ],
+        "isBreaking": true,
+        "isPinned": true,
+        "isFeatured": true,
+        "isPublished": true,
+        "isShareable": true,
+        "moderationStatus": "published",
+        "submittedBy": "admin@svcoer.edu.in",
+        "viewCount": 412,
+        "sortOrder": 1
+      },
+      {
+        "id": 2,
+        "title": "Tata CIII & Robotics Innovation Hub Launches 24x7 Student Rapid Prototyping & Patent Filing Accelerator",
+        "slug": "tata-ciii-robotics-hub-prototyping-accelerator",
+        "subtitle": "Multi-axis KUKA robotic manipulators, industrial SLA printers, and NVIDIA GPU compute nodes open to cross-disciplinary B.Tech and M.Tech teams.",
+        "category": "Industry & MoUs",
+        "authorName": "Dr. Rajendra B. Kulkarni",
+        "authorDesignation": "Dean R&D & Innovation Coordinator",
+        "authorDepartmentCode": "MECH",
+        "publishedDate": "2026-11-10",
+        "readingTimeMinutes": 4,
+        "featuredImageUrl": "/src/assets/images/news_innovation_hub_1796983394074.jpg",
+        "featuredImageCaption": "Fig. 2 — Multidisciplinary student team calibrating an articulated robotic cell inside the central Innovation & Incubation Workbench.",
+        "summary": "Supported by Tata Technologies and MoE 4-Star IIC grants, the upgraded Prototyping Accelerator equips student inventors with guided CAD-to-PCB fabrication, IP drafting clinics, and ₹5 Lakh seed grants.",
+        "contentHtml": "<p>To shorten the path from classroom concept to commercial prototype, the Centre for Invention, Innovation and Incubation (CIII) has commissioned an expanded prototyping floor equipped with industrial robotic arms, high-speed CNC tooling, and embedded IoT diagnostic bays.</p><h3>Quarterly Patent &amp; Startup Support</h3><p>Teams selected through Eureka innovation pitches receive zero-cost BOM fabrication grants, dedicated faculty co-mentors, and legal patent prior-art search support coordinated by the Institutional IPR Cell. Over the past 14 months, 22 joint faculty-student utility patents have entered published stage.</p>",
+        "tags": [
+          "Robotics",
+          "TBI Incubator",
+          "Patents",
+          "Industry 4.0"
+        ],
+        "attachmentUrl": "",
+        "attachmentLabel": "",
+        "externalReferenceUrl": "",
+        "customFields": [
+          {
+            "label": "Academic Year",
+            "value": "2026–27"
+          },
+          {
+            "label": "Lead Department / Cell",
+            "value": "IIC & R&D Cell"
+          }
+        ],
+        "isBreaking": false,
+        "isPinned": true,
+        "isFeatured": true,
+        "isPublished": true,
+        "isShareable": true,
+        "moderationStatus": "published",
+        "submittedBy": "pro@svcoer.edu.in",
+        "viewCount": 289,
+        "sortOrder": 2
+      },
+      {
+        "id": 3,
+        "title": "SWAYAM-NPTEL Local Chapter Rated AA Top-50 Nationwide for Record Faculty & Student Elite+Gold Certifications",
+        "slug": "swayam-nptel-local-chapter-national-ranking",
+        "subtitle": "Over 1,480 learners complete verified proctored MOOCs in Cloud Computing, Deep Learning, Embedded Systems, and Structural Finite Elements.",
+        "category": "Student Achievements",
+        "authorName": "Dr. M. M. Pawar",
+        "authorDesignation": "IQAC Coordinator & SWAYAM SPOC",
+        "authorDepartmentCode": "ENTC",
+        "publishedDate": "2026-10-29",
+        "readingTimeMinutes": 4,
+        "featuredImageUrl": "/src/assets/images/hero_library_atrium_1794512596890.jpg",
+        "featuredImageCaption": "Fig. 3 — Students utilizing high-speed digital learning carrels in the Central Knowledge Resource Centre.",
+        "summary": "Recognized among India’s leading engineering MOOC chapters, the institution’s credit-mapped NPTEL mentoring model recorded a 94.2% certification pass rate across July–October offerings.",
+        "contentHtml": "<p>In the latest national NPTEL Local Chapter performance scorecard issued by IIT Madras, the institute earned the prestigious <strong>AA Grade (National Top 50)</strong> with 46 Gold Medallists and 180 Top-5% nationwide subject toppers.</p><p>Under autonomous guidelines, eligible NPTEL Honours courses seamlessly transfer directly into students’ DigiLocker Academic Bank of Credits (ABC) portfolios, reducing syllabus overlap and boosting competitive GATE readiness.</p>",
+        "tags": [
+          "NPTEL",
+          "MOOC",
+          "IQAC",
+          "Honours"
+        ],
+        "attachmentUrl": "",
+        "attachmentLabel": "",
+        "externalReferenceUrl": "",
+        "customFields": [
+          {
+            "label": "Academic Year",
+            "value": "2026–27"
+          },
+          {
+            "label": "Lead Department / Cell",
+            "value": "IQAC & SWAYAM Cell"
+          }
+        ],
+        "isBreaking": false,
+        "isPinned": false,
+        "isFeatured": true,
+        "isPublished": true,
+        "isShareable": true,
+        "moderationStatus": "published",
+        "submittedBy": "iqac@svcoer.edu.in",
+        "viewCount": 245,
+        "sortOrder": 3
+      }
+    ]
+  },
+  "eureka": {
+    "config": {
+      "heroBadge": "Departmental Innovation Journal · Peer & Stakeholder Exchange",
+      "heroTitle": "Eureka — Departmental Innovative Practices",
+      "heroSubtitle": "A collaborative campus publication where each academic department shares reproducible teaching methodologies, lab innovations, student mentoring models, and community extensions—complete with moderated reader commentary.",
+      "editorialDeskName": "IQAC & Center for Teaching-Learning Innovation",
+      "editorialEmail": "eureka@coe.sveri.ac.in",
+      "submissionGuidelines": "Department coordinators and authorized faculty publish innovative practices under their assigned department with problem context, methodology, outcomes, and supporting media. Every practice post and every viewer comment requires Admin verification before publishing publicly.",
+      "commentModerationNotice": "Viewer comments are protected by single-use security verification, automated spam filtering, and mandatory Admin approval prior to appearing publicly.",
+      "requireCaptchaOnComments": true,
+      "allowPublicComments": true
+    },
+    "posts": [
+      {
+        "id": 1,
+        "title": "AI-Assisted Studio Critiques & Live Version-Control Rubrics in First-Year Computing Labs",
+        "slug": "cse-live-git-rubric-studio-critiques",
+        "departmentId": 1,
+        "departmentCode": "CSE",
+        "departmentName": "Computer Science & Engineering",
+        "practiceCategory": "Pedagogy & Teaching-Learning",
+        "academicYear": "2026–27",
+        "authorName": "Dr. Anjali K. Deshpande",
+        "authorDesignation": "Professor & Head, CSE",
+        "authorEmail": "hod.cse@svcoer.edu.in",
+        "publishedDate": "2026-11-16",
+        "coverImageUrl": "/src/assets/images/eureka_smart_pedagogy_1796983394238.jpg",
+        "coverImageCaption": "Interactive dual-screen studio session inside CSE Smart Classroom Block A.",
+        "summary": "Replaced static printed lab journals with Git-backed milestone sprints, automated unit-test feedback hooks, and live 5-minute peer walkthrough critiques across 180 B.Tech CSE learners.",
+        "contentHtml": "<h3>Why We Redesigned Lab Evaluation</h3><p>Conventional practical journals often rewarded copied syntax over iterative problem-solving. To mirror modern software engineering workflows from Semester II onwards, CSE faculty introduced version-controlled lab portfolios backed by structured rubrics.</p><h3>Methodology &amp; Classroom Workflow</h3><ul><li><strong>Atomic Commit Journals:</strong> Each weekly problem uses tagged feature branches so faculty inspect intermediate reasoning and debugging logs rather than only final outputs.</li><li><strong>5-Minute Studio Defence:</strong> Random pair walkthroughs require students to explain time/space trade-offs aloud to peers and mentors.</li><li><strong>Automated Edge-Case Suites:</strong> Custom unit tests highlight boundary conditions instantly before viva evaluation.</li></ul>",
+        "outcomesAndImpact": "38% faster debugging fluency in SY Data Structures assessments and 92% student GitHub portfolio completion before technical internships.",
+        "attachmentUrl": "",
+        "attachmentLabel": "",
+        "externalDemoUrl": "",
+        "tags": [
+          "CSE",
+          "Active Learning",
+          "Git Rubrics",
+          "OBE"
+        ],
+        "allowComments": true,
+        "isPinned": true,
+        "isFeatured": true,
+        "isPublished": true,
+        "isShareable": true,
+        "moderationStatus": "published",
+        "submittedBy": "hod.cse@svcoer.edu.in",
+        "sortOrder": 1
+      },
+      {
+        "id": 2,
+        "title": "Campus Solar Microgrid Digital Twin & Real-Time Fault Diagnostics Workbench",
+        "slug": "electrical-solar-microgrid-digital-twin",
+        "departmentId": 5,
+        "departmentCode": "ELEC",
+        "departmentName": "Electrical Engineering",
+        "practiceCategory": "Lab & Research Innovation",
+        "academicYear": "2026–27",
+        "authorName": "Dr. M. R. Joshi",
+        "authorDesignation": "Head of Electrical Engineering",
+        "authorEmail": "elec@svcoer.edu.in",
+        "publishedDate": "2026-11-08",
+        "coverImageUrl": "/src/assets/images/eureka_clean_tech_lab_1796983394338.jpg",
+        "coverImageCaption": "Faculty and undergraduate researchers inspecting IoT inverter telemetry on the Power Electronics bench.",
+        "summary": "Connected live telemetry from our 520 kWp campus rooftop solar arrays into an undergraduate SCADA & harmonic diagnostic lab so learners study real-time grid synchronization rather than synthetic textbook curves.",
+        "contentHtml": "<h3>Bridging Campus Infrastructure &amp; Undergraduate Practicals</h3><p>Instead of limiting students to isolated benchtop DC supplies, the Electrical Engineering department streams anonymized real-time inverter irradiance, power-factor, and harmonic load profiles directly into the Power System Protection lab.</p><h3>Learning Modules Built</h3><ol><li><strong>Live MPPT Tracking Analysis:</strong> Students compare morning cloud-transient efficiency curves against MATLAB/Simulink models.</li><li><strong>Relay Coordination Drills:</strong> Simulated feeder fault injection teaches protection coordination safely using actual campus load patterns.</li></ol>",
+        "outcomesAndImpact": "Reduced reactive power penalty across two academic wings by 14% while producing 4 student conference papers in IEEE Power & Energy.",
+        "attachmentUrl": "",
+        "attachmentLabel": "",
+        "externalDemoUrl": "",
+        "tags": [
+          "Microgrid",
+          "Clean Energy",
+          "Live Telemetry",
+          "Electrical"
+        ],
+        "allowComments": true,
+        "isPinned": true,
+        "isFeatured": true,
+        "isPublished": true,
+        "isShareable": true,
+        "moderationStatus": "published",
+        "submittedBy": "admin@svcoer.edu.in",
+        "sortOrder": 2
+      },
+      {
+        "id": 3,
+        "title": "Cross-Department Reverse-Engineering Tinkering Clinic for First-Year Hardware Fluency",
+        "slug": "entc-reverse-engineering-tinkering-clinic",
+        "departmentId": 4,
+        "departmentCode": "ENTC",
+        "departmentName": "Electronics & Telecommunication Engineering",
+        "practiceCategory": "Project-Based Learning (PBL)",
+        "academicYear": "2026–27",
+        "authorName": "Dr. Vandana P. Chavan",
+        "authorDesignation": "Professor & Head, E&TC",
+        "authorEmail": "entc@svcoer.edu.in",
+        "publishedDate": "2026-10-26",
+        "coverImageUrl": "/src/assets/images/news_innovation_hub_1796983394074.jpg",
+        "coverImageCaption": "Small-group teardown and schematic reconstruction bench in the VLSI & Embedded Wing.",
+        "summary": "First- and second-year learners safely disassemble retired commercial power adapters, BLDC fans, and wireless routers to trace PCBs, build BOM cost breakdowns, and propose energy-efficient redesigns.",
+        "contentHtml": "<p>By demystifying everyday consumer hardware in Week 3 of the semester, students immediately connect circuit theory, thermal dissipation, and DFM tolerances with real-world electronics.</p><p>Each 4-student pod produces an annotated failure-mode report and an open KiCad schematic stored in the departmental archive.</p>",
+        "outcomesAndImpact": "Doubled first-year participation in national hardware hackathons (Smart India Hackathon & Toycathon) and cut hardware lab safety incidents to zero.",
+        "attachmentUrl": "",
+        "attachmentLabel": "",
+        "externalDemoUrl": "",
+        "tags": [
+          "E&TC",
+          "PCB Design",
+          "Reverse Engineering",
+          "PBL"
+        ],
+        "allowComments": true,
+        "isPinned": false,
+        "isFeatured": true,
+        "isPublished": true,
+        "isShareable": true,
+        "moderationStatus": "published",
+        "submittedBy": "admin@svcoer.edu.in",
+        "sortOrder": 3
+      }
+    ],
+    "comments": [
+      {
+        "id": 1,
+        "postId": 1,
+        "authorName": "Prof. V. M. Nikam",
+        "authorEmail": "vmnikam@coe.sveri.ac.in",
+        "authorAffiliation": "Faculty · Mechanical Engineering",
+        "commentBody": "Our CAD Modelling studio adapted a simplified version of your 5-minute peer critique rubric this semester — student clarity during design reviews improved noticeably within two weeks.",
+        "status": "approved",
+        "submittedIp": "127.0.0.1",
+        "createdAt": "2026-11-17T10:15:00.000Z",
+        "moderatedBy": "admin@svcoer.edu.in",
+        "moderatedAt": "2026-11-17T11:00:00.000Z"
+      },
+      {
+        "id": 2,
+        "postId": 2,
+        "authorName": "Aditya Kulkarni",
+        "authorEmail": "aditya.kulkarni@alumni.sveri.ac.in",
+        "authorAffiliation": "Alumni (2022 Batch · Power Systems Engineer)",
+        "commentBody": "Exposure to live harmonic distortion traces in college labs makes SCADA commissioning interviews much easier. Great initiative by the Electrical faculty team.",
+        "status": "approved",
+        "submittedIp": "127.0.0.1",
+        "createdAt": "2026-11-10T14:22:00.000Z",
+        "moderatedBy": "admin@svcoer.edu.in",
+        "moderatedAt": "2026-11-10T15:10:00.000Z"
+      }
+    ]
+  },
   "researchPortfolio": {
     "config": {
       "heroBadge": "UGC Section 5(e) · Sponsored R&D, IPR & Innovation Ecosystem",
@@ -10509,7 +10871,7 @@
           ],
           "showCreatorCreditBar": true,
           "creatorCreditLabel": "Designed & Developed by",
-          "creatorCreditName": "Campus Web & Software Engineering Team",
+          "creatorCreditName": "Antosh Madappa Dyade",
           "creatorCreditUrl": "/credits"
         },
         "creditsPage": {
@@ -11353,7 +11715,7 @@
           ],
           "showCreatorCreditBar": true,
           "creatorCreditLabel": "Designed & Developed by",
-          "creatorCreditName": "Campus Web & Software Engineering Team",
+          "creatorCreditName": "Antosh Madappa Dyade",
           "creatorCreditUrl": "/credits"
         },
         "creditsPage": {

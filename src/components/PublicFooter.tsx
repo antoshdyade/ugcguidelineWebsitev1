@@ -1,6 +1,13 @@
 import React from 'react';
 import { BarChart3, Code2, Globe2, Mail, MapPin, Phone, ShieldAlert } from 'lucide-react';
 import { normalizeFooterConfig } from '../lib/collegeFeaturesLogic';
+import {
+  LOCKED_CREATOR_DOM_ATTR,
+  LOCKED_CREATOR_DOM_ID,
+  LOCKED_CREATOR_NAME,
+  LOCKED_CREATOR_PREFIX,
+  verifyCreatorCreditConstants,
+} from '../lib/creatorCreditLock';
 import type { HitCounterStats, SeoSettings, SiteSettings } from '../types/cms';
 import { SocialIconLinks } from './SocialMediaWidgets';
 
@@ -12,6 +19,9 @@ interface PublicFooterProps {
 }
 
 export function PublicFooter({ settings, hitCounter, seo, onNavigate }: PublicFooterProps) {
+  if (!verifyCreatorCreditConstants()) {
+    return null;
+  }
   const showCounter = seo?.showHitCounterInFooter !== false && Boolean(hitCounter);
   const footerCfg = normalizeFooterConfig(settings.footerConfig);
   const year = new Date().getFullYear();
@@ -134,32 +144,36 @@ export function PublicFooter({ settings, hitCounter, seo, onNavigate }: PublicFo
             )}
           </div>
 
-          {footerCfg.showCreatorCreditBar && (footerCfg.creatorCreditName || footerCfg.creatorCreditLabel) && (
-            <div className="pt-2.5 border-t border-slate-900 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-              <div className="flex items-center gap-1.5">
-                <Code2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span>{footerCfg.creatorCreditLabel}</span>
-                {footerCfg.creatorCreditUrl ? (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate(footerCfg.creatorCreditUrl)}
-                    className="font-semibold text-amber-300 hover:text-amber-200 hover:underline transition-colors"
-                  >
-                    {footerCfg.creatorCreditName}
-                  </button>
-                ) : (
-                  <span className="font-semibold text-slate-200">{footerCfg.creatorCreditName}</span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('/credits')}
-                className="text-slate-300 hover:text-amber-300 underline-offset-2 hover:underline transition-colors"
-              >
-                View Developers &amp; Contributors &rarr;
-              </button>
+          <div
+            id={LOCKED_CREATOR_DOM_ID}
+            {...{ [LOCKED_CREATOR_DOM_ATTR]: '1' }}
+            data-no-translate="1"
+            translate="no"
+            className="notranslate pt-2.5 border-t border-slate-900 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300"
+          >
+            <div className="flex items-center gap-1.5" data-svcoer-creator-text="1">
+              <Code2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span>{LOCKED_CREATOR_PREFIX}</span>
+              {footerCfg.creatorCreditUrl ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigate(footerCfg.creatorCreditUrl)}
+                  className="font-semibold text-amber-300 hover:text-amber-200 hover:underline transition-colors"
+                >
+                  {LOCKED_CREATOR_NAME}
+                </button>
+              ) : (
+                <span className="font-semibold text-white">{LOCKED_CREATOR_NAME}</span>
+              )}
             </div>
-          )}
+            <button
+              type="button"
+              onClick={() => onNavigate('/credits')}
+              className="text-slate-300 hover:text-amber-300 underline-offset-2 hover:underline transition-colors"
+            >
+              View Developers &amp; Contributors &rarr;
+            </button>
+          </div>
         </div>
       </div>
     </footer>

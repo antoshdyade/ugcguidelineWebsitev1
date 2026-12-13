@@ -9355,15 +9355,14 @@ export function AdminDashboard({
                           />
                           <span className="font-medium">Show Bottom Bar Links</span>
                         </label>
-                        <label className="flex items-center gap-2 p-2.5 rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={footerCfg.showCreatorCreditBar}
-                            onChange={(e) => setFooterCfg({ showCreatorCreditBar: e.target.checked })}
-                            className="w-4 h-4 accent-amber-700"
-                          />
-                          <span className="font-medium">Show Creator / Developer Credit Strip</span>
-                        </label>
+                        <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50/60 dark:bg-slate-900 text-xs">
+                          <span className="font-semibold text-amber-900 dark:text-amber-300">
+                            Creator Attribution: Locked &amp; Always Visible
+                          </span>
+                          <span className="text-[10px] uppercase tracking-wider font-bold text-amber-700 dark:text-amber-400">
+                            Protected
+                          </span>
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -9391,24 +9390,20 @@ export function AdminDashboard({
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-slate-900/60">
                         <div>
-                          <label className="block font-semibold mb-1">Creator Prefix Label</label>
-                          <input
-                            type="text"
-                            value={footerCfg.creatorCreditLabel}
-                            onChange={(e) => setFooterCfg({ creatorCreditLabel: e.target.value })}
-                            placeholder="Designed & Developed by"
-                            className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900"
-                          />
+                          <label className="block font-semibold mb-1 text-stone-600 dark:text-slate-300">
+                            Creator Prefix Label (Hardcoded)
+                          </label>
+                          <div className="w-full px-2.5 py-1.5 rounded border border-stone-200 dark:border-slate-700 bg-stone-100 dark:bg-slate-800 text-stone-700 dark:text-slate-200 font-medium select-none">
+                            Designed &amp; Developed by
+                          </div>
                         </div>
                         <div>
-                          <label className="block font-semibold mb-1">Creator / Organization Name</label>
-                          <input
-                            type="text"
-                            value={footerCfg.creatorCreditName}
-                            onChange={(e) => setFooterCfg({ creatorCreditName: e.target.value })}
-                            placeholder="Campus Web & Software Engineering Team"
-                            className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900"
-                          />
+                          <label className="block font-semibold mb-1 text-stone-600 dark:text-slate-300">
+                            Creator Name (Hardcoded &amp; Protected)
+                          </label>
+                          <div className="w-full px-2.5 py-1.5 rounded border border-stone-200 dark:border-slate-700 bg-stone-100 dark:bg-slate-800 text-stone-900 dark:text-amber-300 font-semibold select-none">
+                            Antosh Madappa Dyade
+                          </div>
                         </div>
                         <div>
                           <label className="block font-semibold mb-1">Creator Link URL (e.g. /credits)</label>

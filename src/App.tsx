@@ -26,6 +26,14 @@ import {
   DEFAULT_TENDER_PORTAL_CONFIG,
 } from './lib/collegeFeaturesLogic';
 import { DEFAULT_SEO_SETTINGS, resolveRouteSeo } from './lib/securityAndSeoLogic';
+import {
+  LOCKED_CREATOR_DOM_ATTR,
+  LOCKED_CREATOR_DOM_ID,
+  LOCKED_CREATOR_NAME,
+  LOCKED_CREATOR_PREFIX,
+  verifyCreatorCreditConstants,
+  verifyDomAttributionElement,
+} from './lib/creatorCreditLock';
 import type {
   AlumniData,
   CampusEvent,
@@ -103,6 +111,11 @@ export default function App() {
   const [currentPath, setCurrentPath] = useState<string>(() => {
     return `${window.location.pathname}${window.location.search}` || '/';
   });
+  const [attributionIntegrityError, setAttributionIntegrityError] = useState<string | null>(() =>
+    verifyCreatorCreditConstants()
+      ? null
+      : 'Required developer attribution constants failed integrity verification.',
+  );
   const lastTrackedPathRef = useRef<string>('');
 
   const loadBootstrap = useCallback(async () => {
@@ -225,6 +238,70 @@ export default function App() {
 
     return () => controller.abort();
   }, [data, isAdminRoute, pathname]);
+
+  // Hardcoded Developer Attribution Integrity & Visibility Watchdog
+  useEffect(() => {
+    if (!verifyCreatorCreditConstants()) {
+      setAttributionIntegrityError('Required developer attribution constants failed integrity verification.');
+      return;
+    }
+    if (!data || error || attributionIntegrityError) return;
+
+    const verifyMountedAttribution = () => {
+      if (!verifyCreatorCreditConstants()) {
+        setAttributionIntegrityError('Required developer attribution constants were altered.');
+        return;
+      }
+      const el = (document.getElementById(LOCKED_CREATOR_DOM_ID) ||
+        document.querySelector(`[${LOCKED_CREATOR_DOM_ATTR}="1"]`)) as HTMLElement | null;
+      const check = verifyDomAttributionElement(el);
+      if (!check.ok) {
+        setAttributionIntegrityError(
+          check.reason || 'Required developer attribution is missing or hidden.',
+        );
+      }
+    };
+
+    let cancelled = false;
+    const rafId = window.requestAnimationFrame(() => {
+      if (!cancelled) verifyMountedAttribution();
+    });
+    const timerId = window.setInterval(verifyMountedAttribution, 1200);
+    const observer = new MutationObserver(() => {
+      verifyMountedAttribution();
+    });
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      characterData: true,
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      window.clearInterval(timerId);
+      observer.disconnect();
+    };
+  }, [data, error, isAdminRoute, pathname, attributionIntegrityError]);
+
+  if (attributionIntegrityError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-100 p-6 text-center">
+        <div className="max-w-lg w-full rounded-xl border border-rose-500/60 bg-slate-900 p-8 space-y-3 shadow-2xl">
+          <h1 className="font-display text-2xl font-bold text-rose-400">
+            Website Integrity Verification Failed
+          </h1>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            This portal has been disabled because the required developer attribution was modified, removed, or hidden.
+          </p>
+          <p className="text-xs font-mono text-rose-300/90 bg-slate-950/70 rounded px-3 py-2">
+            {attributionIntegrityError}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (error) {
     return (
@@ -628,13 +705,29 @@ export default function App() {
         <div id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
           {renderMainContent()}
         </div>
-        {!isAdminRoute && (
+        {!isAdminRoute ? (
           <PublicFooter
             settings={data.settings}
             hitCounter={liveHitCounter || data.hitCounter}
             seo={data.seo}
             onNavigate={navigate}
           />
+        ) : (
+          <footer className="border-t border-slate-800 bg-slate-950 text-slate-300 px-4 py-2.5 text-[11px]">
+            <div
+              id={LOCKED_CREATOR_DOM_ID}
+              {...{ [LOCKED_CREATOR_DOM_ATTR]: '1' }}
+              data-no-translate="1"
+              translate="no"
+              className="notranslate max-w-[1380px] mx-auto flex flex-wrap items-center justify-between gap-2"
+            >
+              <span data-svcoer-creator-text="1">
+                {LOCKED_CREATOR_PREFIX}{' '}
+                <strong className="text-amber-300">{LOCKED_CREATOR_NAME}</strong>
+              </span>
+              <span className="text-slate-400">Protected Platform Attribution</span>
+            </div>
+          </footer>
         )}
       </div>
     </ThemeAccessibilityProvider>

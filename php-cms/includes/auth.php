@@ -5,6 +5,50 @@ require_once __DIR__ . '/analytics_security.php';
 require_once __DIR__ . '/mail_helper.php';
 require_once __DIR__ . '/moderation_helper.php';
 
+if (!defined('SVCOER_LOCKED_CREATOR_LABEL')) {
+    define('SVCOER_LOCKED_CREATOR_LABEL', 'Designed & Developed by');
+}
+if (!defined('SVCOER_LOCKED_CREATOR_NAME')) {
+    define('SVCOER_LOCKED_CREATOR_NAME', 'Antosh Madappa Dyade');
+}
+
+function verifyPhpCreatorCreditIntegrity(): void
+{
+    $expectedLabel = implode('', array_map('chr', [68, 101, 115, 105, 103, 110, 101, 100, 32, 38, 32, 68, 101, 118, 101, 108, 111, 112, 101, 100, 32, 98, 121]));
+    $expectedName  = implode('', array_map('chr', [65, 110, 116, 111, 115, 104, 32, 77, 97, 100, 97, 112, 112, 97, 32, 68, 121, 97, 100, 101]));
+    $ok = defined('SVCOER_LOCKED_CREATOR_LABEL')
+        && defined('SVCOER_LOCKED_CREATOR_NAME')
+        && SVCOER_LOCKED_CREATOR_LABEL === $expectedLabel
+        && SVCOER_LOCKED_CREATOR_NAME === $expectedName;
+
+    $footerFile = __DIR__ . '/footer.php';
+    if ($ok) {
+        if (!is_readable($footerFile)) {
+            $ok = false;
+        } else {
+            $footerSrc = (string)@file_get_contents($footerFile);
+            if (
+                strpos($footerSrc, 'svcoer-creator-credit-lock') === false ||
+                strpos($footerSrc, 'data-svcoer-creator-lock="1"') === false ||
+                strpos($footerSrc, 'SVCOER_LOCKED_CREATOR_LABEL') === false ||
+                strpos($footerSrc, 'SVCOER_LOCKED_CREATOR_NAME') === false ||
+                strpos($footerSrc, 'verifyCreatorLock') === false
+            ) {
+                $ok = false;
+            }
+        }
+    }
+
+    if (!$ok) {
+        if (!headers_sent()) {
+            http_response_code(503);
+            header('Content-Type: text/html; charset=UTF-8');
+        }
+        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Site Integrity Error</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f172a;color:#f8fafc;font-family:system-ui,sans-serif;padding:2rem;text-align:center;"><div style="max-width:560px;background:#1e293b;border:1px solid #ef4444;border-radius:12px;padding:2rem;"><h1 style="margin:0 0 0.75rem;color:#fca5a5;font-size:1.35rem;">Website Integrity Verification Failed</h1><p style="margin:0;color:#cbd5e1;font-size:0.95rem;line-height:1.5;">This portal cannot operate because the hardcoded developer attribution was modified or removed.</p></div></body></html>';
+        exit;
+    }
+}
+
 if (session_status() === PHP_SESSION_NONE) {
     $svcoerDirWritable = static function (string $dir): bool {
         if ($dir === '' || !@is_dir($dir)) {
@@ -1990,8 +2034,8 @@ function defaultFooterConfig(): array
             ['label' => 'Developers & Contributors','url' => 'credits.php'],
         ],
         'showCreatorCreditBar' => true,
-        'creatorCreditLabel'   => 'Designed & Developed by',
-        'creatorCreditName'    => 'Campus Web & Software Engineering Team',
+        'creatorCreditLabel'   => SVCOER_LOCKED_CREATOR_LABEL,
+        'creatorCreditName'    => SVCOER_LOCKED_CREATOR_NAME,
         'creatorCreditUrl'     => 'credits.php',
     ];
 }
@@ -2005,9 +2049,12 @@ function getFooterConfig(PDO $pdo): array
             $dec = json_decode((string)$raw, true);
             if (is_array($dec)) {
                 $merged = array_merge($def, $dec);
-                foreach (['showContactBlock', 'showBottomLinks', 'showCreatorCreditBar'] as $bk) {
+                foreach (['showContactBlock', 'showBottomLinks'] as $bk) {
                     $merged[$bk] = !empty($merged[$bk]);
                 }
+                $merged['showCreatorCreditBar'] = true;
+                $merged['creatorCreditLabel']   = SVCOER_LOCKED_CREATOR_LABEL;
+                $merged['creatorCreditName']    = SVCOER_LOCKED_CREATOR_NAME;
                 if (array_key_exists('bottomBarLinks', $dec) && is_array($dec['bottomBarLinks'])) {
                     $cleanLinks = [];
                     foreach ($dec['bottomBarLinks'] as $lk) {
@@ -2050,9 +2097,9 @@ function saveFooterConfig(PDO $pdo, array $cfg): array
         'complianceNote'       => trim((string)($cfg['complianceNote'] ?? $def['complianceNote'])),
         'showBottomLinks'      => !empty($cfg['showBottomLinks']),
         'bottomBarLinks'       => array_values($cleanLinks),
-        'showCreatorCreditBar' => !empty($cfg['showCreatorCreditBar']),
-        'creatorCreditLabel'   => trim((string)($cfg['creatorCreditLabel'] ?? $def['creatorCreditLabel'])),
-        'creatorCreditName'    => trim((string)($cfg['creatorCreditName'] ?? $def['creatorCreditName'])),
+        'showCreatorCreditBar' => true,
+        'creatorCreditLabel'   => SVCOER_LOCKED_CREATOR_LABEL,
+        'creatorCreditName'    => SVCOER_LOCKED_CREATOR_NAME,
         'creatorCreditUrl'     => trim((string)($cfg['creatorCreditUrl'] ?? $def['creatorCreditUrl'])),
     ];
     try {
@@ -4600,6 +4647,19 @@ function ensureCmsSchemaUpgraded(PDO $pdo): void
             }
         } catch (Throwable $ignoredV18) {
         }
+
+        // v19 Schema Upgrade: Enforce locked hardcoded developer attribution in stored footer_config
+        try {
+            $v19Done = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'creator_credit_lock_v19' LIMIT 1")->fetchColumn();
+            if (!$v19Done) {
+                $curFooter = getFooterConfig($pdo);
+                saveFooterConfig($pdo, $curFooter);
+                $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('creator_credit_lock_v19', '1') ON DUPLICATE KEY UPDATE val_json = '1'")->execute();
+            }
+        } catch (Throwable $ignoredV19) {
+        }
+
+        verifyPhpCreatorCreditIntegrity();
 
         // Analytics, SEO, Hit Counter & Security WAF tables + firewall execution
         if (function_exists('ensureAnalyticsTables')) {

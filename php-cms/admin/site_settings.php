@@ -206,9 +206,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'complianceNote'       => trim((string)($_POST['compliance_note'] ?? '')),
             'showBottomLinks'      => isset($_POST['show_bottom_links']),
             'bottomBarLinks'       => $bottomLinks,
-            'showCreatorCreditBar' => isset($_POST['show_creator_credit_bar']),
-            'creatorCreditLabel'   => trim((string)($_POST['creator_credit_label'] ?? 'Designed & Developed by')),
-            'creatorCreditName'    => trim((string)($_POST['creator_credit_name'] ?? 'Campus Web & Software Engineering Team')),
+            'showCreatorCreditBar' => true,
+            'creatorCreditLabel'   => SVCOER_LOCKED_CREATOR_LABEL,
+            'creatorCreditName'    => SVCOER_LOCKED_CREATOR_NAME,
             'creatorCreditUrl'     => trim((string)($_POST['creator_credit_url'] ?? 'credits.php')),
         ];
         $decodedCols = null;
@@ -1093,7 +1093,7 @@ function addApprovedBodyRow() {
         <div class="grid-3" style="margin-bottom:0.8rem;font-size:0.85rem;">
           <label><input type="checkbox" name="show_contact_block" <?= !empty($footerCfg['showContactBlock']) ? 'checked' : '' ?>> Show Institution Contact Column</label>
           <label><input type="checkbox" name="show_bottom_links" <?= !empty($footerCfg['showBottomLinks']) ? 'checked' : '' ?>> Show Bottom Utility Links</label>
-          <label><input type="checkbox" name="show_creator_credit_bar" <?= !empty($footerCfg['showCreatorCreditBar']) ? 'checked' : '' ?>> Show Creator Attribution Strip</label>
+          <span style="display:inline-flex;align-items:center;gap:6px;padding:0.35rem 0.6rem;border-radius:6px;border:1px solid #f59e0b;background:#fffbeb;color:#92400e;font-weight:600;font-size:0.8rem;">Creator Attribution: Locked &amp; Always Visible</span>
         </div>
 
         <div class="grid-2" style="margin-bottom:0.75rem;">
@@ -1105,15 +1105,15 @@ function addApprovedBodyRow() {
           </label>
         </div>
 
-        <div style="background:#f8fafc;border:1px solid var(--border-color);border-radius:10px;padding:0.8rem;margin-bottom:0.9rem;">
-          <strong style="display:block;font-size:0.85rem;margin-bottom:0.5rem;">Creator / Developer Attribution Strip</strong>
+        <div style="background:#fffbeb;border:1px solid #f59e0b;border-radius:10px;padding:0.8rem;margin-bottom:0.9rem;">
+          <strong style="display:block;font-size:0.85rem;margin-bottom:0.5rem;color:#92400e;">Hardcoded &amp; Protected Developer Attribution</strong>
           <div class="grid-3" style="gap:0.45rem;">
-            <label style="font-size:0.78rem;font-weight:600;">Prefix Label
-              <input type="text" name="creator_credit_label" value="<?= e((string)($footerCfg['creatorCreditLabel'] ?? '')) ?>" placeholder="Designed &amp; Developed by" style="width:100%;padding:0.4rem;margin-top:2px;">
-            </label>
-            <label style="font-size:0.78rem;font-weight:600;">Team / Creator Name
-              <input type="text" name="creator_credit_name" value="<?= e((string)($footerCfg['creatorCreditName'] ?? '')) ?>" placeholder="Campus Web Team" style="width:100%;padding:0.4rem;margin-top:2px;">
-            </label>
+            <div style="font-size:0.78rem;font-weight:600;color:#475569;">Prefix Label (Locked)
+              <div style="padding:0.4rem;margin-top:2px;background:#f1f5f9;border:1px solid var(--border-color);border-radius:4px;color:#0f172a;"><?= e(SVCOER_LOCKED_CREATOR_LABEL) ?></div>
+            </div>
+            <div style="font-size:0.78rem;font-weight:600;color:#475569;">Developer Name (Locked)
+              <div style="padding:0.4rem;margin-top:2px;background:#f1f5f9;border:1px solid var(--border-color);border-radius:4px;color:#0f294a;font-weight:700;"><?= e(SVCOER_LOCKED_CREATOR_NAME) ?></div>
+            </div>
             <label style="font-size:0.78rem;font-weight:600;">Target URL
               <input type="text" name="creator_credit_url" value="<?= e((string)($footerCfg['creatorCreditUrl'] ?? 'credits.php')) ?>" placeholder="credits.php" style="width:100%;padding:0.4rem;margin-top:2px;">
             </label>

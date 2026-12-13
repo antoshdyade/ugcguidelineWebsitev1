@@ -17,6 +17,13 @@ import {
 } from './collegeFeaturesLogic';
 import { canUserAccessResource, searchCmsContent } from './cmsLogic';
 import { buildSitemapXml, DEFAULT_SEO_SETTINGS, resolveRouteSeo } from './securityAndSeoLogic';
+import {
+  hasLockedCreatorText,
+  LOCKED_CREATOR_FULL_TEXT,
+  LOCKED_CREATOR_NAME,
+  LOCKED_CREATOR_PREFIX,
+  verifyCreatorCreditConstants,
+} from './creatorCreditLock';
 
 test('canPublishDirectly allows only super_admin to bypass content moderation queue', () => {
   assert.equal(canPublishDirectly('super_admin'), true);
@@ -201,12 +208,15 @@ test('Header, Footer, and Credits normalizers preserve explicit customization an
   const ftr = normalizeFooterConfig({
     copyrightText: '© 2026 Custom Trust',
     bottomBarLinks: [],
-    showCreatorCreditBar: true,
+    showCreatorCreditBar: false,
+    creatorCreditLabel: 'Built by',
     creatorCreditName: 'Campus Tech Guild',
   });
   assert.equal(ftr.copyrightText, '© 2026 Custom Trust');
   assert.equal(ftr.bottomBarLinks.length, 0);
-  assert.equal(ftr.creatorCreditName, 'Campus Tech Guild');
+  assert.equal(ftr.showCreatorCreditBar, true);
+  assert.equal(ftr.creatorCreditLabel, LOCKED_CREATOR_PREFIX);
+  assert.equal(ftr.creatorCreditName, LOCKED_CREATOR_NAME);
 
   const cp = normalizeCreditsPageConfig({
     pageTitle: 'Engineering Team & Contributors',
@@ -419,6 +429,30 @@ test('Schema v14 backfills iqac-naac menu category, expanded Admissions micro-pa
   assert.equal(canUserAccessCategory({ role: 'iqac_officer', isActive: true, allowedCategories: ['about-hei', 'iqac-naac'] }, 'iqac-naac'), true);
   assert.equal(canUserAccessCategory({ role: 'exam_controller', isActive: true }, 'iqac-naac'), false);
 });
+
+test('Hardcoded developer attribution constants and tamper checks enforce Antosh Madappa Dyade', () => {
+  assert.equal(verifyCreatorCreditConstants(), true);
+  assert.equal(LOCKED_CREATOR_PREFIX, 'Designed & Developed by');
+  assert.equal(LOCKED_CREATOR_NAME, 'Antosh Madappa Dyade');
+  assert.equal(LOCKED_CREATOR_FULL_TEXT, 'Designed & Developed by Antosh Madappa Dyade');
+  assert.equal(hasLockedCreatorText('Designed & Developed by Antosh Madappa Dyade'), true);
+  assert.equal(hasLockedCreatorText('  Designed   &   Developed   by   Antosh   Madappa   Dyade  '), true);
+  assert.equal(hasLockedCreatorText('Designed & Developed by Someone Else'), false);
+  assert.equal(hasLockedCreatorText('Antosh Madappa Dyade'), false);
+
+  const seed = createSeedDatabase();
+  const tamperedLegacy = structuredClone(seed);
+  if (tamperedLegacy.settings.footerConfig) {
+    tamperedLegacy.settings.footerConfig.showCreatorCreditBar = false;
+    tamperedLegacy.settings.footerConfig.creatorCreditName = 'Campus Web & Software Engineering Team';
+  }
+  const { db, upgraded } = migrateDatabaseInPlace(tamperedLegacy, seed);
+  assert.equal(upgraded, true);
+  assert.equal(db.settings.footerConfig?.showCreatorCreditBar, true);
+  assert.equal(db.settings.footerConfig?.creatorCreditLabel, 'Designed & Developed by');
+  assert.equal(db.settings.footerConfig?.creatorCreditName, 'Antosh Madappa Dyade');
+});
+
 
 
 

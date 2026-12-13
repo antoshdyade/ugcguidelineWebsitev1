@@ -5,6 +5,7 @@ import {
   makeSelfHostedAssetUrlsRelative,
   rewriteDomainUrlsInValue,
 } from './backupLogic';
+import { normalizeFooterConfig } from './collegeFeaturesLogic';
 
 export interface SqlDumpOptions {
   sourceBaseUrl?: string;
@@ -1457,7 +1458,7 @@ export function buildMySqlDumpFromCmsDatabase(
   if (s?.headerConfig) kvEntries.header_config = s.headerConfig;
   if (s?.topBarLinks) kvEntries.top_bar_links = s.topBarLinks;
   if (s?.footerColumns) kvEntries.footer_columns = s.footerColumns;
-  if (s?.footerConfig) kvEntries.footer_config = s.footerConfig;
+  kvEntries.footer_config = normalizeFooterConfig(s?.footerConfig);
   if (s?.creditsPage) kvEntries.credits_page_config = s.creditsPage;
   if (s?.socialSharing) kvEntries.social_sharing_config = s.socialSharing;
   if (s?.portalMenuItems) kvEntries.portal_menu_items = s.portalMenuItems;

@@ -94,6 +94,11 @@ import {
   validateGrievanceInput,
 } from './src/lib/collegeFeaturesLogic';
 import {
+  LOCKED_CREATOR_NAME,
+  LOCKED_CREATOR_PREFIX,
+  verifyCreatorCreditConstants,
+} from './src/lib/creatorCreditLock';
+import {
   DEFAULT_SECURITY_CONFIG,
   DEFAULT_SEO_SETTINGS,
   aggregateVisitorLogs,
@@ -157,6 +162,7 @@ import type {
   FacilityItem,
   FeedbackEntry,
   FeedbackSectionConfig,
+  FooterConfig,
   GrievanceStatus,
   GrievanceTicket,
   HomeComponentPlacement,
@@ -602,6 +608,86 @@ async function startServer() {
   const loginFailureMap = new Map<string, { count: number; lockedUntil: number }>();
   const eurekaCommentRateMap = new Map<string, number[]>();
 
+  let lastIntegrityCheckAt = 0;
+  let lastIntegrityResult: { ok: boolean; reason?: string } = { ok: true };
+
+  function verifyServerAttributionIntegrity(): { ok: boolean; reason?: string } {
+    const now = Date.now();
+    if (now - lastIntegrityCheckAt < 3000 && lastIntegrityCheckAt > 0) {
+      return lastIntegrityResult;
+    }
+    lastIntegrityCheckAt = now;
+
+    if (!verifyCreatorCreditConstants()) {
+      lastIntegrityResult = { ok: false, reason: 'Locked developer attribution constants were altered.' };
+      return lastIntegrityResult;
+    }
+
+    const probe = normalizeFooterConfig({
+      showCreatorCreditBar: false,
+      creatorCreditLabel: 'Tampered',
+      creatorCreditName: 'Tampered',
+    });
+    if (
+      probe.showCreatorCreditBar !== true ||
+      probe.creatorCreditLabel !== LOCKED_CREATOR_PREFIX ||
+      probe.creatorCreditName !== LOCKED_CREATOR_NAME
+    ) {
+      lastIntegrityResult = { ok: false, reason: 'Footer normalizer attribution lock was bypassed.' };
+      return lastIntegrityResult;
+    }
+
+    try {
+      const footerPath = path.resolve(process.cwd(), 'src', 'components', 'PublicFooter.tsx');
+      const appPath = path.resolve(process.cwd(), 'src', 'App.tsx');
+      if (fs.existsSync(footerPath)) {
+        const footerSrc = fs.readFileSync(footerPath, 'utf-8');
+        if (
+          !footerSrc.includes('LOCKED_CREATOR_DOM_ATTR') ||
+          (!footerSrc.includes('LOCKED_CREATOR_NAME') && !footerSrc.includes(LOCKED_CREATOR_NAME)) ||
+          (!footerSrc.includes('LOCKED_CREATOR_PREFIX') && !footerSrc.includes(LOCKED_CREATOR_PREFIX))
+        ) {
+          lastIntegrityResult = { ok: false, reason: 'PublicFooter.tsx developer attribution was removed or altered.' };
+          return lastIntegrityResult;
+        }
+      }
+      if (fs.existsSync(appPath)) {
+        const appSrc = fs.readFileSync(appPath, 'utf-8');
+        if (
+          !appSrc.includes('<PublicFooter') ||
+          !appSrc.includes('verifyDomAttributionElement') ||
+          !appSrc.includes('verifyCreatorCreditConstants')
+        ) {
+          lastIntegrityResult = { ok: false, reason: 'App.tsx attribution guard was removed or altered.' };
+          return lastIntegrityResult;
+        }
+      }
+    } catch {
+      lastIntegrityResult = { ok: false, reason: 'Attribution source verification failed.' };
+      return lastIntegrityResult;
+    }
+
+    lastIntegrityResult = { ok: true };
+    return lastIntegrityResult;
+  }
+
+  // Hardcoded Attribution Integrity Gate (blocks complete website if attribution is tampered or stripped)
+  app.use((req, res, next) => {
+    const check = verifyServerAttributionIntegrity();
+    if (!check.ok) {
+      res.status(503);
+      if (req.path.startsWith('/api/')) {
+        res.json({ error: `Website Integrity Error: ${check.reason || 'Required developer attribution tampered.'}` });
+      } else {
+        res.type('text/html').send(
+          `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Site Integrity Error</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f172a;color:#f8fafc;font-family:system-ui,sans-serif;padding:2rem;text-align:center;"><div style="max-width:560px;background:#1e293b;border:1px solid #ef4444;border-radius:12px;padding:2rem;"><h1 style="margin:0 0 0.75rem;color:#fca5a5;font-size:1.35rem;">Website Integrity Verification Failed</h1><p style="margin:0;color:#cbd5e1;font-size:0.95rem;line-height:1.5;">This site cannot operate because the hardcoded developer attribution was modified or removed.</p></div></body></html>`,
+        );
+      }
+      return;
+    }
+    next();
+  });
+
   // Global WAF, IP Blocklist & Sliding-Window Rate Limiter
   app.use((req, res, next) => {
     const startMs = Date.now();
@@ -905,6 +991,7 @@ async function startServer() {
     const placementsRaw = db.placements ?? createSeedDatabase().placements!;
     const publicSettings = {
       ...db.settings,
+      footerConfig: normalizeFooterConfig(db.settings.footerConfig),
       customHomeComponents: (db.settings.customHomeComponents ?? []).filter(
         (c) => c.isActive && isRecordPublished(c),
       ),
@@ -5768,6 +5855,25 @@ async function startServer() {
     const nextHeaderConfig = incoming.headerConfig
       ? normalizeHeaderConfig(incoming.headerConfig)
       : normalizeHeaderConfig(db.settings.headerConfig);
+
+    if (incoming.footerConfig) {
+      const rawFc = incoming.footerConfig as Partial<FooterConfig>;
+      const tamperedHide = rawFc.showCreatorCreditBar === false;
+      const tamperedLabel =
+        typeof rawFc.creatorCreditLabel === 'string' &&
+        rawFc.creatorCreditLabel.trim() !== '' &&
+        rawFc.creatorCreditLabel.trim() !== LOCKED_CREATOR_PREFIX;
+      const tamperedName =
+        typeof rawFc.creatorCreditName === 'string' &&
+        rawFc.creatorCreditName.trim() !== '' &&
+        rawFc.creatorCreditName.trim() !== LOCKED_CREATOR_NAME;
+      if (tamperedHide || tamperedLabel || tamperedName) {
+        res.status(403).json({
+          error: `Developer attribution "${LOCKED_CREATOR_PREFIX} ${LOCKED_CREATOR_NAME}" is hardcoded and cannot be hidden or modified.`,
+        });
+        return;
+      }
+    }
 
     const nextFooterConfig = incoming.footerConfig
       ? normalizeFooterConfig(incoming.footerConfig)
@@ -11455,6 +11561,9 @@ async function startServer() {
         const nextSettings: SiteSettings = {
           ...db.settings,
           ...(cleanPayload as unknown as Partial<SiteSettings>),
+          footerConfig: normalizeFooterConfig(
+            (cleanPayload as unknown as Partial<SiteSettings>)?.footerConfig || db.settings.footerConfig,
+          ),
           customHomeComponents: db.settings.customHomeComponents,
           documentCategories: db.settings.documentCategories,
         };

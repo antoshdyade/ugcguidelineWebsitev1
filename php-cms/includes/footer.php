@@ -70,23 +70,18 @@ $totalFooterBlocks = (!empty($footerCfg['showContactBlock']) ? 1 : 0) + count($f
     </span>
   </div>
 
-  <?php if (!empty($footerCfg['showCreatorCreditBar'])): ?>
-  <div class="container" style="border-top:1px solid rgba(51,65,85,0.65);margin-top:0.85rem;padding-top:0.75rem;font-size:0.76rem;color:#94a3b8;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;">
-    <span>
-      <?= e((string)($footerCfg['creatorCreditLabel'] ?: 'Designed & Developed by')) ?>:
-      <?php
-        $cUrl = trim((string)($footerCfg['creatorCreditUrl'] ?? ''));
-        $cName = trim((string)($footerCfg['creatorCreditName'] ?? 'Campus Web & Software Engineering Team'));
-      ?>
+  <div id="svcoer-creator-credit-lock" data-svcoer-creator-lock="1" data-no-translate="1" translate="no" class="container notranslate" style="border-top:1px solid rgba(51,65,85,0.65);margin-top:0.85rem;padding-top:0.75rem;font-size:0.78rem;color:#cbd5e1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;">
+    <span data-svcoer-creator-text="1">
+      <?= e(SVCOER_LOCKED_CREATOR_LABEL) ?>
+      <?php $cUrl = trim((string)($footerCfg['creatorCreditUrl'] ?? 'credits.php')); ?>
       <?php if ($cUrl !== ''): ?>
-        <a href="<?= e(resolveConfigurableLinkUrl($cUrl)) ?>" style="color:#f8fafc;font-weight:600;text-decoration:none;border-bottom:1px dotted rgba(253,230,138,0.6);"><?= e($cName) ?></a>
+        <a href="<?= e(resolveConfigurableLinkUrl($cUrl)) ?>" style="color:#fde68a;font-weight:700;text-decoration:none;border-bottom:1px dotted rgba(253,230,138,0.6);"><?= e(SVCOER_LOCKED_CREATOR_NAME) ?></a>
       <?php else: ?>
-        <strong style="color:#f8fafc;"><?= e($cName) ?></strong>
+        <strong style="color:#fde68a;"><?= e(SVCOER_LOCKED_CREATOR_NAME) ?></strong>
       <?php endif; ?>
     </span>
     <a href="<?= e(baseUrl('credits.php')) ?>" style="color:#fde68a;font-weight:600;text-decoration:none;">View Developers &amp; Contributors &rarr;</a>
   </div>
-  <?php endif; ?>
 </footer>
 <script src="<?= e(assetUrl('assets/js/accessibility.js')) ?>"></script>
 <script>
@@ -98,6 +93,77 @@ $totalFooterBlocks = (!empty($footerCfg['showContactBlock']) ? 1 : 0) + count($f
     }
     ?>
   }
+</script>
+<script>
+  (function () {
+    var expectedPrefix = 'Designed & Developed by';
+    var expectedName = 'Antosh Madappa Dyade';
+    var lockedOut = false;
+
+    function lockSite(reason) {
+      if (lockedOut) return;
+      lockedOut = true;
+      if (!document.body) return;
+      document.body.innerHTML =
+        '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f172a;color:#f8fafc;font-family:system-ui,sans-serif;padding:2rem;text-align:center;">' +
+          '<div style="max-width:560px;background:#1e293b;border:1px solid #ef4444;border-radius:12px;padding:2rem;">' +
+            '<h1 style="margin:0 0 0.75rem;color:#fca5a5;font-size:1.35rem;">Website Integrity Verification Failed</h1>' +
+            '<p style="margin:0 0 0.65rem;color:#cbd5e1;font-size:0.95rem;line-height:1.5;">This portal has been disabled because the required developer attribution was modified, removed, or hidden.</p>' +
+            '<p style="margin:0;color:#fda4af;font-size:0.8rem;font-family:monospace;">' + String(reason || 'Attribution tampered') + '</p>' +
+          '</div>' +
+        '</div>';
+    }
+
+    function verifyCreatorLock() {
+      if (lockedOut) return;
+      var el = document.getElementById('svcoer-creator-credit-lock');
+      if (!el || !el.closest('footer.site-footer')) {
+        lockSite('Required developer attribution element missing from footer.');
+        return;
+      }
+      var textEl = el.querySelector('[data-svcoer-creator-text="1"]') || el;
+      var norm = String(textEl.textContent || '').replace(/\s+/g, ' ').trim();
+      var pIdx = norm.indexOf(expectedPrefix);
+      if (pIdx === -1 || norm.indexOf(expectedName, pIdx + expectedPrefix.length) === -1) {
+        lockSite('Required developer attribution text was altered.');
+        return;
+      }
+      var cur = textEl;
+      while (cur) {
+        if (cur.hasAttribute('hidden') || cur.getAttribute('aria-hidden') === 'true') {
+          lockSite('Developer attribution hidden via attribute.');
+          return;
+        }
+        var cs = window.getComputedStyle(cur);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse') {
+          lockSite('Developer attribution hidden via CSS.');
+          return;
+        }
+        if (parseFloat(cs.opacity || '1') < 0.5) {
+          lockSite('Developer attribution opacity collapsed.');
+          return;
+        }
+        if (cur === document.body) break;
+        cur = cur.parentElement;
+      }
+      var rect = textEl.getBoundingClientRect();
+      var fs = parseFloat(window.getComputedStyle(textEl).fontSize || '12');
+      if (rect.width < 60 || rect.height < 8 || fs < 8) {
+        lockSite('Developer attribution dimensions collapsed.');
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', verifyCreatorLock);
+    } else {
+      verifyCreatorLock();
+    }
+    setInterval(verifyCreatorLock, 1200);
+    if (typeof MutationObserver === 'function' && document.documentElement) {
+      var lockObserver = new MutationObserver(verifyCreatorLock);
+      lockObserver.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
+    }
+  })();
 </script>
 </body>
 </html>

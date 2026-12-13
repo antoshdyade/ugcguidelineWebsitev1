@@ -65,8 +65,12 @@ import {
   createSeedVisitorLogs,
 } from './securityAndSeoLogic';
 import { normalizeLanguages } from './translatorLogic';
+import {
+  LOCKED_CREATOR_NAME,
+  LOCKED_CREATOR_PREFIX,
+} from './creatorCreditLock';
 
-export const CURRENT_SCHEMA_VERSION = 18;
+export const CURRENT_SCHEMA_VERSION = 19;
 
 export const CONTRIBUTOR_ROLE_PRESETS = [
   'Creator',
@@ -109,8 +113,8 @@ export const DEFAULT_FOOTER_CONFIG: FooterConfig = {
     { label: 'Staff CMS Login', url: '/admin' },
   ],
   showCreatorCreditBar: true,
-  creatorCreditLabel: 'Designed & Developed by',
-  creatorCreditName: 'Campus Web & Software Engineering Team',
+  creatorCreditLabel: LOCKED_CREATOR_PREFIX,
+  creatorCreditName: LOCKED_CREATOR_NAME,
   creatorCreditUrl: '/credits',
 };
 
@@ -226,7 +230,9 @@ export function normalizeFooterConfig(raw?: Partial<FooterConfig> | null): Foote
     ...(raw || {}),
     showContactBlock: raw?.showContactBlock !== false,
     showBottomLinks: raw?.showBottomLinks !== false,
-    showCreatorCreditBar: raw?.showCreatorCreditBar !== false,
+    showCreatorCreditBar: true,
+    creatorCreditLabel: LOCKED_CREATOR_PREFIX,
+    creatorCreditName: LOCKED_CREATOR_NAME,
     bottomBarLinks: baseLinks,
   };
 }
@@ -1552,6 +1558,9 @@ export function migrateDatabaseInPlace(
     !existing.settings?.socialSharing ||
     !existing.settings?.headerConfig ||
     !existing.settings?.footerConfig ||
+    existing.settings?.footerConfig?.creatorCreditName !== LOCKED_CREATOR_NAME ||
+    existing.settings?.footerConfig?.creatorCreditLabel !== LOCKED_CREATOR_PREFIX ||
+    existing.settings?.footerConfig?.showCreatorCreditBar === false ||
     !existing.settings?.creditsPage ||
     !existing.settings?.languages ||
     !existing.settings?.documentCategories
