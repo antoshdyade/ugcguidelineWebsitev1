@@ -561,6 +561,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $msg = 'Language deletion "' . $code . '" submitted for Super Admin approval.';
             }
         }
+    } elseif ($action === 'save_tts_config' || $action === 'reset_tts_config') {
+        $tab = 'languages';
+        $currTts = getTtsConfig($pdo);
+        $nextTts = $action === 'reset_tts_config'
+            ? defaultTtsConfig()
+            : normalizeTtsConfig([
+                'enabled'                  => isset($_POST['tts_enabled']),
+                'showFloatingBar'          => isset($_POST['tts_show_floating_bar']),
+                'autoTranslateBeforeSpeak' => isset($_POST['tts_auto_translate']),
+                'engineMode'               => (string)($_POST['tts_engine_mode'] ?? 'hybrid'),
+                'buttonLabel'              => (string)($_POST['tts_button_label'] ?? 'Listen'),
+                'defaultRate'              => (float)($_POST['tts_default_rate'] ?? 1.0),
+                'defaultPitch'             => (float)($_POST['tts_default_pitch'] ?? 1.0),
+                'defaultVolume'            => (float)($_POST['tts_default_volume'] ?? 1.0),
+                'maxChars'                 => (int)($_POST['tts_max_chars'] ?? 8000),
+                'excludeSelectors'         => (string)($_POST['tts_exclude_selectors'] ?? ''),
+            ]);
+        if ($isSuper) {
+            saveTtsConfig($pdo, $nextTts);
+            logAudit($pdo, $user, 'UPDATE_TTS_CONFIG', 'Listen TTS Settings', 'Engine=' . $nextTts['engineMode'] . ', Enabled=' . ($nextTts['enabled'] ? '1' : '0'));
+            $msg = $action === 'reset_tts_config'
+                ? 'Listen / Text-to-Speech settings restored to defaults.'
+                : 'Listen / Text-to-Speech settings saved and applied to the public website.';
+        } else {
+            cmsQueueKvConfigRevision($pdo, $user, 'tts_config', 'Update Listen / Text-to-Speech Configuration', $currTts, $nextTts);
+            $msg = 'Listen / Text-to-Speech changes submitted for Super Admin approval.';
+        }
     } else {
         $tab = 'general';
         $logoUrl = $s['logo_url'] ?? '';
@@ -796,6 +823,7 @@ $socialLinks = getSocialMediaLinks($pdo, false);
 $socialShareCfg = getSocialSharingConfig($pdo);
 $siteLanguagesList = getSiteLanguages($pdo, false);
 $languagePresets = siteLanguagePresetCatalog();
+$ttsCfg = getTtsConfig($pdo);
 $editingSocial = null;
 if (!empty($_GET['edit_social'])) {
     foreach ($socialLinks as $slRow) {
@@ -814,7 +842,7 @@ require_once __DIR__ . '/../includes/admin_layout_top.php';
   <a href="?tab=header_footer" class="admin-subtab <?= $tab === 'header_footer' ? 'is-active' : '' ?>">2. Header &amp; Footer Manager</a>
   <a href="?tab=credits" class="admin-subtab <?= $tab === 'credits' ? 'is-active' : '' ?>">3. Creators &amp; Developers Page (<?= count($creditsCfg['contributors'] ?? []) ?>)</a>
   <a href="?tab=social" class="admin-subtab <?= $tab === 'social' ? 'is-active' : '' ?>">4. Social Icons &amp; Sharing (<?= count($socialLinks) ?>)</a>
-  <a href="?tab=languages" class="admin-subtab <?= $tab === 'languages' ? 'is-active' : '' ?>">5. Languages &amp; Translator (<?= count($siteLanguagesList) ?>)</a>
+  <a href="?tab=languages" class="admin-subtab <?= $tab === 'languages' ? 'is-active' : '' ?>">5. Languages, Translator &amp; Listen TTS (<?= count($siteLanguagesList) ?>)</a>
 </div>
 
 <?php if ($tab === 'general'): ?>
@@ -1641,7 +1669,144 @@ function addApprovedBodyRow() {
         out.textContent = 'Translation request failed.';
       });
   }
+  var phpTestAudioEl = null;
+  function runPhpTtsAudioTest() {
+    var lang = document.getElementById('php-tts-test-lang').value;
+    var rawText = document.getElementById('php-tts-test-text').value.trim() || 'Welcome to Autonomous Engineering Portal.';
+    var out = document.getElementById('php-tts-test-output');
+    out.style.display = 'block';
+    out.textContent = 'Preparing ' + lang.toUpperCase() + ' audio...';
+    var prepare = Promise.resolve(rawText);
+    if (lang !== 'en') {
+      prepare = fetch('../translate.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetLang: lang, texts: [rawText] })
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { return (d && d.translations && d.translations[rawText]) ? d.translations[rawText] : rawText; })
+        .catch(function () { return rawText; });
+    }
+    prepare.then(function (spoken) {
+      out.textContent = 'Synthesizing (' + lang.toUpperCase() + '): "' + spoken + '"';
+      return fetch('../tts.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lang: lang, text: spoken.slice(0, 200) })
+      });
+    })
+      .then(function (r) {
+        if (!r.ok) throw new Error('Audio unavailable');
+        return r.blob();
+      })
+      .then(function (blob) {
+        if (phpTestAudioEl) { try { phpTestAudioEl.pause(); } catch (e) {} }
+        var objUrl = URL.createObjectURL(blob);
+        phpTestAudioEl = new Audio(objUrl);
+        phpTestAudioEl.playbackRate = parseFloat(document.getElementById('php-tts-rate').value || '1') || 1;
+        phpTestAudioEl.volume = parseFloat(document.getElementById('php-tts-volume').value || '1') || 1;
+        phpTestAudioEl.play().catch(function () {});
+        out.textContent = 'Playing ' + lang.toUpperCase() + ' multi-language audio (' + blob.size + ' bytes MP3).';
+      })
+      .catch(function () {
+        out.textContent = 'Cloud audio proxy unavailable; check outbound HTTPS connectivity on server.';
+      });
+  }
+  function stopPhpTtsAudioTest() {
+    if (phpTestAudioEl) {
+      try { phpTestAudioEl.pause(); phpTestAudioEl.src = ''; } catch (e) {}
+      phpTestAudioEl = null;
+    }
+  }
   </script>
+
+  <div class="card" style="margin-top:1.25rem;">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:0.75rem;">
+      <div>
+        <h2 style="margin:0;">Listen Button &amp; Multi-Language Read-Aloud Controls</h2>
+        <p style="font-size:0.83rem;color:var(--text-muted);margin:0.25rem 0 0;">
+          Configure header &amp; page Read-Aloud playback across all languages (Hybrid engine automatically plays server audio via <code>tts.php</code> when a visitor&apos;s browser lacks regional voices).
+        </p>
+      </div>
+      <form method="post" style="margin:0;">
+        <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+        <input type="hidden" name="action" value="reset_tts_config">
+        <button type="submit" class="btn-secondary btn-sm">Reset TTS Defaults</button>
+      </form>
+    </div>
+
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
+      <input type="hidden" name="action" value="save_tts_config">
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.75rem;margin-bottom:0.85rem;">
+        <label style="display:flex;gap:0.5rem;align-items:flex-start;padding:0.65rem;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;">
+          <input type="checkbox" name="tts_enabled" value="1" <?= !empty($ttsCfg['enabled']) ? 'checked' : '' ?>>
+          <span><strong>Enable Listen Button</strong><br><small style="color:var(--text-muted);">Show Listen / Read Aloud button on public header.</small></span>
+        </label>
+        <label style="display:flex;gap:0.5rem;align-items:flex-start;padding:0.65rem;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;">
+          <input type="checkbox" name="tts_show_floating_bar" value="1" <?= !empty($ttsCfg['showFloatingBar']) ? 'checked' : '' ?>>
+          <span><strong>Floating Audio Controller</strong><br><small style="color:var(--text-muted);">Show Pause/Resume, Prev/Next &amp; Speed bar.</small></span>
+        </label>
+        <label style="display:flex;gap:0.5rem;align-items:flex-start;padding:0.65rem;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;">
+          <input type="checkbox" name="tts_auto_translate" value="1" <?= !empty($ttsCfg['autoTranslateBeforeSpeak']) ? 'checked' : '' ?>>
+          <span><strong>Ensure Selected Language</strong><br><small style="color:var(--text-muted);">Translate untranslated main matter before speaking.</small></span>
+        </label>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0.75rem;margin-bottom:0.85rem;">
+        <label style="font-size:0.8rem;font-weight:600;">Speech Synthesis Engine
+          <select name="tts_engine_mode" style="width:100%;padding:0.45rem;margin-top:3px;">
+            <option value="hybrid" <?= ($ttsCfg['engineMode'] ?? 'hybrid') === 'hybrid' ? 'selected' : '' ?>>Hybrid (Recommended: Native + Cloud Fallback)</option>
+            <option value="cloud_audio" <?= ($ttsCfg['engineMode'] ?? '') === 'cloud_audio' ? 'selected' : '' ?>>Cloud Multi-Language Audio (All Browsers)</option>
+            <option value="browser_only" <?= ($ttsCfg['engineMode'] ?? '') === 'browser_only' ? 'selected' : '' ?>>Browser Device Voices Only</option>
+          </select>
+        </label>
+        <label style="font-size:0.8rem;font-weight:600;">Header Button Label
+          <input type="text" name="tts_button_label" maxlength="32" value="<?= e((string)($ttsCfg['buttonLabel'] ?? 'Listen')) ?>" style="width:100%;padding:0.45rem;margin-top:3px;">
+        </label>
+        <label style="font-size:0.8rem;font-weight:600;">Max Main Characters
+          <input type="number" name="tts_max_chars" min="500" max="25000" step="500" value="<?= (int)($ttsCfg['maxChars'] ?? 8000) ?>" style="width:100%;padding:0.45rem;margin-top:3px;">
+        </label>
+        <label style="font-size:0.8rem;font-weight:600;">Default Speed (0.5x – 2.0x)
+          <input id="php-tts-rate" type="number" name="tts_default_rate" min="0.5" max="2.0" step="0.05" value="<?= e((string)($ttsCfg['defaultRate'] ?? 1.0)) ?>" style="width:100%;padding:0.45rem;margin-top:3px;">
+        </label>
+        <label style="font-size:0.8rem;font-weight:600;">Voice Pitch (0.5 – 2.0)
+          <input type="number" name="tts_default_pitch" min="0.5" max="2.0" step="0.05" value="<?= e((string)($ttsCfg['defaultPitch'] ?? 1.0)) ?>" style="width:100%;padding:0.45rem;margin-top:3px;">
+        </label>
+        <label style="font-size:0.8rem;font-weight:600;">Audio Volume (0.1 – 1.0)
+          <input id="php-tts-volume" type="number" name="tts_default_volume" min="0.1" max="1.0" step="0.05" value="<?= e((string)($ttsCfg['defaultVolume'] ?? 1.0)) ?>" style="width:100%;padding:0.45rem;margin-top:3px;">
+        </label>
+      </div>
+
+      <label style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:0.85rem;">Additional Excluded CSS Selectors (Optional, comma-separated)
+        <input type="text" name="tts_exclude_selectors" value="<?= e((string)($ttsCfg['excludeSelectors'] ?? '')) ?>" placeholder=".skip-audio, .ticker-controls" style="width:100%;padding:0.45rem;margin-top:3px;font-family:monospace;">
+      </label>
+
+      <button type="submit" class="btn-primary">Save Listen / TTS Settings</button>
+    </form>
+
+    <div style="margin-top:1.1rem;padding-top:1rem;border-top:1px solid var(--border-color);">
+      <h3 style="margin:0 0 0.5rem;">Live Multi-Language Audio Test (<code>tts.php</code>)</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0.65rem;align-items:end;">
+        <label style="font-size:0.8rem;font-weight:600;">Language
+          <select id="php-tts-test-lang" style="width:100%;padding:0.45rem;margin-top:3px;">
+            <?php foreach ($siteLanguagesList as $lOpt): if (empty($lOpt['isActive'])) continue; ?>
+              <option value="<?= e((string)$lOpt['code']) ?>" <?= $lOpt['code'] === 'mr' ? 'selected' : '' ?>><?= e((string)($lOpt['englishName'] ?: strtoupper((string)$lOpt['code']))) ?> (<?= e((string)$lOpt['label']) ?>) [<?= e((string)$lOpt['code']) ?>]</option>
+            <?php endforeach; ?>
+          </select>
+        </label>
+        <label style="font-size:0.8rem;font-weight:600;">Test Phrase
+          <input id="php-tts-test-text" type="text" value="Welcome to Autonomous Engineering Portal. Listen reads main content." style="width:100%;padding:0.45rem;margin-top:3px;">
+        </label>
+        <div style="display:flex;gap:0.45rem;">
+          <button type="button" class="btn-secondary" style="flex:1;" onclick="runPhpTtsAudioTest()">Test Listen Audio</button>
+          <button type="button" class="btn-danger" onclick="stopPhpTtsAudioTest()">Stop</button>
+        </div>
+      </div>
+      <div id="php-tts-test-output" style="display:none;margin-top:0.65rem;padding:0.6rem 0.85rem;border-radius:8px;background:#fffbeb;border:1px solid #fde68a;font-size:0.84rem;"></div>
+    </div>
+  </div>
 <?php else: ?>
   <?php
     $pubPagesList = $pdo->query('SELECT slug, title FROM pages WHERE is_published = 1 ORDER BY sort_order ASC, id ASC LIMIT 60')->fetchAll() ?: [];

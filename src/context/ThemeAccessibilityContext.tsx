@@ -3,7 +3,6 @@ import { THEME_PALETTES } from '../lib/cmsLogic';
 import {
   UI_TRANSLATION_KEYS,
   chunkTextsForTranslation,
-  getSpeechLangForCode,
   isValidLanguageCode,
   lookupStaticTranslation,
   normalizeLanguages,
@@ -12,9 +11,37 @@ import {
   splitLeadingTrailingWs,
   type SupportedLang,
 } from '../lib/translatorLogic';
-import type { LanguageOption } from '../types/cms';
+import {
+  DEFAULT_TTS_CONFIG,
+  extractMainMatterSegments,
+  normalizeTtsConfig,
+  pickBestSpeechSynthesisVoice,
+  resolveSpeechLocale,
+  splitTextIntoSpeechChunks,
+} from '../lib/ttsReaderLogic';
+import type { LanguageOption, TtsEngineMode, TtsReaderConfig } from '../types/cms';
 
 export type { SupportedLang };
+
+export type SpeechStatus = 'idle' | 'preparing' | 'speaking' | 'paused' | 'error';
+
+export interface SpeechProgressState {
+  current: number;
+  total: number;
+  currentText: string;
+  engine: 'cloud_audio' | 'browser_voice' | 'idle';
+  langCode: string;
+  langLabel: string;
+}
+
+export interface SpeakPreviewOptions {
+  lang?: string;
+  rate?: number;
+  pitch?: number;
+  volume?: number;
+  engineMode?: TtsEngineMode;
+  autoTranslate?: boolean;
+}
 
 interface ThemeAccessibilityContextValue {
   paletteId: string;
@@ -26,6 +53,11 @@ interface ThemeAccessibilityContextValue {
   dyslexiaFont: boolean;
   highlightLinks: boolean;
   isSpeaking: boolean;
+  speechStatus: SpeechStatus;
+  speechStatusMessage: string;
+  speechProgress: SpeechProgressState;
+  speechRate: number;
+  ttsConfig: TtsReaderConfig;
   isTranslating: boolean;
   language: SupportedLang;
   t: (key: string) => string;
@@ -36,7 +68,14 @@ interface ThemeAccessibilityContextValue {
   toggleHighContrast: () => void;
   toggleDyslexiaFont: () => void;
   toggleHighlightLinks: () => void;
-  toggleSpeech: (customText?: string) => void;
+  setSpeechRate: (rate: number) => void;
+  toggleSpeech: (customTextOrTarget?: string | Element | null) => void;
+  speakPreviewText: (text: string, opts?: SpeakPreviewOptions) => void;
+  pauseSpeech: () => void;
+  resumeSpeech: () => void;
+  stopSpeech: () => void;
+  nextSpeechChunk: () => void;
+  prevSpeechChunk: () => void;
   setLanguage: (lang: SupportedLang) => void;
   resetAccessibility: () => void;
 }
@@ -49,6 +88,35 @@ const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'P
 const TRANSLATABLE_ATTRS = ['placeholder', 'title', 'aria-label'] as const;
 
 type CachedLangMap = Record<string, Record<string, string>>;
+
+interface ActivePlaybackSession {
+  id: number;
+  chunks: string[];
+  index: number;
+  langCode: string;
+  langLabel: string;
+  speechLocale: string;
+  engineMode: TtsEngineMode;
+  forceCloud: boolean;
+  rate: number;
+  pitch: number;
+  volume: number;
+  audioEl: HTMLAudioElement | null;
+  audioUrl: string | null;
+  abortController: AbortController | null;
+  blobCache: Map<number, Promise<Blob | null>>;
+  keepAliveTimer: number | null;
+  isPaused: boolean;
+}
+
+const INITIAL_PROGRESS: SpeechProgressState = {
+  current: 0,
+  total: 0,
+  currentText: '',
+  engine: 'idle',
+  langCode: 'en',
+  langLabel: 'English',
+};
 
 function loadClientTranslationCache(): CachedLangMap {
   const base: CachedLangMap = {};
@@ -101,20 +169,45 @@ function isSkippedElement(el: Element | null): boolean {
   return false;
 }
 
+async function waitForSpeechVoices(timeoutMs = 220): Promise<SpeechSynthesisVoice[]> {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  const immediate = window.speechSynthesis.getVoices();
+  if (immediate.length > 0) return immediate;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.speechSynthesis.removeEventListener?.('voiceschanged', onVoices);
+      resolve(window.speechSynthesis.getVoices());
+    };
+    const onVoices = () => finish();
+    window.speechSynthesis.addEventListener?.('voiceschanged', onVoices);
+    window.setTimeout(finish, timeoutMs);
+  });
+}
+
 export function ThemeAccessibilityProvider({
   children,
   defaultPrimary = '#0F294A',
   defaultSecondary = '#B45309',
   suspendTranslation = false,
   availableLanguages,
+  ttsConfig: rawTtsConfig,
+  routeKey,
 }: {
   children: React.ReactNode;
   defaultPrimary?: string;
   defaultSecondary?: string;
   suspendTranslation?: boolean;
   availableLanguages?: LanguageOption[];
+  ttsConfig?: TtsReaderConfig;
+  routeKey?: string;
 }) {
   const configuredLanguages = useMemo(() => normalizeLanguages(availableLanguages), [availableLanguages]);
+  const ttsConfig = useMemo(() => normalizeTtsConfig(rawTtsConfig || DEFAULT_TTS_CONFIG), [rawTtsConfig]);
+
   const [hydrated, setHydrated] = useState(false);
   const [paletteId, setPaletteId] = useState<string>('royal-navy');
   const [primaryColor, setPrimaryColor] = useState<string>(defaultPrimary);
@@ -124,7 +217,10 @@ export function ThemeAccessibilityProvider({
   const [highContrast, setHighContrast] = useState<boolean>(false);
   const [dyslexiaFont, setDyslexiaFont] = useState<boolean>(false);
   const [highlightLinks, setHighlightLinks] = useState<boolean>(false);
-  const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
+  const [speechStatus, setSpeechStatus] = useState<SpeechStatus>('idle');
+  const [speechStatusMessage, setSpeechStatusMessage] = useState<string>('');
+  const [speechProgress, setSpeechProgress] = useState<SpeechProgressState>(INITIAL_PROGRESS);
+  const [speechRate, setSpeechRateState] = useState<number>(ttsConfig.defaultRate);
   const [isTranslating, setIsTranslating] = useState<boolean>(false);
   const [language, setLanguageState] = useState<SupportedLang>('en');
 
@@ -138,6 +234,11 @@ export function ThemeAccessibilityProvider({
   const debounceTimerRef = useRef<number | null>(null);
   const translationGenRef = useRef<number>(0);
 
+  const sessionCounterRef = useRef<number>(0);
+  const activeSessionRef = useRef<ActivePlaybackSession | null>(null);
+
+  const isSpeaking = speechStatus === 'preparing' || speechStatus === 'speaking' || speechStatus === 'paused';
+
   const setLanguage = useCallback(
     (lang: SupportedLang) => {
       setLanguageState(normalizeSupportedLang(lang, configuredLanguages));
@@ -145,7 +246,14 @@ export function ThemeAccessibilityProvider({
     [configuredLanguages],
   );
 
-  // Hydrate persisted user preferences strictly once on mount (never overwrite when configuredLanguages updates)
+  // Sync default speech rate when admin updates settings while idle
+  useEffect(() => {
+    if (speechStatus === 'idle') {
+      setSpeechRateState(ttsConfig.defaultRate);
+    }
+  }, [ttsConfig.defaultRate, speechStatus]);
+
+  // Hydrate persisted user preferences strictly once on mount
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -219,6 +327,575 @@ export function ThemeAccessibilityProvider({
     language,
     suspendTranslation,
   ]);
+
+  const stopSpeech = useCallback(() => {
+    sessionCounterRef.current += 1;
+    const session = activeSessionRef.current;
+    if (session) {
+      if (session.keepAliveTimer !== null) {
+        window.clearInterval(session.keepAliveTimer);
+        session.keepAliveTimer = null;
+      }
+      if (session.abortController) {
+        try {
+          session.abortController.abort();
+        } catch {
+          // Ignore abort errors
+        }
+      }
+      if (session.audioEl) {
+        try {
+          session.audioEl.onended = null;
+          session.audioEl.onerror = null;
+          session.audioEl.pause();
+          session.audioEl.src = '';
+        } catch {
+          // Ignore audio cleanup errors
+        }
+      }
+      if (session.audioUrl) {
+        try {
+          URL.revokeObjectURL(session.audioUrl);
+        } catch {
+          // Ignore URL revoke errors
+        }
+      }
+      session.blobCache.clear();
+      activeSessionRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore speechSynthesis cancel errors
+      }
+    }
+    setSpeechStatus('idle');
+    setSpeechStatusMessage('');
+    setSpeechProgress(INITIAL_PROGRESS);
+  }, []);
+
+  // Cleanup on unmount
+  useEffect(() => () => stopSpeech(), [stopSpeech]);
+
+  // Stop speech when language switches or public route changes
+  useEffect(() => {
+    if (activeSessionRef.current) {
+      stopSpeech();
+    }
+  }, [language, routeKey, stopSpeech]);
+
+  const fetchCloudTtsBlob = useCallback(
+    async (session: ActivePlaybackSession, chunkIndex: number): Promise<Blob | null> => {
+      if (chunkIndex < 0 || chunkIndex >= session.chunks.length) return null;
+      const existing = session.blobCache.get(chunkIndex);
+      if (existing) return existing;
+
+      const chunkText = session.chunks[chunkIndex];
+      const promise = (async () => {
+        try {
+          const resp = await fetch('/api/public/tts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              lang: session.langCode,
+              text: chunkText,
+            }),
+            signal: session.abortController?.signal,
+          });
+          if (!resp.ok) return null;
+          const blob = await resp.blob();
+          return blob.size > 64 ? blob : null;
+        } catch {
+          return null;
+        }
+      })();
+      session.blobCache.set(chunkIndex, promise);
+      return promise;
+    },
+    [],
+  );
+
+  const playChunkAt = useCallback(
+    async (session: ActivePlaybackSession, idx: number) => {
+      if (sessionCounterRef.current !== session.id) return;
+
+      if (session.keepAliveTimer !== null) {
+        window.clearInterval(session.keepAliveTimer);
+        session.keepAliveTimer = null;
+      }
+      if (session.audioEl) {
+        try {
+          session.audioEl.onended = null;
+          session.audioEl.onerror = null;
+          session.audioEl.pause();
+          session.audioEl.src = '';
+        } catch {
+          // Ignore
+        }
+        session.audioEl = null;
+      }
+      if (session.audioUrl) {
+        try {
+          URL.revokeObjectURL(session.audioUrl);
+        } catch {
+          // Ignore
+        }
+        session.audioUrl = null;
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore
+        }
+      }
+
+      if (idx < 0 || idx >= session.chunks.length) {
+        if (sessionCounterRef.current === session.id) {
+          stopSpeech();
+        }
+        return;
+      }
+
+      session.index = idx;
+      session.isPaused = false;
+      const chunkText = session.chunks[idx];
+
+      // Determine engine for this session
+      const hasSpeechApi = typeof window !== 'undefined' && 'speechSynthesis' in window;
+      const voices = hasSpeechApi ? await waitForSpeechVoices(200) : [];
+      if (sessionCounterRef.current !== session.id) return;
+
+      const nativeVoice = hasSpeechApi
+        ? pickBestSpeechSynthesisVoice(voices, session.speechLocale, session.langCode)
+        : null;
+
+      const shouldUseCloud =
+        session.forceCloud ||
+        session.engineMode === 'cloud_audio' ||
+        (session.engineMode === 'hybrid' && (!hasSpeechApi || !nativeVoice));
+
+      const activeEngine: 'cloud_audio' | 'browser_voice' = shouldUseCloud ? 'cloud_audio' : 'browser_voice';
+
+      setSpeechProgress({
+        current: idx + 1,
+        total: session.chunks.length,
+        currentText: chunkText,
+        engine: activeEngine,
+        langCode: session.langCode,
+        langLabel: session.langLabel,
+      });
+      setSpeechStatus('speaking');
+      setSpeechStatusMessage(
+        `${session.langLabel} · ${activeEngine === 'cloud_audio' ? 'Cloud Audio' : 'Device Voice'} (${idx + 1}/${session.chunks.length})`,
+      );
+
+      if (shouldUseCloud) {
+        // Prefetch next chunk immediately while fetching/playing current chunk
+        if (idx + 1 < session.chunks.length) {
+          void fetchCloudTtsBlob(session, idx + 1);
+        }
+
+        const blob = await fetchCloudTtsBlob(session, idx);
+        if (sessionCounterRef.current !== session.id) return;
+
+        if (!blob) {
+          // Fallback once to browser SpeechSynthesis if cloud TTS fails offline
+          if (hasSpeechApi) {
+            const utt = new SpeechSynthesisUtterance(chunkText);
+            if (nativeVoice) utt.voice = nativeVoice;
+            utt.lang = session.speechLocale;
+            utt.rate = session.rate;
+            utt.pitch = session.pitch;
+            utt.volume = session.volume;
+            utt.onend = () => {
+              if (sessionCounterRef.current === session.id && !session.isPaused) {
+                void playChunkAt(session, idx + 1);
+              }
+            };
+            utt.onerror = () => {
+              if (sessionCounterRef.current === session.id) {
+                setSpeechStatus('error');
+                setSpeechStatusMessage('Audio playback unavailable. Check internet or device audio.');
+              }
+            };
+            window.speechSynthesis.speak(utt);
+            return;
+          }
+          setSpeechStatus('error');
+          setSpeechStatusMessage(`Unable to load ${session.langLabel} audio.`);
+          return;
+        }
+
+        const objUrl = URL.createObjectURL(blob);
+        const audio = new Audio(objUrl);
+        audio.playbackRate = session.rate;
+        audio.volume = session.volume;
+        session.audioEl = audio;
+        session.audioUrl = objUrl;
+
+        audio.onended = () => {
+          if (sessionCounterRef.current !== session.id || session.isPaused) return;
+          void playChunkAt(session, idx + 1);
+        };
+        audio.onerror = () => {
+          if (sessionCounterRef.current !== session.id) return;
+          void playChunkAt(session, idx + 1);
+        };
+
+        try {
+          await audio.play();
+        } catch {
+          if (sessionCounterRef.current !== session.id) return;
+          if (hasSpeechApi) {
+            const utt = new SpeechSynthesisUtterance(chunkText);
+            if (nativeVoice) utt.voice = nativeVoice;
+            utt.lang = session.speechLocale;
+            utt.rate = session.rate;
+            utt.pitch = session.pitch;
+            utt.volume = session.volume;
+            utt.onend = () => {
+              if (sessionCounterRef.current === session.id && !session.isPaused) {
+                void playChunkAt(session, idx + 1);
+              }
+            };
+            utt.onerror = () => {
+              if (sessionCounterRef.current === session.id) {
+                setSpeechStatus('error');
+                setSpeechStatusMessage('Browser blocked audio playback. Click Play again.');
+              }
+            };
+            window.speechSynthesis.speak(utt);
+          } else {
+            setSpeechStatus('error');
+            setSpeechStatusMessage('Browser blocked audio playback. Click Play to resume.');
+          }
+        }
+        return;
+      }
+
+      // Native browser SpeechSynthesis path (with Chrome 15s keep-alive + hybrid cloud fallback)
+      if (!hasSpeechApi) {
+        session.forceCloud = true;
+        void playChunkAt(session, idx);
+        return;
+      }
+
+      const utt = new SpeechSynthesisUtterance(chunkText);
+      if (nativeVoice) utt.voice = nativeVoice;
+      utt.lang = session.speechLocale;
+      utt.rate = session.rate;
+      utt.pitch = session.pitch;
+      utt.volume = session.volume;
+
+      utt.onend = () => {
+        if (session.keepAliveTimer !== null) {
+          window.clearInterval(session.keepAliveTimer);
+          session.keepAliveTimer = null;
+        }
+        if (sessionCounterRef.current === session.id && !session.isPaused) {
+          void playChunkAt(session, idx + 1);
+        }
+      };
+
+      utt.onerror = (ev) => {
+        if (session.keepAliveTimer !== null) {
+          window.clearInterval(session.keepAliveTimer);
+          session.keepAliveTimer = null;
+        }
+        if (sessionCounterRef.current !== session.id) return;
+        const errCode = (ev as SpeechSynthesisErrorEvent)?.error;
+        if (errCode === 'canceled' || errCode === 'interrupted') return;
+        if (session.engineMode === 'hybrid' && !session.forceCloud) {
+          session.forceCloud = true;
+          void playChunkAt(session, idx);
+          return;
+        }
+        setSpeechStatus('error');
+        setSpeechStatusMessage(`Speech synthesis failed (${errCode || 'audio error'}).`);
+      };
+
+      session.keepAliveTimer = window.setInterval(() => {
+        if (
+          sessionCounterRef.current === session.id &&
+          !session.isPaused &&
+          window.speechSynthesis.speaking &&
+          !window.speechSynthesis.paused
+        ) {
+          window.speechSynthesis.pause();
+          window.speechSynthesis.resume();
+        }
+      }, 10000);
+
+      window.speechSynthesis.speak(utt);
+    },
+    [fetchCloudTtsBlob, stopSpeech],
+  );
+
+  const ensureSegmentsTranslated = useCallback(
+    async (segments: string[], targetLang: string): Promise<string[]> => {
+      if (targetLang === 'en' || segments.length === 0) return segments;
+
+      const bucket = clientCacheRef.current[targetLang] || {};
+      const translatedValuesSet = new Set<string>(Object.values(bucket));
+      const missing: string[] = [];
+
+      const lookupSeg = (s: string): string | null => {
+        const staticHit = lookupStaticTranslation(targetLang, s);
+        if (staticHit) return staticHit;
+        if (bucket[s]) return bucket[s];
+        return null;
+      };
+
+      for (const seg of segments) {
+        if (!shouldTranslateText(seg)) continue;
+        // Skip segments that already contain non-Latin target script (Hindi/Marathi/Kannada/Tamil/Arabic/etc.)
+        if (/[^\u0000-\u024F]/.test(seg)) continue;
+        if (translatedValuesSet.has(seg)) continue;
+        if (!lookupSeg(seg)) {
+          missing.push(seg);
+        }
+      }
+
+      if (missing.length > 0) {
+        const batches = chunkTextsForTranslation(Array.from(new Set(missing)), 24, 1800);
+        for (const batch of batches) {
+          try {
+            const resp = await fetch('/api/public/translate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ targetLang, texts: batch }),
+            });
+            if (!resp.ok) continue;
+            const json = (await resp.json()) as { translations?: Record<string, string> };
+            if (json.translations) {
+              let updated = false;
+              for (const [src, dst] of Object.entries(json.translations)) {
+                if (dst && dst !== src) {
+                  bucket[src] = dst;
+                  updated = true;
+                }
+              }
+              clientCacheRef.current[targetLang] = bucket;
+              if (updated) saveClientTranslationCache(clientCacheRef.current);
+            }
+          } catch {
+            // Continue smoothly if translation server unreachable
+          }
+        }
+      }
+
+      return segments.map((seg) => {
+        if (!shouldTranslateText(seg) || /[^\u0000-\u024F]/.test(seg) || translatedValuesSet.has(seg)) {
+          return seg;
+        }
+        return lookupSeg(seg) || seg;
+      });
+    },
+    [],
+  );
+
+  const startPlayback = useCallback(
+    async (rawSegments: string[], opts?: SpeakPreviewOptions) => {
+      if (typeof window === 'undefined') return;
+      stopSpeech();
+
+      const sessionId = ++sessionCounterRef.current;
+      const targetLang = String(opts?.lang || language || 'en').trim().toLowerCase() || 'en';
+      const matchedLangObj = configuredLanguages.find((l) => l.code === targetLang);
+      const langLabel = matchedLangObj?.englishName || matchedLangObj?.label || targetLang.toUpperCase();
+      const speechLocale = resolveSpeechLocale(targetLang, configuredLanguages);
+      const engineMode = opts?.engineMode || ttsConfig.engineMode;
+      const rate = opts?.rate ?? speechRate ?? ttsConfig.defaultRate;
+      const pitch = opts?.pitch ?? ttsConfig.defaultPitch;
+      const volume = opts?.volume ?? ttsConfig.defaultVolume;
+      const autoTranslate = opts?.autoTranslate ?? ttsConfig.autoTranslateBeforeSpeak;
+
+      setSpeechStatus('preparing');
+      setSpeechStatusMessage(`Preparing ${langLabel} audio...`);
+      setSpeechProgress({
+        current: 0,
+        total: 0,
+        currentText: '',
+        engine: 'idle',
+        langCode: targetLang,
+        langLabel,
+      });
+
+      const preparedSegments =
+        targetLang !== 'en' && autoTranslate
+          ? await ensureSegmentsTranslated(rawSegments, targetLang)
+          : rawSegments;
+
+      if (sessionCounterRef.current !== sessionId) return;
+
+      const joinedText = preparedSegments.join('. ').slice(0, ttsConfig.maxChars);
+      const chunks = splitTextIntoSpeechChunks(joinedText, 175);
+      if (chunks.length === 0) {
+        stopSpeech();
+        return;
+      }
+
+      const session: ActivePlaybackSession = {
+        id: sessionId,
+        chunks,
+        index: 0,
+        langCode: targetLang,
+        langLabel,
+        speechLocale,
+        engineMode,
+        forceCloud: false,
+        rate,
+        pitch,
+        volume,
+        audioEl: null,
+        audioUrl: null,
+        abortController: new AbortController(),
+        blobCache: new Map(),
+        keepAliveTimer: null,
+        isPaused: false,
+      };
+      activeSessionRef.current = session;
+      void playChunkAt(session, 0);
+    },
+    [
+      configuredLanguages,
+      ensureSegmentsTranslated,
+      language,
+      playChunkAt,
+      speechRate,
+      stopSpeech,
+      ttsConfig,
+    ],
+  );
+
+  const toggleSpeech = useCallback(
+    (customTextOrTarget?: string | Element | null) => {
+      if (typeof window === 'undefined') return;
+      if (speechStatus !== 'idle') {
+        stopSpeech();
+        return;
+      }
+      if (!ttsConfig.enabled) return;
+
+      const selection = window.getSelection()?.toString().trim();
+      let segments: string[] = [];
+
+      if (selection) {
+        segments = [selection];
+      } else if (typeof customTextOrTarget === 'string' && customTextOrTarget.trim()) {
+        segments = [customTextOrTarget.trim()];
+      } else {
+        const targetEl =
+          customTextOrTarget && typeof customTextOrTarget === 'object'
+            ? customTextOrTarget
+            : document.getElementById('main-content');
+        segments = extractMainMatterSegments(targetEl, {
+          maxChars: ttsConfig.maxChars,
+          excludeSelectors: ttsConfig.excludeSelectors,
+        });
+      }
+
+      if (segments.length === 0 && document.title) {
+        segments = [document.title];
+      }
+      if (segments.length === 0) return;
+
+      void startPlayback(segments);
+    },
+    [speechStatus, startPlayback, stopSpeech, ttsConfig],
+  );
+
+  const speakPreviewText = useCallback(
+    (text: string, opts?: SpeakPreviewOptions) => {
+      const clean = String(text || '').trim();
+      if (!clean) return;
+      void startPlayback([clean], opts);
+    },
+    [startPlayback],
+  );
+
+  const pauseSpeech = useCallback(() => {
+    const session = activeSessionRef.current;
+    if (!session || session.isPaused) return;
+    session.isPaused = true;
+    if (session.audioEl) {
+      try {
+        session.audioEl.pause();
+      } catch {
+        // Ignore
+      }
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.pause();
+      } catch {
+        // Ignore
+      }
+    }
+    setSpeechStatus('paused');
+    setSpeechStatusMessage(`${session.langLabel} · Paused (${session.index + 1}/${session.chunks.length})`);
+  }, []);
+
+  const resumeSpeech = useCallback(() => {
+    const session = activeSessionRef.current;
+    if (!session) return;
+    if (!session.isPaused) return;
+    session.isPaused = false;
+
+    if (session.audioEl) {
+      session.audioEl.playbackRate = session.rate;
+      session.audioEl.volume = session.volume;
+      session.audioEl.play().catch(() => {
+        void playChunkAt(session, session.index);
+      });
+      setSpeechStatus('speaking');
+      setSpeechStatusMessage(
+        `${session.langLabel} · Cloud Audio (${session.index + 1}/${session.chunks.length})`,
+      );
+      return;
+    }
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis.paused) {
+      window.speechSynthesis.resume();
+      setSpeechStatus('speaking');
+      setSpeechStatusMessage(
+        `${session.langLabel} · Device Voice (${session.index + 1}/${session.chunks.length})`,
+      );
+      return;
+    }
+
+    void playChunkAt(session, session.index);
+  }, [playChunkAt]);
+
+  const nextSpeechChunk = useCallback(() => {
+    const session = activeSessionRef.current;
+    if (!session) return;
+    const nextIdx = Math.min(session.chunks.length - 1, session.index + 1);
+    if (nextIdx !== session.index || session.isPaused) {
+      void playChunkAt(session, nextIdx);
+    }
+  }, [playChunkAt]);
+
+  const prevSpeechChunk = useCallback(() => {
+    const session = activeSessionRef.current;
+    if (!session) return;
+    const prevIdx = Math.max(0, session.index - 1);
+    void playChunkAt(session, prevIdx);
+  }, [playChunkAt]);
+
+  const setSpeechRate = useCallback((rate: number) => {
+    const clamped = Math.min(2.0, Math.max(0.5, Math.round(rate * 100) / 100));
+    setSpeechRateState(clamped);
+    const session = activeSessionRef.current;
+    if (session) {
+      session.rate = clamped;
+      if (session.audioEl) {
+        session.audioEl.playbackRate = clamped;
+      }
+    }
+  }, []);
 
   const restoreOriginalDom = useCallback(() => {
     const root = document.body;
@@ -481,29 +1158,8 @@ export function ThemeAccessibilityProvider({
     });
   };
 
-  const toggleSpeech = (customText?: string) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    if (isSpeaking) {
-      window.speechSynthesis.cancel();
-      setIsSpeaking(false);
-      return;
-    }
-    const selection = window.getSelection()?.toString().trim();
-    const mainEl = document.getElementById('main-content');
-    const textToRead =
-      customText || selection || mainEl?.innerText?.slice(0, 3500) || document.title;
-    if (!textToRead) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(textToRead);
-    utterance.lang = getSpeechLangForCode(language, configuredLanguages);
-    utterance.rate = 0.98;
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
-    setIsSpeaking(true);
-    window.speechSynthesis.speak(utterance);
-  };
-
   const resetAccessibility = () => {
+    stopSpeech();
     setFontScale(1);
     setDarkMode(false);
     setHighContrast(false);
@@ -511,6 +1167,7 @@ export function ThemeAccessibilityProvider({
     setHighlightLinks(false);
     setPalette('royal-navy');
     setLanguage('en');
+    setSpeechRateState(ttsConfig.defaultRate);
   };
 
   const t = (key: string) => UI_TRANSLATION_KEYS[language]?.[key] || UI_TRANSLATION_KEYS.en[key] || key;
@@ -527,6 +1184,11 @@ export function ThemeAccessibilityProvider({
         dyslexiaFont,
         highlightLinks,
         isSpeaking,
+        speechStatus,
+        speechStatusMessage,
+        speechProgress,
+        speechRate,
+        ttsConfig,
         isTranslating,
         language,
         t,
@@ -537,7 +1199,14 @@ export function ThemeAccessibilityProvider({
         toggleHighContrast: () => setHighContrast((v) => !v),
         toggleDyslexiaFont: () => setDyslexiaFont((v) => !v),
         toggleHighlightLinks: () => setHighlightLinks((v) => !v),
+        setSpeechRate,
         toggleSpeech,
+        speakPreviewText,
+        pauseSpeech,
+        resumeSpeech,
+        stopSpeech,
+        nextSpeechChunk,
+        prevSpeechChunk,
         setLanguage,
         resetAccessibility,
       }}

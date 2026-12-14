@@ -2386,6 +2386,79 @@ function saveSiteLanguages(PDO $pdo, array $langs): array
     return $clean;
 }
 
+function defaultTtsConfig(): array
+{
+    return [
+        'enabled'                  => true,
+        'showFloatingBar'          => true,
+        'engineMode'               => 'hybrid',
+        'defaultRate'              => 1.0,
+        'defaultPitch'             => 1.0,
+        'defaultVolume'            => 1.0,
+        'maxChars'                 => 8000,
+        'autoTranslateBeforeSpeak' => true,
+        'buttonLabel'              => 'Listen',
+        'excludeSelectors'         => '',
+    ];
+}
+
+function normalizeTtsConfig(array $raw): array
+{
+    $def = defaultTtsConfig();
+    $engine = trim((string)($raw['engineMode'] ?? $def['engineMode']));
+    if (!in_array($engine, ['hybrid', 'cloud_audio', 'browser_only'], true)) {
+        $engine = 'hybrid';
+    }
+    $clamp = static function ($v, float $fb, float $min, float $max): float {
+        if (!is_numeric($v)) return $fb;
+        $num = (float)$v;
+        if ($num < $min) $num = $min;
+        if ($num > $max) $num = $max;
+        return round($num, 2);
+    };
+    $label = trim(mb_substr((string)($raw['buttonLabel'] ?? ''), 0, 32, 'UTF-8'));
+    $excl = trim(mb_substr((string)($raw['excludeSelectors'] ?? ''), 0, 400, 'UTF-8'));
+    return [
+        'enabled'                  => !array_key_exists('enabled', $raw) || !empty($raw['enabled']),
+        'showFloatingBar'          => !array_key_exists('showFloatingBar', $raw) || !empty($raw['showFloatingBar']),
+        'engineMode'               => $engine,
+        'defaultRate'              => $clamp($raw['defaultRate'] ?? $def['defaultRate'], $def['defaultRate'], 0.5, 2.0),
+        'defaultPitch'             => $clamp($raw['defaultPitch'] ?? $def['defaultPitch'], $def['defaultPitch'], 0.5, 2.0),
+        'defaultVolume'            => $clamp($raw['defaultVolume'] ?? $def['defaultVolume'], $def['defaultVolume'], 0.1, 1.0),
+        'maxChars'                 => (int)round($clamp($raw['maxChars'] ?? $def['maxChars'], (float)$def['maxChars'], 500, 25000)),
+        'autoTranslateBeforeSpeak' => !array_key_exists('autoTranslateBeforeSpeak', $raw) || !empty($raw['autoTranslateBeforeSpeak']),
+        'buttonLabel'              => $label !== '' ? $label : $def['buttonLabel'],
+        'excludeSelectors'         => $excl,
+    ];
+}
+
+function getTtsConfig(PDO $pdo): array
+{
+    $cfg = defaultTtsConfig();
+    try {
+        $raw = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'tts_config' LIMIT 1")->fetchColumn();
+        if (is_string($raw) && $raw !== '') {
+            $dec = json_decode($raw, true);
+            if (is_array($dec)) {
+                $cfg = normalizeTtsConfig($dec);
+            }
+        }
+    } catch (Throwable $ignored) {
+    }
+    return $cfg;
+}
+
+function saveTtsConfig(PDO $pdo, array $cfg): array
+{
+    $clean = normalizeTtsConfig($cfg);
+    try {
+        $pdo->prepare("REPLACE INTO cms_kv_store (key_name, val_json) VALUES ('tts_config', ?)")
+            ->execute([json_encode($clean, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+    } catch (Throwable $ignored) {
+    }
+    return $clean;
+}
+
 function defaultDocumentCategories(): array
 {
     return [
@@ -4658,6 +4731,17 @@ function ensureCmsSchemaUpgraded(PDO $pdo): void
                 $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('creator_credit_lock_v19', '1') ON DUPLICATE KEY UPDATE val_json = '1'")->execute();
             }
         } catch (Throwable $ignoredV19) {
+        }
+
+        // v20 Schema Upgrade: Backfill Listen / Text-to-Speech reader configuration
+        try {
+            $v20Done = $pdo->query("SELECT val_json FROM cms_kv_store WHERE key_name = 'tts_config_v20_seeded' LIMIT 1")->fetchColumn();
+            if (!$v20Done) {
+                $curTts = getTtsConfig($pdo);
+                saveTtsConfig($pdo, $curTts);
+                $pdo->prepare("INSERT INTO cms_kv_store (key_name, val_json) VALUES ('tts_config_v20_seeded', '1') ON DUPLICATE KEY UPDATE val_json = '1'")->execute();
+            }
+        } catch (Throwable $ignoredV20) {
         }
 
         verifyPhpCreatorCreditIntegrity();

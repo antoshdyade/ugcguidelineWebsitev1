@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Award, Bell, Briefcase, Calendar, ChevronLeft, ChevronRight, Download, ExternalLink, FileText, FlaskConical, Globe2, HelpCircle, Mail, MapPin, Phone, Search, Sparkles, Volume2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Award, Bell, Briefcase, Calendar, ChevronLeft, ChevronRight, Download, ExternalLink, FileText, FlaskConical, Globe2, HelpCircle, Mail, MapPin, Phone, Search, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { filterVisibleElements, formatCommitteeGroupLabel, sortByOrder } from '../lib/cmsLogic';
 import {
   filterResearchPatents,
@@ -55,7 +55,8 @@ export function PageViewer({
   settings,
   onNavigate,
 }: PageViewerProps) {
-  const { toggleSpeech, isSpeaking } = useThemeAccessibility();
+  const { toggleSpeech, isSpeaking, ttsConfig } = useThemeAccessibility();
+  const articleRef = useRef<HTMLElement | null>(null);
   const [researchSlideIdx, setResearchSlideIdx] = useState(0);
   const [projectStatusFilter, setProjectStatusFilter] = useState('All');
   const [projectAgencyFilter, setProjectAgencyFilter] = useState('All');
@@ -228,7 +229,7 @@ export function PageViewer({
         </aside>
 
         {/* Main Disclosure Content */}
-        <article className="lg:col-span-9 rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8">
+        <article ref={articleRef} className="lg:col-span-9 rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 mb-6 border-b border-stone-200 dark:border-slate-800">
             <div>
               <p className="text-xs font-medium text-stone-500 dark:text-slate-400 mb-1">
@@ -237,18 +238,21 @@ export function PageViewer({
               <h1 className="font-display text-2xl sm:text-3xl font-bold text-stone-900 dark:text-white">
                 {page.title}
               </h1>
-              <p className="text-xs text-stone-500 dark:text-slate-400 mt-2 tabular-nums">
+              <p data-no-listen="1" className="text-xs text-stone-500 dark:text-slate-400 mt-2 tabular-nums">
                 Last Verified: {page.updatedAt} · Updated by {page.updatedBy}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => toggleSpeech(`${page.title}. ${page.subtitle}`)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 dark:border-slate-700 text-xs font-medium text-stone-700 dark:text-slate-200 hover:bg-stone-100 dark:hover:bg-slate-800 shrink-0"
-            >
-              <Volume2 className="w-3.5 h-3.5" />
-              <span>{isSpeaking ? 'Stop Audio' : 'Read Aloud'}</span>
-            </button>
+            {ttsConfig.enabled !== false && (
+              <button
+                type="button"
+                data-no-listen="1"
+                onClick={() => toggleSpeech(articleRef.current)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 dark:border-slate-700 text-xs font-medium text-stone-700 dark:text-slate-200 hover:bg-stone-100 dark:hover:bg-slate-800 shrink-0"
+              >
+                {isSpeaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                <span>{isSpeaking ? 'Stop Audio' : 'Read Aloud'}</span>
+              </button>
+            )}
           </div>
 
           <CmsHtmlContent

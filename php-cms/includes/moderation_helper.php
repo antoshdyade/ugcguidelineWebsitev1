@@ -664,6 +664,12 @@ function cmsApplyKvConfigApproval(PDO $pdo, array $proposed): array
             }
             return ['ok' => true];
 
+        case 'tts_config':
+            if (function_exists('saveTtsConfig')) {
+                saveTtsConfig($pdo, $payload);
+            }
+            return ['ok' => true];
+
         case 'document_category_configs':
             if (function_exists('saveDocumentCategoryConfigs')) {
                 $cats = isset($payload['categories']) && is_array($payload['categories']) ? $payload['categories'] : array_values($payload);

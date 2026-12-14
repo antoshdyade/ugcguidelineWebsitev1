@@ -65,12 +65,13 @@ import {
   createSeedVisitorLogs,
 } from './securityAndSeoLogic';
 import { normalizeLanguages } from './translatorLogic';
+import { DEFAULT_TTS_CONFIG, normalizeTtsConfig } from './ttsReaderLogic';
 import {
   LOCKED_CREATOR_NAME,
   LOCKED_CREATOR_PREFIX,
 } from './creatorCreditLock';
 
-export const CURRENT_SCHEMA_VERSION = 19;
+export const CURRENT_SCHEMA_VERSION = 20;
 
 export const CONTRIBUTOR_ROLE_PRESETS = [
   'Creator',
@@ -1531,6 +1532,7 @@ export function migrateDatabaseInPlace(
     footerConfig: normalizeFooterConfig(existing.settings?.footerConfig || seed.settings.footerConfig),
     creditsPage: normalizeCreditsPageConfig(existing.settings?.creditsPage || seed.settings.creditsPage),
     languages: normalizeLanguages(existing.settings?.languages || seed.settings.languages),
+    ttsConfig: normalizeTtsConfig(existing.settings?.ttsConfig || seed.settings.ttsConfig || DEFAULT_TTS_CONFIG),
       maxVideoUploadMb: existing.settings?.maxVideoUploadMb ?? seed.settings.maxVideoUploadMb ?? 50,
       documentCategories: (() => {
         const base = normalizeDocumentCategories(
@@ -1563,6 +1565,7 @@ export function migrateDatabaseInPlace(
     existing.settings?.footerConfig?.showCreatorCreditBar === false ||
     !existing.settings?.creditsPage ||
     !existing.settings?.languages ||
+    !existing.settings?.ttsConfig ||
     !existing.settings?.documentCategories
   ) {
     upgraded = true;

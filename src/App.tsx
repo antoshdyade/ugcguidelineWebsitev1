@@ -678,6 +678,8 @@ export default function App() {
       defaultSecondary={data.settings.secondaryColor}
       suspendTranslation={isAdminRoute}
       availableLanguages={data.settings.languages}
+      ttsConfig={data.settings.ttsConfig}
+      routeKey={pathname}
     >
       <div
         className={`min-h-screen flex flex-col ${cardRadiusClass}`}

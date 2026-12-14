@@ -23,6 +23,7 @@ foreach ($navPagesStmt->fetchAll() as $pg) {
 }
 $dteDisplay = preg_replace('/^EN-/i', '', (string)($settings['dte_code'] ?? '06220'));
 $siteLanguages = getSiteLanguages($pdo, true);
+$ttsConfig = getTtsConfig($pdo);
 $currentScript = basename($_SERVER['PHP_SELF'] ?? 'index.php');
 $resolvedSeo = resolvePhpRouteSeo(
     $seoSettings,
@@ -72,6 +73,7 @@ $resolvedSeo = resolvePhpRouteSeo(
   <script>
     window.SVCOER_BASE_URL = <?= json_encode(getBaseUrl(), JSON_UNESCAPED_SLASHES) ?>;
     window.SVCOER_LANGUAGES = <?= json_encode($siteLanguages, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    window.SVCOER_TTS_CONFIG = <?= json_encode($ttsConfig, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
     (function () {
       var fallbackHref = <?= json_encode(baseUrl('admin/asset_proxy.php?f=css'), JSON_UNESCAPED_SLASHES) ?>;
       var proxyImgBase = <?= json_encode(baseUrl('admin/asset_proxy.php?img='), JSON_UNESCAPED_SLASHES) ?>;
@@ -150,7 +152,9 @@ $resolvedSeo = resolvePhpRouteSeo(
         <button type="button" id="a11y-dark-btn" class="a11y-btn" onclick="svcoerToggle('dark')">Dark Mode</button>
         <button type="button" id="a11y-dyslexia-btn" class="a11y-btn" onclick="svcoerToggle('dyslexia')">Dyslexia Font</button>
         <button type="button" id="a11y-highlight-btn" class="a11y-btn" onclick="svcoerToggle('highlight')">Highlight</button>
-        <button type="button" id="a11y-listen-btn" class="a11y-btn" onclick="svcoerSpeak()" title="Read page aloud">Listen</button>
+        <?php if (!empty($ttsConfig['enabled'])): ?>
+        <button type="button" id="a11y-listen-btn" class="a11y-btn" data-no-listen="1" onclick="svcoerSpeak()" title="Read page main matter aloud"><?= e((string)($ttsConfig['buttonLabel'] ?: 'Listen')) ?></button>
+        <?php endif; ?>
 
         <select id="theme-palette-select" class="a11y-select" aria-label="Color Theme" onchange="svcoerThemeSelect(this.value)">
           <option value="">Theme…</option>

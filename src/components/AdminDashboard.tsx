@@ -40,6 +40,8 @@ import {
   Upload,
   UserCheck,
   Users,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   ALL_RBAC_MODULE_OPTIONS,
@@ -87,6 +89,11 @@ import {
   normalizeLanguages,
   resolveLanguageInput,
 } from '../lib/translatorLogic';
+import {
+  DEFAULT_TTS_CONFIG,
+  normalizeTtsConfig,
+} from '../lib/ttsReaderLogic';
+import { useThemeAccessibility } from '../context/ThemeAccessibilityContext';
 import { SocialPlatformSvg } from './SocialMediaWidgets';
 import {
   getUploadSizeLimitBytes,
@@ -167,6 +174,8 @@ import type {
   TelephoneEntry,
   TendersData,
   TickerItem,
+  TtsEngineMode,
+  TtsReaderConfig,
   UgcCategorySlug,
   UserRole,
 } from '../types/cms';
@@ -453,6 +462,17 @@ export function AdminDashboard({
   const [langTestInput, setLangTestInput] = useState('Welcome to Autonomous Engineering Portal');
   const [langTestResult, setLangTestResult] = useState('');
   const [langTestBusy, setLangTestBusy] = useState(false);
+  const [ttsSaving, setTtsSaving] = useState(false);
+  const [ttsTestLang, setTtsTestLang] = useState('mr');
+  const [ttsTestPhrase, setTtsTestPhrase] = useState(
+    'Welcome to our Autonomous Engineering Institution. Listen reads main page content in the selected language.',
+  );
+  const {
+    speakPreviewText,
+    stopSpeech: stopAdminAudioPreview,
+    isSpeaking: isAdminAudioSpeaking,
+    speechStatusMessage: adminAudioStatusMsg,
+  } = useThemeAccessibility();
 
   // Social Media Icon Addition & Direct Broadcast Composer state
   const [newSocialPlatform, setNewSocialPlatform] = useState<string>('instagram');
@@ -8196,7 +8216,7 @@ export function AdminDashboard({
                       ['sections', 'Homepage Sections'],
                       ['header_footer', 'Header & Footer'],
                       ['credits', 'Creators & Dev Page'],
-                      ['languages', 'Languages & Translator'],
+                      ['languages', 'Languages, Translator & Listen TTS'],
                       ['design', 'Design & Theme'],
                       ['metrics', 'Recognitions & Recruiters'],
                       ['social', 'Social Media & Sharing'],
@@ -10452,6 +10472,313 @@ export function AdminDashboard({
                         </div>
                       )}
                     </div>
+
+                    {(() => {
+                      const ttsCfg = normalizeTtsConfig(settingsDraft.ttsConfig);
+                      const updateTtsField = (patch: Partial<TtsReaderConfig>) => {
+                        setSettingsDraft((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                ttsConfig: normalizeTtsConfig({
+                                  ...normalizeTtsConfig(prev.ttsConfig),
+                                  ...patch,
+                                }),
+                              }
+                            : prev,
+                        );
+                      };
+
+                      const persistTtsImmediately = async (nextCfg: TtsReaderConfig, okMsg: string) => {
+                        const cleanCfg = normalizeTtsConfig(nextCfg);
+                        setSettingsDraft((prev) => (prev ? { ...prev, ttsConfig: cleanCfg } : prev));
+                        setTtsSaving(true);
+                        try {
+                          const updated = await adminFetch<AdminMutateResult<SiteSettings>>('/api/admin/settings', 'PUT', {
+                            ...settingsDraft,
+                            ttsConfig: cleanCfg,
+                          });
+                          if (updated?.queuedForApproval) {
+                            notify('ok', updated.message || 'Listen TTS changes queued for Super Admin approval.');
+                          } else {
+                            if (updated && updated.institutionName) setSettingsDraft(updated);
+                            await onPublicDataChanged();
+                            notify('ok', okMsg);
+                          }
+                        } catch (err) {
+                          notify('err', (err as Error).message);
+                        } finally {
+                          setTtsSaving(false);
+                        }
+                      };
+
+                      const activeLangsForTts = langs.filter((l) => l.isActive);
+                      const resolvedAudioTestLang = activeLangsForTts.some((l) => l.code === ttsTestLang)
+                        ? ttsTestLang
+                        : (activeLangsForTts[0]?.code || 'en');
+
+                      return (
+                        <div className="p-4 rounded-xl border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-800/50 space-y-4">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <h3 className="text-sm font-bold text-stone-900 dark:text-white flex items-center gap-1.5">
+                                <Volume2 className="w-4 h-4 text-amber-600" />
+                                Listen Button &amp; Multi-Language Read-Aloud Controls
+                              </h3>
+                              <p className="text-stone-600 dark:text-slate-300 mt-0.5">
+                                Control how the header and page Listen / Read Aloud button behaves across all languages. Hybrid mode automatically plays multi-language cloud audio whenever a visitor&apos;s browser lacks a native regional voice (Hindi, Marathi, Kannada, Tamil, Sanskrit, etc.).
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={ttsSaving}
+                              onClick={() =>
+                                void persistTtsImmediately(
+                                  DEFAULT_TTS_CONFIG,
+                                  'Listen / Text-to-Speech settings restored to defaults.',
+                                )
+                              }
+                              className="px-2.5 py-1 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-semibold hover:bg-stone-100"
+                            >
+                              Reset TTS Defaults
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <label className="flex items-start gap-2 p-2.5 rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={ttsCfg.enabled}
+                                onChange={(e) => updateTtsField({ enabled: e.target.checked })}
+                                className="mt-0.5"
+                              />
+                              <span>
+                                <strong className="block text-stone-900 dark:text-white">Enable Listen Button</strong>
+                                <span className="text-[11px] text-stone-500">Show Listen button on top bar &amp; disclosure pages.</span>
+                              </span>
+                            </label>
+
+                            <label className="flex items-start gap-2 p-2.5 rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={ttsCfg.showFloatingBar}
+                                onChange={(e) => updateTtsField({ showFloatingBar: e.target.checked })}
+                                className="mt-0.5"
+                              />
+                              <span>
+                                <strong className="block text-stone-900 dark:text-white">Floating Audio Controller</strong>
+                                <span className="text-[11px] text-stone-500">Display Pause/Resume, Prev/Next sentence &amp; Speed bar.</span>
+                              </span>
+                            </label>
+
+                            <label className="flex items-start gap-2 p-2.5 rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={ttsCfg.autoTranslateBeforeSpeak}
+                                onChange={(e) => updateTtsField({ autoTranslateBeforeSpeak: e.target.checked })}
+                                className="mt-0.5"
+                              />
+                              <span>
+                                <strong className="block text-stone-900 dark:text-white">Ensure Selected Language</strong>
+                                <span className="text-[11px] text-stone-500">Auto-translate untranslated main matter before reading.</span>
+                              </span>
+                            </label>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                            <div className="sm:col-span-5">
+                              <label className="block font-semibold mb-1">Speech Synthesis Engine</label>
+                              <select
+                                value={ttsCfg.engineMode}
+                                onChange={(e) => updateTtsField({ engineMode: e.target.value as TtsEngineMode })}
+                                className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900"
+                              >
+                                <option value="hybrid">Hybrid (Recommended: Native Voice + Cloud Audio Fallback)</option>
+                                <option value="cloud_audio">Cloud Multi-Language Audio (Consistent Across All Browsers)</option>
+                                <option value="browser_only">Browser Device Voices Only</option>
+                              </select>
+                            </div>
+                            <div className="sm:col-span-3">
+                              <label className="block font-semibold mb-1">Header Button Label</label>
+                              <input
+                                type="text"
+                                value={ttsCfg.buttonLabel}
+                                maxLength={32}
+                                onChange={(e) => updateTtsField({ buttonLabel: e.target.value })}
+                                placeholder="Listen"
+                                className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900"
+                              />
+                            </div>
+                            <div className="sm:col-span-2">
+                              <label className="block font-semibold mb-1">Max Main Chars</label>
+                              <input
+                                type="number"
+                                min={500}
+                                max={25000}
+                                step={500}
+                                value={ttsCfg.maxChars}
+                                onChange={(e) => updateTtsField({ maxChars: Number(e.target.value) })}
+                                className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900 tabular-nums"
+                              />
+                            </div>
+                            <div className="sm:col-span-2 flex items-end">
+                              <button
+                                type="button"
+                                disabled={ttsSaving}
+                                onClick={() =>
+                                  void persistTtsImmediately(
+                                    ttsCfg,
+                                    'Listen / Text-to-Speech configuration saved and applied.',
+                                  )
+                                }
+                                className="w-full px-3 py-1.5 rounded text-white font-semibold disabled:opacity-60"
+                                style={{ backgroundColor: 'var(--primary-color)' }}
+                              >
+                                {ttsSaving ? 'Saving...' : 'Save Listen Config'}
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="p-2.5 rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                              <div className="flex justify-between font-semibold mb-1">
+                                <span>Default Reading Speed</span>
+                                <span className="tabular-nums text-amber-700 dark:text-amber-400">{ttsCfg.defaultRate.toFixed(2)}x</span>
+                              </div>
+                              <input
+                                type="range"
+                                min={0.5}
+                                max={2.0}
+                                step={0.05}
+                                value={ttsCfg.defaultRate}
+                                onChange={(e) => updateTtsField({ defaultRate: Number(e.target.value) })}
+                                className="w-full"
+                              />
+                            </div>
+
+                            <div className="p-2.5 rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                              <div className="flex justify-between font-semibold mb-1">
+                                <span>Voice Pitch (Native)</span>
+                                <span className="tabular-nums text-amber-700 dark:text-amber-400">{ttsCfg.defaultPitch.toFixed(2)}</span>
+                              </div>
+                              <input
+                                type="range"
+                                min={0.5}
+                                max={2.0}
+                                step={0.05}
+                                value={ttsCfg.defaultPitch}
+                                onChange={(e) => updateTtsField({ defaultPitch: Number(e.target.value) })}
+                                className="w-full"
+                              />
+                            </div>
+
+                            <div className="p-2.5 rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                              <div className="flex justify-between font-semibold mb-1">
+                                <span>Audio Volume</span>
+                                <span className="tabular-nums text-amber-700 dark:text-amber-400">{Math.round(ttsCfg.defaultVolume * 100)}%</span>
+                              </div>
+                              <input
+                                type="range"
+                                min={0.1}
+                                max={1.0}
+                                step={0.05}
+                                value={ttsCfg.defaultVolume}
+                                onChange={(e) => updateTtsField({ defaultVolume: Number(e.target.value) })}
+                                className="w-full"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block font-semibold mb-1">
+                              Additional Excluded CSS Selectors (Optional, comma-separated)
+                            </label>
+                            <input
+                              type="text"
+                              value={ttsCfg.excludeSelectors || ''}
+                              onChange={(e) => updateTtsField({ excludeSelectors: e.target.value })}
+                              placeholder=".skip-audio, .ticker-controls, .ads-strip"
+                              className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono"
+                            />
+                          </div>
+
+                          <div className="pt-3 border-t border-stone-200 dark:border-slate-700 space-y-2">
+                            <div className="font-bold text-stone-900 dark:text-white">
+                              Live Multi-Language Read-Aloud Audio Test
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                              <div className="sm:col-span-3">
+                                <label className="block font-semibold mb-1">Language</label>
+                                <select
+                                  value={resolvedAudioTestLang}
+                                  onChange={(e) => setTtsTestLang(e.target.value)}
+                                  className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900"
+                                >
+                                  {activeLangsForTts.map((l) => (
+                                    <option key={l.code} value={l.code}>
+                                      {l.englishName || l.code.toUpperCase()} ({l.label}) [{l.code}]
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="sm:col-span-6">
+                                <label className="block font-semibold mb-1">Test Phrase (auto-translated if non-English)</label>
+                                <input
+                                  type="text"
+                                  value={ttsTestPhrase}
+                                  onChange={(e) => setTtsTestPhrase(e.target.value)}
+                                  className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-900"
+                                />
+                              </div>
+                              <div className="sm:col-span-3 flex gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (isAdminAudioSpeaking) {
+                                      stopAdminAudioPreview();
+                                    } else {
+                                      speakPreviewText(
+                                        ttsTestPhrase.trim() || 'Welcome to Autonomous Engineering Portal.',
+                                        {
+                                          lang: resolvedAudioTestLang,
+                                          rate: ttsCfg.defaultRate,
+                                          pitch: ttsCfg.defaultPitch,
+                                          volume: ttsCfg.defaultVolume,
+                                          engineMode: ttsCfg.engineMode,
+                                          autoTranslate: ttsCfg.autoTranslateBeforeSpeak,
+                                        },
+                                      );
+                                    }
+                                  }}
+                                  className={`flex-1 px-3 py-1.5 rounded font-semibold inline-flex items-center justify-center gap-1.5 ${
+                                    isAdminAudioSpeaking
+                                      ? 'bg-rose-600 text-white hover:bg-rose-700'
+                                      : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                                  }`}
+                                >
+                                  {isAdminAudioSpeaking ? (
+                                    <>
+                                      <VolumeX className="w-3.5 h-3.5" />
+                                      <span>Stop</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Volume2 className="w-3.5 h-3.5" />
+                                      <span>Test Listen</span>
+                                    </>
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                            {adminAudioStatusMsg && (
+                              <div className="p-2 rounded border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 text-stone-800 dark:text-amber-200">
+                                {adminAudioStatusMsg}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 );
               })()}

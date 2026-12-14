@@ -6,6 +6,7 @@ import {
   rewriteDomainUrlsInValue,
 } from './backupLogic';
 import { normalizeFooterConfig } from './collegeFeaturesLogic';
+import { normalizeTtsConfig } from './ttsReaderLogic';
 
 export interface SqlDumpOptions {
   sourceBaseUrl?: string;
@@ -1451,9 +1452,11 @@ export function buildMySqlDumpFromCmsDatabase(
     admissions_iqac_v14_seeded: 1,
     exam_qp_results_lang_v15_seeded: 1,
     gallery_video_v18_seeded: 1,
+    tts_config_v20_seeded: 1,
   };
 
   if (s?.languages) kvEntries.site_languages = s.languages;
+  kvEntries.tts_config = normalizeTtsConfig(s?.ttsConfig);
   if (s?.documentCategories) kvEntries.document_categories = s.documentCategories;
   if (s?.headerConfig) kvEntries.header_config = s.headerConfig;
   if (s?.topBarLinks) kvEntries.top_bar_links = s.topBarLinks;

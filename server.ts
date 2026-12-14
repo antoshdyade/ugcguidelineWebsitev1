@@ -117,11 +117,16 @@ import {
 } from './src/lib/securityAndSeoLogic';
 import { buildZipBuffer, parseZipBuffer, type ZipInputEntry } from './src/lib/zipArchive';
 import {
+  isValidLanguageCode,
   normalizeLanguages,
   normalizeSupportedLang,
   resolveLanguageInput,
   translateBatchViaUpstream,
 } from './src/lib/translatorLogic';
+import {
+  normalizeTtsConfig,
+  resolveTtsUpstreamLang,
+} from './src/lib/ttsReaderLogic';
 import type {
   AdminModuleKey,
   AlumniAchiever,
@@ -977,6 +982,89 @@ async function startServer() {
     res.json({ targetLang, translations });
   });
 
+  // Public cached multi-language Text-to-Speech audio proxy for Listen reader (handles all languages including Marathi, Kannada, Hindi, Tamil, Sanskrit->Devanagari, etc.)
+  const serverTtsCache = new Map<string, Buffer>();
+  const handlePublicTts = async (req: express.Request, res: express.Response) => {
+    const rawLang = String((req.method === 'POST' ? req.body?.lang : req.query?.lang) ?? 'en').trim();
+    const rawText = String((req.method === 'POST' ? req.body?.text : req.query?.text) ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 220);
+
+    if (!rawText) {
+      res.status(400).json({ error: 'Text is required for audio synthesis.' });
+      return;
+    }
+
+    const resolvedInput = resolveLanguageInput(rawLang);
+    const candidateLang = (resolvedInput?.code || rawLang || 'en').trim().toLowerCase();
+    const safeLang = candidateLang === 'en' || isValidLanguageCode(candidateLang) ? candidateLang : 'en';
+    const upstreamTl = resolveTtsUpstreamLang(safeLang);
+    const cacheKey = `${upstreamTl}|${rawText}`;
+
+    const cachedBuf = serverTtsCache.get(cacheKey);
+    if (cachedBuf) {
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.send(cachedBuf);
+      return;
+    }
+
+    const fetchTtsAudio = async (tl: string): Promise<Buffer | null> => {
+      const candidateUrls = [
+        `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(rawText)}`,
+        `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(rawText)}`,
+      ];
+      for (const url of candidateUrls) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 7000);
+          const upstream = await fetch(url, {
+            method: 'GET',
+            signal: controller.signal,
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+              Referer: 'https://translate.google.com/',
+            },
+          });
+          clearTimeout(timer);
+          if (!upstream.ok) continue;
+          const ctype = String(upstream.headers.get('content-type') || '').toLowerCase();
+          if (!ctype.includes('audio')) continue;
+          const arrBuf = await upstream.arrayBuffer();
+          const buf = Buffer.from(arrBuf);
+          if (buf.length > 64) return buf;
+        } catch {
+          // Try next endpoint
+        }
+      }
+      return null;
+    };
+
+    let audioBuf = await fetchTtsAudio(upstreamTl);
+    if (!audioBuf && upstreamTl.includes('-')) {
+      audioBuf = await fetchTtsAudio(upstreamTl.split('-')[0]);
+    }
+    if (!audioBuf) {
+      res.status(502).json({ error: `Cloud speech synthesis unavailable for language "${safeLang}".` });
+      return;
+    }
+
+    if (serverTtsCache.size > 600) {
+      const oldestKey = serverTtsCache.keys().next().value;
+      if (oldestKey !== undefined) serverTtsCache.delete(oldestKey);
+    }
+    serverTtsCache.set(cacheKey, audioBuf);
+
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(audioBuf);
+  };
+  app.get('/api/public/tts', handlePublicTts);
+  app.post('/api/public/tts', handlePublicTts);
+
   // Public bootstrap endpoint (unrestricted access per UGC Rule 4; strips credentials & unpublished/pending items)
   app.get('/api/public/bootstrap', (_req, res) => {
     const alumniState = ensureAlumniState();
@@ -991,6 +1079,7 @@ async function startServer() {
     const placementsRaw = db.placements ?? createSeedDatabase().placements!;
     const publicSettings = {
       ...db.settings,
+      ttsConfig: normalizeTtsConfig(db.settings.ttsConfig),
       footerConfig: normalizeFooterConfig(db.settings.footerConfig),
       customHomeComponents: (db.settings.customHomeComponents ?? []).filter(
         (c) => c.isActive && isRecordPublished(c),
@@ -5906,6 +5995,10 @@ async function startServer() {
       ? normalizeLanguages(incoming.languages)
       : normalizeLanguages(db.settings.languages);
 
+    const nextTtsConfig = incoming.ttsConfig
+      ? normalizeTtsConfig(incoming.ttsConfig)
+      : normalizeTtsConfig(db.settings.ttsConfig);
+
     const nextSettings: SiteSettings = {
       ...db.settings,
       ...incoming,
@@ -5917,6 +6010,7 @@ async function startServer() {
       footerConfig: nextFooterConfig,
       creditsPage: nextCreditsPage,
       languages: nextLanguages,
+      ttsConfig: nextTtsConfig,
       documentCategories: normalizeDocumentCategories(db.settings.documentCategories || DEFAULT_DOCUMENT_CATEGORIES),
       customHomeComponents: db.settings.customHomeComponents,
       socialMediaLinks: nextSocialMediaLinks,
@@ -11558,11 +11652,13 @@ async function startServer() {
       case 'site_settings': {
         const prevShortCode = String(db.settings.shortCode || 'SVCOER').trim();
         const prevInstitutionName = String(db.settings.institutionName || '').trim();
+        const incomingSitePatch = cleanPayload as unknown as Partial<SiteSettings>;
         const nextSettings: SiteSettings = {
           ...db.settings,
-          ...(cleanPayload as unknown as Partial<SiteSettings>),
+          ...incomingSitePatch,
+          ttsConfig: normalizeTtsConfig(incomingSitePatch?.ttsConfig || db.settings.ttsConfig),
           footerConfig: normalizeFooterConfig(
-            (cleanPayload as unknown as Partial<SiteSettings>)?.footerConfig || db.settings.footerConfig,
+            incomingSitePatch?.footerConfig || db.settings.footerConfig,
           ),
           customHomeComponents: db.settings.customHomeComponents,
           documentCategories: db.settings.documentCategories,

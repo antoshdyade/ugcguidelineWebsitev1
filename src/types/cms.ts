@@ -539,7 +539,23 @@ export interface SiteSettings {
   grievancePortal?: GrievancePortalConfig;
   intakePrograms?: SanctionedIntakeProgram[];
   languages?: LanguageOption[];
+  ttsConfig?: TtsReaderConfig;
   documentCategories?: DocumentCategoryItem[];
+}
+
+export type TtsEngineMode = 'hybrid' | 'cloud_audio' | 'browser_only';
+
+export interface TtsReaderConfig {
+  enabled: boolean;
+  showFloatingBar: boolean;
+  engineMode: TtsEngineMode;
+  defaultRate: number;
+  defaultPitch: number;
+  defaultVolume: number;
+  maxChars: number;
+  autoTranslateBeforeSpeak: boolean;
+  buttonLabel: string;
+  excludeSelectors?: string;
 }
 
 export interface LanguageOption {

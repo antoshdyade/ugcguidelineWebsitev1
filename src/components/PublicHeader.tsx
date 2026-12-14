@@ -8,8 +8,12 @@ import {
   Menu,
   Moon,
   Palette,
+  Pause,
+  Play,
   Search,
   ShieldCheck,
+  SkipBack,
+  SkipForward,
   Sun,
   Type,
   Volume2,
@@ -49,6 +53,11 @@ export function PublicHeader({
     dyslexiaFont,
     highlightLinks,
     isSpeaking,
+    speechStatus,
+    speechStatusMessage,
+    speechProgress,
+    speechRate,
+    ttsConfig,
     isTranslating,
     language,
     t,
@@ -59,7 +68,13 @@ export function PublicHeader({
     toggleHighContrast,
     toggleDyslexiaFont,
     toggleHighlightLinks,
+    setSpeechRate,
     toggleSpeech,
+    pauseSpeech,
+    resumeSpeech,
+    stopSpeech,
+    nextSpeechChunk,
+    prevSpeechChunk,
     setLanguage,
   } = useThemeAccessibility();
 
@@ -242,17 +257,27 @@ export function PublicHeader({
             </button>
 
             {/* Text-to-Speech Screen Reader */}
-            <button
-              type="button"
-              onClick={() => toggleSpeech()}
-              aria-pressed={isSpeaking}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border whitespace-nowrap ${
-                isSpeaking ? 'bg-amber-500 text-slate-950 border-amber-400 font-semibold' : 'border-white/25 hover:bg-white/15'
-              }`}
-            >
-              {isSpeaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-              <span>{isSpeaking ? t('stopListening') : t('listenPage')}</span>
-            </button>
+            {ttsConfig.enabled !== false && (
+              <button
+                type="button"
+                data-no-listen="1"
+                onClick={() => toggleSpeech()}
+                aria-pressed={isSpeaking}
+                title={`Read main content aloud (${language.toUpperCase()})`}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border whitespace-nowrap ${
+                  isSpeaking ? 'bg-amber-500 text-slate-950 border-amber-400 font-semibold' : 'border-white/25 hover:bg-white/15'
+                }`}
+              >
+                {isSpeaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                <span>
+                  {isSpeaking
+                    ? t('stopListening')
+                    : language === 'en'
+                      ? ttsConfig.buttonLabel || t('listenPage')
+                      : t('listenPage')}
+                </span>
+              </button>
+            )}
 
             {/* Theme Palette & Hex Picker */}
             <div className="relative">
@@ -1004,6 +1029,117 @@ export function PublicHeader({
             ))}
           </div>
         </div>
+      )}
+
+      {/* Floating Multi-Language Read-Aloud Controller */}
+      {speechStatus !== 'idle' && ttsConfig.showFloatingBar !== false && (
+        <aside
+          aria-label="Audio Read-Aloud Controller"
+          data-no-listen="1"
+          data-no-translate="1"
+          translate="no"
+          className="notranslate fixed bottom-4 right-4 z-50 w-[340px] max-w-[calc(100vw-2rem)] rounded-xl border border-slate-700 bg-slate-950/95 text-white shadow-2xl backdrop-blur p-3 space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Volume2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="font-bold text-amber-300 truncate">
+                {speechStatusMessage || `${speechProgress.langLabel} Audio`}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={stopSpeech}
+              aria-label="Stop and close audio reader"
+              className="p-1 rounded hover:bg-white/10 text-slate-300 hover:text-white shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {speechProgress.currentText && (
+            <p className="text-[11px] text-slate-200 line-clamp-2 leading-snug bg-slate-900/90 border border-slate-800 rounded px-2 py-1.5">
+              {speechProgress.currentText}
+            </p>
+          )}
+
+          {speechProgress.total > 0 && (
+            <div className="w-full h-1 rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className="h-full bg-amber-400 transition-all duration-200"
+                style={{ width: `${Math.min(100, Math.round((speechProgress.current / speechProgress.total) * 100))}%` }}
+              />
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-1.5 pt-0.5 text-xs">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={prevSpeechChunk}
+                disabled={speechStatus === 'preparing' || speechProgress.current <= 1}
+                aria-label="Previous sentence"
+                className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40"
+              >
+                <SkipBack className="w-3.5 h-3.5" />
+              </button>
+              {speechStatus === 'paused' ? (
+                <button
+                  type="button"
+                  onClick={resumeSpeech}
+                  aria-label="Resume audio"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 text-slate-950 font-bold hover:bg-amber-400"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>Resume</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={pauseSpeech}
+                  disabled={speechStatus === 'preparing' || speechStatus === 'error'}
+                  aria-label="Pause audio"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 text-slate-950 font-bold hover:bg-amber-400 disabled:opacity-40"
+                >
+                  <Pause className="w-3.5 h-3.5" />
+                  <span>Pause</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={nextSpeechChunk}
+                disabled={speechStatus === 'preparing' || speechProgress.current >= speechProgress.total}
+                aria-label="Next sentence"
+                className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40"
+              >
+                <SkipForward className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1">
+              <select
+                aria-label="Reading speed"
+                value={String(speechRate)}
+                onChange={(e) => setSpeechRate(Number(e.target.value))}
+                className="px-1.5 py-1 rounded bg-slate-800 border border-slate-700 text-[11px] font-semibold text-white"
+              >
+                <option value="0.75">0.75x</option>
+                <option value="0.9">0.9x</option>
+                <option value="1">1.0x</option>
+                <option value="1.15">1.15x</option>
+                <option value="1.25">1.25x</option>
+                <option value="1.5">1.5x</option>
+              </select>
+              <button
+                type="button"
+                onClick={stopSpeech}
+                className="px-2 py-1 rounded bg-rose-600/90 hover:bg-rose-500 text-[11px] font-semibold"
+              >
+                Stop
+              </button>
+            </div>
+          </div>
+        </aside>
       )}
     </header>
   );
