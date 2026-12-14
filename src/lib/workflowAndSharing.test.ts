@@ -453,6 +453,123 @@ test('Hardcoded developer attribution constants and tamper checks enforce Antosh
   assert.equal(db.settings.footerConfig?.creatorCreditName, 'Antosh Madappa Dyade');
 });
 
+test('php-cms/database.sql seed rows satisfy all MySQL ENUM and VARCHAR constraints without truncation', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { buildMySqlDumpFromCmsDatabase } = await import('./sqlDumpGenerator');
+  const sqlPath = path.resolve(process.cwd(), 'php-cms', 'database.sql');
+  const sql = fs.readFileSync(sqlPath, 'utf-8');
+
+  type ColConstraint = { cname: string; enumVals: string[] | null; varcharLen: number | null };
+  const tables = new Map<string, ColConstraint[]>();
+  const tblRe = /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+([a-zA-Z0-9_]+)\s*\(([\s\S]*?)\)\s*ENGINE\s*=/gi;
+  let tm: RegExpExecArray | null;
+  while ((tm = tblRe.exec(sql)) !== null) {
+    const cols: ColConstraint[] = [];
+    for (const rawLine of tm[2].split('\n')) {
+      const line = rawLine.trim().replace(/,$/, '');
+      if (!line || /^(PRIMARY|UNIQUE|KEY|FULLTEXT|INDEX|CONSTRAINT)\b/i.test(line)) continue;
+      const cm = line.match(/^([a-zA-Z0-9_]+)\s+(.+)$/);
+      if (!cm) continue;
+      const em = cm[2].match(/^ENUM\s*\(([^)]+)\)/i);
+      const vm = cm[2].match(/^VARCHAR\s*\((\d+)\)/i);
+      cols.push({
+        cname: cm[1],
+        enumVals: em ? [...em[1].matchAll(/'([^']*)'/g)].map((x) => x[1]) : null,
+        varcharLen: vm ? Number(vm[1]) : null,
+      });
+    }
+    tables.set(tm[1], cols);
+  }
+
+  const insRe = /INSERT\s+(?:IGNORE\s+)?INTO\s+([a-zA-Z0-9_]+)\s*\(([^)]+)\)\s*VALUES\s*([\s\S]*?)(?:\s+ON\s+DUPLICATE\s+KEY\s+UPDATE[\s\S]*?)?;\s*(?=(?:--|INSERT|CREATE|UPDATE|ALTER|SET|$))/gi;
+  let im: RegExpExecArray | null;
+  while ((im = insRe.exec(sql)) !== null) {
+    const tname = im[1];
+    const colNames = im[2].split(',').map((s) => s.trim());
+    const valsText = im[3];
+    const tcols = tables.get(tname);
+    assert.ok(tcols, `Missing CREATE TABLE definition for ${tname}`);
+
+    let i = 0;
+    while (i < valsText.length) {
+      if (valsText[i] !== '(') {
+        i += 1;
+        continue;
+      }
+      i += 1;
+      const fields: Array<{ type: 'str' | 'raw'; val: string }> = [];
+      while (i < valsText.length) {
+        while (i < valsText.length && /\s/.test(valsText[i])) i += 1;
+        if (valsText[i] === "'") {
+          i += 1;
+          let s = '';
+          while (i < valsText.length) {
+            if (valsText[i] === '\\' && i + 1 < valsText.length) {
+              s += valsText[i + 1];
+              i += 2;
+              continue;
+            }
+            if (valsText[i] === "'" && valsText[i + 1] === "'") {
+              s += "'";
+              i += 2;
+              continue;
+            }
+            if (valsText[i] === "'") {
+              i += 1;
+              break;
+            }
+            s += valsText[i];
+            i += 1;
+          }
+          fields.push({ type: 'str', val: s });
+        } else {
+          let tok = '';
+          while (i < valsText.length && valsText[i] !== ',' && valsText[i] !== ')') {
+            tok += valsText[i];
+            i += 1;
+          }
+          fields.push({ type: 'raw', val: tok.trim() });
+        }
+        while (i < valsText.length && /\s/.test(valsText[i])) i += 1;
+        if (valsText[i] === ',') {
+          i += 1;
+          continue;
+        }
+        if (valsText[i] === ')') {
+          i += 1;
+          break;
+        }
+      }
+      assert.equal(fields.length, colNames.length, `Column count mismatch in ${tname}`);
+      colNames.forEach((cn, idx) => {
+        const f = fields[idx];
+        const colDef = tcols!.find((c) => c.cname === cn);
+        assert.ok(colDef, `Unknown column ${tname}.${cn}`);
+        if (f.type === 'str') {
+          if (colDef!.enumVals) {
+            assert.ok(
+              colDef!.enumVals.includes(f.val),
+              `ENUM mismatch in ${tname}.${cn}: "${f.val}" not in [${colDef!.enumVals.join(', ')}]`,
+            );
+          }
+          if (colDef!.varcharLen !== null) {
+            assert.ok(
+              f.val.length <= colDef!.varcharLen,
+              `VARCHAR overflow in ${tname}.${cn}: len ${f.val.length} > ${colDef!.varcharLen}`,
+            );
+          }
+        }
+      });
+    }
+  }
+
+  const dump = buildMySqlDumpFromCmsDatabase(createSeedDatabase());
+  assert.ok(dump.includes("'Admission Notice'"));
+  assert.ok(dump.includes("'IQAC / NAAC'"));
+});
+
+
 
 
 

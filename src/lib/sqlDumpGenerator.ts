@@ -480,7 +480,7 @@ export function buildMySqlDumpFromCmsDatabase(
       id: ev.id,
       title: ev.title,
       event_date: toMysqlDate(ev.eventDate),
-      category: mapEnum(ev.category, ['Event', 'Notice', 'Achievement', 'Circular', 'Placement'] as const, 'Notice'),
+      category: String(ev.category || 'Notice').trim().slice(0, 80) || 'Notice',
       summary: ev.summary || '',
       content_html: ev.contentHtml || '',
       image_url: normalizeAssetUrlForPhpSql(ev.imageUrl, ''),

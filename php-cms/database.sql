@@ -208,7 +208,7 @@ CREATE TABLE IF NOT EXISTS campus_events (
   id INT AUTO_INCREMENT PRIMARY KEY,
   title VARCHAR(255) NOT NULL,
   event_date DATE NOT NULL,
-  category ENUM('Event','Notice','Achievement','Circular','Placement') DEFAULT 'Notice',
+  category VARCHAR(80) NOT NULL DEFAULT 'Notice',
   summary TEXT NOT NULL,
   content_html MEDIUMTEXT,
   image_url VARCHAR(255) DEFAULT '',

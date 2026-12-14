@@ -3868,6 +3868,7 @@ function ensureCmsSchemaUpgraded(PDO $pdo): void
             "ALTER TABLE conferences ADD COLUMN status ENUM('published','pending_approval','rejected','draft') NOT NULL DEFAULT 'published'",
             "ALTER TABLE sliders ADD COLUMN status ENUM('published','pending_approval','rejected','draft') NOT NULL DEFAULT 'published'",
             "ALTER TABLE ticker_items ADD COLUMN status ENUM('published','pending_approval','rejected','draft') NOT NULL DEFAULT 'published'",
+            "ALTER TABLE campus_events MODIFY COLUMN category VARCHAR(80) NOT NULL DEFAULT 'Notice'",
             "ALTER TABLE campus_events ADD COLUMN is_shareable TINYINT(1) NOT NULL DEFAULT 1",
             "ALTER TABLE campus_events ADD COLUMN status ENUM('published','pending_approval','rejected','draft') NOT NULL DEFAULT 'published'",
             "ALTER TABLE documents ADD COLUMN status ENUM('published','pending_approval','rejected','draft') NOT NULL DEFAULT 'published'",
